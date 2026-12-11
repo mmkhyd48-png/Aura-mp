@@ -1,0 +1,16 @@
+{
+  "packages": [
+    {
+      "id": "aura-field-guide",
+      "name": "Aura MP field guide",
+      "version": "1.0.0",
+      "sizeMB": 0.000689,
+      "platforms": [
+        "all"
+      ],
+      "url": "asset:assets/aura-field-guide.zip",
+      "sha256": "d7604091cc5599a2e258b636d3ba19cb9f349bc85e1c3a286a712c8383a4743e",
+      "description": "Offline reference for connecting clients and organizing game files."
+    }
+  ]
+}

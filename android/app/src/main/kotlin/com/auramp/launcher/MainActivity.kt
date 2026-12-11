@@ -1,0 +1,131 @@
+package com.auramp.launcher
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
+
+class MainActivity : FlutterActivity() {
+    private var folderResult: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.auramp.launcher/client")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "samp" -> result.success(openClient("ru.unisamp_mobile.launcher", call.arguments as? String))
+                    "gta" -> result.success(openClient("com.rockstargames.gtasa", null))
+                    "folder" -> pickFolder(result)
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun openClient(packageName: String, url: String?): Boolean {
+        if (url != null) {
+            val link = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
+            try {
+                startActivity(link)
+                return true
+            } catch (_: RuntimeException) {
+                // The package may only expose a launcher activity.
+            }
+        }
+        return try {
+            val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            if (url != null) intent.data = Uri.parse(url)
+            startActivity(intent)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    private fun pickFolder(result: MethodChannel.Result) {
+        if (folderResult != null) {
+            result.error("PICKER_BUSY", "A folder picker is already open.", null)
+            return
+        }
+        try {
+            folderResult = result
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), FOLDER_REQUEST)
+        } catch (error: RuntimeException) {
+            folderResult = null
+            result.error("PICKER_FAILED", error.localizedMessage, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FOLDER_REQUEST) return
+        val result = folderResult ?: return
+        val tree = data?.data
+        if (resultCode != Activity.RESULT_OK || tree == null) {
+            folderResult = null
+            result.success(null)
+            return
+        }
+        Thread {
+            var staged: File? = null
+            try {
+                val folder = File(cacheDir, "aura-folder-" + java.util.UUID.randomUUID()).apply {
+                    if (!mkdir()) throw IOException("Could not create a temporary folder.")
+                }
+                staged = folder
+                copyTree(tree, DocumentsContract.getTreeDocumentId(tree), folder)
+                runOnUiThread {
+                    folderResult = null
+                    result.success(folder.absolutePath)
+                }
+            } catch (error: Exception) {
+                staged?.deleteRecursively()
+                runOnUiThread {
+                    folderResult = null
+                    result.error("FOLDER_READ_FAILED", error.localizedMessage, null)
+                }
+            }
+        }.start()
+    }
+
+    private fun copyTree(tree: Uri, documentId: String, destination: File) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        val cursor = contentResolver.query(children, columns, null, null, null)
+            ?: throw IOException("The selected storage provider did not return any folder data.")
+        val rows = cursor.use {
+            buildList {
+                while (it.moveToNext()) add(Triple(it.getString(0), it.getString(1), it.getString(2)))
+            }
+        }
+        for ((id, name, type) in rows) {
+            if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) {
+                throw IOException("The selected folder contains an invalid file name.")
+            }
+            val target = File(destination, name)
+            if (target.exists()) throw IOException("Duplicate file name in the selected folder.")
+            if (type == DocumentsContract.Document.MIME_TYPE_DIR) {
+                if (!target.mkdir()) throw IOException("Could not create a temporary folder.")
+                copyTree(tree, id, target)
+            } else {
+                val file = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                val input = contentResolver.openInputStream(file)
+                    ?: throw IOException("Could not read $name.")
+                input.use { stream -> target.outputStream().use { stream.copyTo(it) } }
+            }
+        }
+    }
+
+    private companion object {
+        const val FOLDER_REQUEST = 4108
+    }
+}

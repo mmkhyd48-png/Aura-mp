@@ -1,0 +1,27 @@
+name: aura_mp
+description: Aura MP mobile multiplayer server browser and game file manager.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  dio: ^5.9.0
+  archive: ^4.0.7
+  crypto: ^3.0.6
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.4
+  url_launcher: ^6.3.2
+  file_picker: ^10.3.10
+  flutter_svg: ^2.2.3
+  material_ui: ^1.13.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/default_manifest.json
+    - assets/aura-field-guide.zip

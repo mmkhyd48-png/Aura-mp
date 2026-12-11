@@ -1,0 +1,42 @@
+# Aura MP
+
+Aura MP 1.0.0 is a Flutter launcher for Android and iOS. It queries SA-MP/open.mp and MTA:SA servers, hands SA-MP connections to compatible installed clients, and manages game files and mods in app storage.
+
+## Build
+
+Use Flutter 3.50.3, a Java 17 JDK, and the Android SDK for the local Android build. The Android build uses SDK platforms 35 and 36, NDK 28.2.13676358, and CMake 3.22.1.
+
+```sh
+flutter pub get
+flutter analyze
+flutter build apk --debug
+```
+
+The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. The GitHub Actions workflow also builds a release-mode Android artifact and an unsigned iOS IPA. The Android release-mode build uses the debug key by default. To sign it with your distribution key, set `AURA_KEYSTORE_PATH`, `AURA_KEYSTORE_PASSWORD`, `AURA_KEY_ALIAS`, and `AURA_KEY_PASSWORD` in the build environment. The unsigned IPA requires signing before iOS can install it.
+
+## Launch and storage
+
+The SA-MP handoff sends a `samp://host:port?nickname=...` URL. Android can also open the UniSAMP package and launch the original GTA: San Andreas Android package for offline play. MTA:SA supports live browser queries in Aura MP. The installed game client manages game execution, protocol compatibility, and its own storage.
+
+The app stores imported files in the `Aura MP/Game` folder inside its documents directory. On iOS that directory is available from Files. Use an archive with game folders at the root or select the folder containing them. The Files Ready badge checks for the expected folder names. Disabled mods live in `Aura MP/Disabled Mods`. Import and install packages sourced from files you trust and have permission to use.
+
+## Package manifests
+
+Set a manifest URL in Settings and tap Refresh. The bundled manifest offers an offline field guide. Use `platforms` to target Android, iOS, or both. Use `target: "modloader"` to install relative to the modloader directory. Game packages default to the game directory. Use HTTPS and add a `sha256` field with the ZIP's lowercase hexadecimal SHA-256 digest to verify downloads.
+
+```json
+{
+  "packages": [
+    {
+      "id": "practice-maps",
+      "name": "Practice maps",
+      "version": "1.2.0",
+      "description": "Community practice maps",
+      "sizeMB": 14.8,
+      "platforms": ["android", "ios"],
+      "target": "modloader",
+      "url": "https://example.org/releases/practice-maps.zip"
+    }
+  ]
+}
+```

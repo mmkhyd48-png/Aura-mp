@@ -1,0 +1,538 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:async';
+import 'dart:isolate';
+
+import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+
+class Package {
+  const Package(
+    this.id,
+    this.name,
+    this.version,
+    this.size,
+    this.url,
+    this.target,
+    this.checksum,
+    this.description,
+  );
+  final String id, name, version, url, target, checksum, description;
+  final double size;
+  factory Package.fromJson(Map<String, dynamic> j) {
+    final id = j['id'] as String;
+    final url = j['url'] as String;
+    final checksum = (j['sha256'] as String? ?? '').toLowerCase();
+    if (!RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(id) ||
+        (checksum.isNotEmpty &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum))) {
+      throw const FormatException('Invalid package ID or checksum');
+    }
+    return Package(
+      id,
+      j['name'] as String,
+      j['version'] as String,
+      (j['sizeMB'] as num).toDouble(),
+      url,
+      j['target'] == 'modloader' ? 'modloader' : '',
+      checksum,
+      j['description'] as String? ?? '',
+    );
+  }
+}
+
+class DownloadJob {
+  DownloadJob(this.label, {this.packageId});
+  final String? packageId;
+  final String label;
+  final cancel = CancelToken();
+  double? progress;
+  double speed = 0;
+  String phase = 'Downloading';
+  bool get canCancel => phase != 'Installing' && !cancel.isCancelled;
+}
+
+class DownloadService extends ChangeNotifier {
+  final _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
+  static const requiredFolders = [
+    'anim',
+    'audio',
+    'data',
+    'models',
+    'texdb',
+    'SAMP',
+    'modloader',
+  ];
+  late final Directory game;
+  Set<String> found = {};
+  Map<String, bool> mods = {};
+  List<Package> packages = [];
+  Map<String, String> installed = {};
+  DownloadJob? job;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (job?.canCancel ?? false) job!.cancel.cancel('Launcher closed');
+    _dio.close(force: true);
+    super.dispose();
+  }
+
+  Future<void> initialize() async {
+    final documents = await getApplicationDocumentsDirectory();
+    game = await Directory(
+      '${documents.path}/Aura MP/Game',
+    ).create(recursive: true);
+    final state = File('${game.parent.path}/packages.json');
+    try {
+      installed = (jsonDecode(await state.readAsString()) as Map)
+          .cast<String, String>();
+    } catch (_) {
+      installed = {};
+    }
+    await scan();
+  }
+
+  Future<void> scan() async {
+    final entries = await game.list().toList();
+    final names = entries
+        .whereType<Directory>()
+        .map((entry) => _basename(entry.path).toLowerCase())
+        .toSet();
+    found = requiredFolders
+        .where((name) => names.contains(name.toLowerCase()))
+        .toSet();
+    final result = <String, bool>{};
+    for (final enabled in [true, false]) {
+      final directory = await _modRoot(enabled);
+      if (!await directory.exists()) continue;
+      await for (final item in directory.list(followLinks: false)) {
+        if (item is Directory) {
+          result.putIfAbsent(_basename(item.path), () => enabled);
+        }
+      }
+    }
+    mods = Map.fromEntries(
+      result.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+    notifyListeners();
+  }
+
+  Future<Directory> _modRoot(bool enabled) async {
+    if (!enabled) return Directory('${game.parent.path}/Disabled Mods');
+    await for (final entry in game.list(followLinks: false)) {
+      if (entry is Directory &&
+          _basename(entry.path).toLowerCase() == 'modloader') {
+        return entry;
+      }
+    }
+    return Directory('${game.path}/modloader');
+  }
+
+  Future<void> toggle(String name, bool enabled) async {
+    if (job != null) {
+      throw StateError('Wait for the current installation to finish.');
+    }
+    final source = await _modRoot(!enabled);
+    final target = await _modRoot(enabled);
+    await target.create(recursive: true);
+    final destination = '${target.path}/$name';
+    if (await FileSystemEntity.type(destination) !=
+        FileSystemEntityType.notFound) {
+      throw StateError(
+        'A mod with this name already exists at the destination.',
+      );
+    }
+    await Directory('${source.path}/$name').rename(destination);
+    await scan();
+  }
+
+  Future<bool> loadManifest(String url) async {
+    List<Package> parse(Object? raw, {required bool bundled}) {
+      final value = raw is String ? jsonDecode(raw) : raw;
+      final platform = Platform.isAndroid ? 'android' : 'ios';
+      final result = <Package>[];
+      final ids = <String>{};
+      for (final entry in (value as Map)['packages'] as List) {
+        final item = (entry as Map).cast<String, dynamic>();
+        final targets = item['platforms'] ?? item['platform'] ?? 'all';
+        final allowed = targets is List ? targets : [targets];
+        if (!allowed.contains('all') && !allowed.contains(platform)) continue;
+        final package = Package.fromJson(item);
+        if (!(bundled && package.url.startsWith('asset:'))) {
+          _zipUri(package.url);
+        }
+        if (!ids.add(package.id)) {
+          throw const FormatException('Duplicate package ID');
+        }
+        result.add(package);
+      }
+      return result;
+    }
+
+    final bundled = parse(
+      await rootBundle.loadString('assets/default_manifest.json'),
+      bundled: true,
+    );
+    if (packages.isEmpty || url.trim().isEmpty) {
+      packages = bundled;
+      notifyListeners();
+    }
+    if (url.trim().isEmpty) return true;
+
+    try {
+      _webUri(url);
+      packages = parse((await _dio.get<Object>(url)).data, bundled: false);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      packages = bundled;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> install({
+    Package? package,
+    String? url,
+    String? path,
+    bool folder = false,
+  }) async {
+    if (job != null) {
+      throw StateError('An installation is already in progress.');
+    }
+    final source = package?.url ?? url;
+    final bundled = package != null && package.url.startsWith('asset:');
+    if (source != null && !bundled) _zipUri(source);
+    final current = DownloadJob(
+      package?.name ?? (folder ? 'Game folder' : 'ZIP archive'),
+      packageId: package?.id,
+    );
+    job = current;
+    notifyListeners();
+    Directory? temporary;
+    void checkCancel() {
+      if (current.cancel.isCancelled) throw current.cancel.cancelError!;
+    }
+
+    try {
+      temporary = await (await getTemporaryDirectory()).createTemp('aura-');
+      final localZip = path ?? '${temporary.path}/download.zip';
+      if (bundled) {
+        final data = await rootBundle.load(source!.substring(6));
+        await File(localZip).writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+      } else if (source != null) {
+        final watch = Stopwatch()..start();
+        await _dio.download(
+          source,
+          localZip,
+          cancelToken: current.cancel,
+          onReceiveProgress: (received, total) {
+            current.progress = total > 0 ? received / total : null;
+            current.speed =
+                received /
+                1000000 /
+                (watch.elapsedMilliseconds.clamp(1, 1 << 31) / 1000);
+            notifyListeners();
+          },
+        );
+      }
+      checkCancel();
+      if (package != null && package.checksum.isNotEmpty) {
+        current.phase = 'Verifying SHA-256';
+        current.progress = null;
+        notifyListeners();
+        final digest = await sha256
+            .bind(
+              File(localZip).openRead().map((chunk) {
+                checkCancel();
+                return chunk;
+              }),
+            )
+            .first;
+        if (digest.toString() != package.checksum) {
+          throw const FormatException('SHA-256 verification failed.');
+        }
+      }
+      checkCancel();
+      current.phase = folder ? 'Copying folder' : 'Extracting';
+      current.progress = 0;
+      notifyListeners();
+      final staging = '${temporary.path}/staging';
+      await _stage((localZip, staging, folder), current);
+      checkCancel();
+      current.phase = 'Installing';
+      current.progress = null;
+      notifyListeners();
+      final destination = package?.target == 'modloader'
+          ? await _modRoot(true)
+          : game;
+      await compute(_commit, (staging, destination.path));
+      if (package != null) {
+        final next = {...installed, package.id: package.version};
+        final state = File('${game.parent.path}/packages.json');
+        await (await File(
+          '${state.path}.tmp',
+        ).writeAsString(jsonEncode(next), flush: true)).rename(state.path);
+        installed = next;
+      }
+      await scan();
+    } finally {
+      try {
+        if (temporary != null) await temporary.delete(recursive: true);
+      } finally {
+        job = null;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _stage((String, String, bool) args, DownloadJob current) async {
+    final receiver = ReceivePort();
+    final errors = ReceivePort();
+    final done = Completer<void>();
+    final subscriptions = [
+      receiver.listen((message) {
+        if (done.isCompleted) return;
+        if (message is double) {
+          current.progress = message;
+          notifyListeners();
+        } else if (message == 'complete') {
+          done.complete();
+        } else if (message is String) {
+          done.completeError(FormatException(message));
+        } else if (message == null) {
+          done.completeError(StateError('Archive worker stopped.'));
+        }
+      }),
+      errors.listen((message) {
+        if (!done.isCompleted) {
+          done.completeError(StateError((message as List).first.toString()));
+        }
+      }),
+    ];
+    Isolate? worker;
+    try {
+      worker = await Isolate.spawn(
+        _extract,
+        (args, receiver.sendPort),
+        onError: errors.sendPort,
+        onExit: receiver.sendPort,
+      );
+      await Future.any([
+        done.future,
+        current.cancel.whenCancel.then<void>((error) => throw error),
+      ]);
+    } finally {
+      worker?.kill(priority: Isolate.immediate);
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+      receiver.close();
+      errors.close();
+    }
+  }
+}
+
+Uri _webUri(String value) {
+  final uri = Uri.parse(value);
+  if (!['https', 'http'].contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
+    throw const FormatException('Enter an HTTP or HTTPS URL.');
+  }
+  return uri;
+}
+
+Uri _zipUri(String value) {
+  final uri = _webUri(value);
+  if (!uri.path.toLowerCase().endsWith('.zip')) {
+    throw const FormatException('Enter a direct .zip URL.');
+  }
+  return uri;
+}
+
+String _basename(String path) =>
+    path.split(Platform.pathSeparator).where((part) => part.isNotEmpty).last;
+
+void _extract(((String, String, bool), SendPort) message) {
+  final (args, progress) = message;
+  try {
+    _stageFiles(args, progress);
+    progress.send('complete');
+  } catch (error) {
+    progress.send(error.toString());
+  }
+}
+
+void _stageFiles((String, String, bool) args, SendPort progress) {
+  final (source, storage, folder) = args;
+  Directory(storage).createSync(recursive: true);
+  if (folder) {
+    final entries = Directory(
+      source,
+    ).listSync(recursive: true, followLinks: false);
+    var count = 0;
+    for (final entry in entries) {
+      final relative = entry.path.substring(
+        source.endsWith('/') ? source.length : source.length + 1,
+      );
+      final target = '$storage/$relative';
+      if (entry is Directory) Directory(target).createSync(recursive: true);
+      if (entry is File) {
+        File(target).parent.createSync(recursive: true);
+        entry.copySync(target);
+      }
+      progress.send(++count / entries.length);
+    }
+  } else {
+    final input = InputFileStream(source);
+    try {
+      final archive = ZipDecoder().decodeStream(input);
+      if (archive.isEmpty) {
+        throw const FormatException('The ZIP archive is empty.');
+      }
+      var total = 0;
+      for (final entry in archive) {
+        total += entry.size;
+        if (total > 20 * 1024 * 1024 * 1024 || archive.length > 100000) {
+          throw const FormatException(
+            'Archive exceeds the installation limits.',
+          );
+        }
+      }
+      var completed = 0;
+      var lastPercent = -1;
+      for (final entry in archive) {
+        final name = entry.name.replaceAll('\\', '/');
+        final parts = name.split('/').where((part) => part.isNotEmpty).toList();
+        if (entry.isSymbolicLink ||
+            name.startsWith('/') ||
+            parts.isEmpty ||
+            parts.any(
+              (part) =>
+                  part == '..' ||
+                  part == '.' ||
+                  part.contains(':') ||
+                  part.contains(String.fromCharCode(0)),
+            )) {
+          throw const FormatException('Archive contains an unsafe path.');
+        }
+        final target = '$storage/${parts.join('/')}';
+        if (entry.isFile) {
+          File(target).parent.createSync(recursive: true);
+          final output = OutputFileStream(target);
+          try {
+            entry.writeContent(output);
+          } finally {
+            output.closeSync();
+          }
+          final outputFile = File(target);
+          if (outputFile.lengthSync() != entry.size) {
+            throw const FormatException('Incomplete archive entry.');
+          }
+          final file = outputFile.openSync();
+          try {
+            var checksum = 0;
+            for (
+              var chunk = file.readSync(1024 * 1024);
+              chunk.isNotEmpty;
+              chunk = file.readSync(1024 * 1024)
+            ) {
+              checksum = getCrc32(chunk, checksum);
+            }
+            if (checksum != entry.crc32) {
+              throw const FormatException(
+                'Archive entry failed CRC verification.',
+              );
+            }
+          } finally {
+            file.closeSync();
+          }
+        } else {
+          Directory(target).createSync(recursive: true);
+        }
+        final fraction = ++completed / archive.length;
+        final percent = (fraction * 100).floor();
+        if (percent != lastPercent) {
+          lastPercent = percent;
+          progress.send(fraction);
+        }
+      }
+    } finally {
+      input.closeSync();
+    }
+  }
+}
+
+void _commit((String, String) paths) {
+  final (source, destination) = paths;
+  final backup = Directory(destination).parent.createTempSync('.aura-backup-');
+  final createdFiles = <File>[];
+  final createdDirs = <Directory>[];
+  final moved = <(File, String)>[];
+  void merge(Directory from, Directory into) {
+    final type = FileSystemEntity.typeSync(into.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      into.createSync();
+      createdDirs.add(into);
+    } else if (type != FileSystemEntityType.directory) {
+      throw FileSystemException('Expected a directory', into.path);
+    }
+    for (final entry in from.listSync(followLinks: false)) {
+      final target = '${into.path}/${_basename(entry.path)}';
+      if (entry is Directory) {
+        merge(entry, Directory(target));
+      } else if (entry is File) {
+        final existing = FileSystemEntity.typeSync(target, followLinks: false);
+        if (existing == FileSystemEntityType.file) {
+          final saved = File(
+            target,
+          ).renameSync('${backup.path}/${moved.length}');
+          moved.add((saved, target));
+        } else if (existing != FileSystemEntityType.notFound) {
+          throw FileSystemException('Expected a regular file', target);
+        }
+        createdFiles.add(File(target));
+        entry.copySync(target);
+      }
+    }
+  }
+
+  var cleanup = true;
+  try {
+    merge(Directory(source), Directory(destination));
+  } catch (_) {
+    cleanup = false;
+    for (final file in createdFiles.reversed) {
+      if (file.existsSync()) file.deleteSync();
+    }
+    for (final (saved, target) in moved.reversed) {
+      saved.renameSync(target);
+    }
+    for (final directory in createdDirs.reversed) {
+      directory.deleteSync();
+    }
+    cleanup = true;
+    rethrow;
+  } finally {
+    if (cleanup) backup.deleteSync(recursive: true);
+  }
+}
