@@ -1,0 +1,23 @@
+name: Native checks
+
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native-checks.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/native-checks.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/native --parallel
+      - run: ctest --test-dir build/native --output-on-failure
