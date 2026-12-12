@@ -8,6 +8,10 @@
 
 Two host CTest suites passed. ASan/UBSan passed the RenderWare fixtures, including nested range overruns, malformed geometry, D3D9 channel conversion, DXT1 transparency, DXT5 alpha, partial-block edges, and the shared preview projection. The ARM64 NDK linker produced `libaura_gl_preview.so`. The Java host compiled against Android API 36 and the JNI export was verified in the library. Metal compilation, EGL runtime, device rendering, and testing with legally obtained game assets are pending. No APK or IPA was rebuilt for this milestone.
 
+## Device preview build checks
+
+Native host tests and iOS ARM64 cross-compilation passed in GitHub Actions. Flutter analysis and all five launcher tests passed locally. The synthetic DFF and TXD ZIP passed native decoding and projection checks. The release APK and unsigned IPA both contain the native preview. No device or legally obtained game-asset rendering test was performed.
+
 ## Gameplay acceptance pending
 
 When device builds support a respective subsystem, install the Android ARM64 APK or provisioned IPA(s) on Android, iPhone and iPad. Record device and build version for: launch and engine initialization, world and character rendering, character and vehicle motion, collision, audio and touch. On authorized SA-MP/open.mp and MTA servers, use two devices to check connections, player and vehicle synchronization, resource downloads, custom vehicles/maps/textures, Lua execution, and reconnect. Record install and gameplay results separately for all three device families.
