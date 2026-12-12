@@ -21,3 +21,11 @@ jobs:
       - run: cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/native --parallel
       - run: ctest --test-dir build/native --output-on-failure
+      - name: Cross-compile Metal preview for iOS ARM64
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S native -B build/native-ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DBUILD_TESTING=OFF
+          cmake --build build/native-ios --config Release -- CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,146 @@
+#include "aura/renderware.hpp"
+#include "aura/mesh_preview.hpp"
+
+#include <cstring>
+#include <stdexcept>
+#include <vector>
+
+using Buffer = std::vector<std::uint8_t>;
+using namespace aura::rw;
+
+static void check(bool pass) {
+    if (!pass) throw std::logic_error("Unexpected RenderWare test result");
+}
+
+static void put(Buffer& out, std::uint32_t value, unsigned count = 4) {
+    for (unsigned i = 0; i < count; ++i) out.push_back(value >> (8 * i));
+}
+
+static void scalar(Buffer& out, float value) {
+    std::uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    put(out, bits);
+}
+
+static Buffer chunk(std::uint32_t id, const Buffer& payload) {
+    Buffer out;
+    put(out, id);
+    put(out, static_cast<std::uint32_t>(payload.size()));
+    put(out, 0x1803ffff);
+    out.insert(out.end(), payload.begin(), payload.end());
+    return out;
+}
+
+static void append(Buffer& a, const Buffer& b) { a.insert(a.end(), b.begin(), b.end()); }
+static Bytes view(const Buffer& data) { return {data.data(), data.size()}; }
+
+template <class Test>
+static void rejects(Test check_invalid) {
+    try { check_invalid(); } catch (const std::runtime_error&) { return; }
+    throw std::logic_error("Accepted malformed RenderWare fixture");
+}
+
+static Buffer dff(std::uint16_t first_index = 0, bool nonfinite = false) {
+    Buffer g;
+    for (auto v : {12u, 1u, 3u, 1u}) put(g, v);
+    for (unsigned i = 0; i < 3; ++i) append(g, {10, 20, 30, 40});
+    for (auto v : {0.f, 0.f, 1.f, 0.f, 0.f, 1.f}) scalar(g, v);
+    for (auto v : {1, int(first_index), 7, 2}) put(g, v, 2);
+    g.resize(g.size() + 16);
+    put(g, 1);
+    put(g, 1);
+    if (nonfinite) put(g, 0x7f800000);
+    else scalar(g, 0.f);
+    for (auto v : {0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f}) scalar(g, v);
+    for (unsigned i = 0; i < 3; ++i) for (auto v : {0.f, 0.f, 1.f}) scalar(g, v);
+    auto list = chunk(1, {1, 0, 0, 0});
+    append(list, chunk(15, chunk(1, g)));
+    return chunk(16, chunk(26, list));
+}
+
+static Buffer txd(std::uint32_t format = 21, std::uint32_t length = 8,
+                  std::uint32_t platform = 9) {
+    Buffer t;
+    put(t, platform);
+    put(t, 0);
+    t.resize(72);
+    t[8] = 'T';
+    put(t, 0x0500);
+    put(t, format);
+    put(t, 2, 2);
+    put(t, 1, 2);
+    append(t, {32, 2, 4, 1});
+    put(t, length);
+    append(t, {1, 2, 3, 4, 5, 6, 7, 8});
+    put(t, 4);
+    append(t, {9, 10, 11, 12});
+    auto entries = chunk(1, {1, 0, 2, 0});
+    append(entries, chunk(0x15, chunk(1, t)));
+    append(entries, chunk(3, {}));
+    return chunk(0x16, entries);
+}
+
+static Buffer compressed_txd(bool bc3, bool transparent = false) {
+    Buffer t(72);
+    t[0] = 9;
+    put(t, 0);
+    put(t, bc3 ? 0x35545844 : 0x31545844);
+    put(t, 1, 2);
+    put(t, 1, 2);
+    append(t, {16, 1, 4, 9});
+    put(t, bc3 ? 16 : 8);
+    if (bc3) append(t, {64, 0, 0, 0, 0, 0, 0, 0});
+    append(t, transparent ? Buffer{0, 0, 0, 248, 3, 0, 0, 0} :
+                            Buffer{0, 248, 0, 0, 0, 0, 0, 0});
+    auto entries = chunk(1, {1, 0, 2, 0});
+    append(entries, chunk(0x15, chunk(1, t)));
+    return chunk(0x16, entries);
+}
+
+int main() {
+    auto first = chunk(3, {});
+    append(first, chunk(1, {6, 7}));
+    Chunks siblings(view(first));
+    Chunk out;
+    check(siblings.next(out) && out.type == 3 && out.payload.size == 0);
+    check(siblings.next(out) && out.library_id == 0x1803ffff && out.payload.data[1] == 7);
+    check(!siblings.next(out));
+    rejects([&] { Chunks short_header({first.data(), 11}); short_header.next(out); });
+    rejects([&] { Chunks null_buffer({nullptr, 12}); null_buffer.next(out); });
+    auto overrun = chunk(1, {});
+    overrun[4] = 8;
+    auto parent = chunk(0x10, overrun);
+    append(parent, chunk(1, {1, 2, 3, 4}));
+    Chunks outer(view(parent));
+    check(outer.next(out));
+    rejects([&] { Chunks nested(out.payload); Chunk child; nested.next(child); });
+
+    const auto meshes = read_dff(view(dff()));
+    check(meshes.size() == 1 && meshes[0].vertices.size() == 3);
+    const auto& mesh = meshes[0];
+    check(mesh.has_uv && mesh.has_normals && mesh.vertices[2].position[1] == 1);
+    check(mesh.vertices[0].color[3] == 40 && mesh.vertices[1].uv[0] == 1);
+    check(mesh.triangles[0].indices == std::array<std::uint16_t, 3>{0, 1, 2});
+    check(mesh.triangles[0].material == 7);
+    const auto preview = aura::preview_vertices(mesh, 2);
+    check(preview.size() == 12 && preview[0] < 0 && preview[4] > 0 && preview[6] == 1);
+    rejects([&] { aura::preview_vertices(mesh, 0); });
+    rejects([] { read_dff(view(dff(3))); });
+    rejects([] { read_dff(view(dff(0, true))); });
+    auto truncated = dff();
+    truncated.pop_back();
+    rejects([&] { read_dff(view(truncated)); });
+
+    const auto textures = read_txd(view(txd()));
+    check(textures.size() == 1 && textures[0].name == "T" && textures[0].width == 2);
+    check(aura::valid_preview_texture(textures[0]));
+    check(!aura::valid_preview_texture(Texture{}));
+    check(textures[0].rgba == Buffer({3, 2, 1, 4, 7, 6, 5, 8}));
+    check(read_txd(view(txd(22)))[0].rgba[3] == 255);
+    rejects([] { read_txd(view(txd(21, 7))); });
+    rejects([] { read_txd(view(txd(21, 8, 8))); });
+    check(read_txd(view(compressed_txd(false)))[0].rgba == Buffer({255, 0, 0, 255}));
+    check(read_txd(view(compressed_txd(false, true)))[0].rgba == Buffer({0, 0, 0, 0}));
+    check(read_txd(view(compressed_txd(true)))[0].rgba == Buffer({255, 0, 0, 64}));
+    rejects([] { read_txd(view(txd(0x31545844))); });
+}

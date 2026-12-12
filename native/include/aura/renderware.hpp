@@ -1,0 +1,60 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace aura::rw {
+struct Bytes {
+    const std::uint8_t* data = nullptr;
+    std::size_t size = 0;
+};
+
+struct Chunk {
+    std::uint32_t type = 0;
+    std::uint32_t library_id = 0;
+    Bytes payload;
+};
+
+// Returned payloads borrow the original buffer. Iterate subranges by constructing
+// a new reader over a known container's payload, never over the remaining file.
+class Chunks {
+public:
+    explicit Chunks(Bytes bytes) : remaining_(bytes) {}
+    bool next(Chunk& chunk);
+private:
+    Bytes remaining_;
+};
+
+struct Vertex {
+    std::array<float, 3> position{};
+    std::array<float, 3> normal{};
+    std::array<float, 2> uv{};
+    std::array<std::uint8_t, 4> color{255, 255, 255, 255};
+};
+
+struct Triangle {
+    std::array<std::uint16_t, 3> indices{};
+    std::uint16_t material = 0;
+};
+
+struct Mesh {
+    std::vector<Vertex> vertices;
+    std::vector<Triangle> triangles;
+    bool has_normals = false;
+    bool has_uv = false;
+};
+
+struct Texture {
+    std::string name;
+    std::uint16_t width = 0;
+    std::uint16_t height = 0;
+    // Unpremultiplied RGBA8, tightly packed in source row order.
+    std::vector<std::uint8_t> rgba;
+};
+
+std::vector<Mesh> read_dff(Bytes file);
+std::vector<Texture> read_txd(Bytes file);
+}  // namespace aura::rw
