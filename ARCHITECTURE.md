@@ -6,4 +6,4 @@ Flutter owns branding, menus, configuration and launcher workflows. The existing
 
 Planned interfaces place JNI and Swift/Objective-C++ at the platform boundary. Renderers and audio stay platform-specific. SA-MP and MTA will have independent session and protocol implementations above a shared resource layer.
 
-The preview layer packs aspect-fitted positions and UVs for an explicitly selected texture. The MetalKit factory owns its drawable pipeline. The GLES draw function requires a current ES 3 context and a dedicated surface supplied by its caller. Both are standalone targets, separate from the Flutter launcher.
+The preview layer packs aspect-fitted positions and UVs for an explicitly selected texture. The MetalKit factory owns its drawable pipeline. The Android GLSurfaceView host owns its GLES 3 surface and calls the native renderer via JNI on demand. Its first-mesh/first-texture selection can be replaced by material binding once scene loading is implemented. Both are standalone targets, separate from the Flutter launcher.
