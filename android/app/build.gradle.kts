@@ -23,6 +23,15 @@ android {
         versionName = flutter.versionName
     }
 
+    sourceSets.getByName("main").java.srcDir("../../native/platform/android/java")
+
+    externalNativeBuild {
+        cmake {
+            path = file("../../native/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     signingConfigs {
         if (releaseKeystore != null) {
             create("distribution") {

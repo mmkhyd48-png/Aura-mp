@@ -12,12 +12,54 @@ import UniformTypeIdentifiers
     else { return }
     let channel = FlutterMethodChannel(name: "com.auramp.launcher/client", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "folder" else {
-        result(FlutterMethodNotImplemented)
+      guard let self else {
+        result(FlutterError(code: "WINDOW_UNAVAILABLE", message: "The app window is unavailable.", details: nil))
         return
       }
-      self?.pickFolder(result)
+      switch call.method {
+      case "folder":
+        self.pickFolder(result)
+      case "preview":
+        self.openPreview(call.arguments, result: result)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
+  }
+
+  private func openPreview(_ arguments: Any?, result: @escaping FlutterResult) {
+    #if targetEnvironment(simulator)
+    result(FlutterError(code: "DEVICE_REQUIRED", message: "Use an iPhone or iPad to test the Metal preview.", details: nil))
+    #else
+    guard let paths = arguments as? [String: String],
+          let dff = paths["dff"], let txd = paths["txd"] else {
+      result(FlutterError(code: "PREVIEW_ASSETS", message: "Select a DFF and a TXD.", details: nil))
+      return
+    }
+    ModelPreview.load(dff: dff, txd: txd) { view, error in
+      guard let view else {
+        result(FlutterError(code: "PREVIEW_LOAD", message: error?.localizedDescription ?? "Could not create the preview.", details: nil))
+        return
+      }
+      let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        .flatMap { $0.windows }
+      guard var presenter = windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+        result(FlutterError(code: "WINDOW_UNAVAILABLE", message: "The app window is unavailable.", details: nil))
+        return
+      }
+      while let next = presenter.presentedViewController { presenter = next }
+      let screen = UIViewController()
+      screen.title = "DFF + TXD · Model preview"
+      screen.view = view
+      screen.navigationItem.rightBarButtonItem = UIBarButtonItem(
+        systemItem: .close, primaryAction: UIAction { [weak screen] _ in screen?.dismiss(animated: true) }
+      )
+      let navigation = UINavigationController(rootViewController: screen)
+      navigation.modalPresentationStyle = .fullScreen
+      presenter.present(navigation, animated: true)
+      result(nil)
+    }
+    #endif
   }
 
   private func pickFolder(_ result: @escaping FlutterResult) {

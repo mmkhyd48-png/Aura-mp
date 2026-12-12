@@ -20,6 +20,17 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "samp" -> result.success(openClient("ru.unisamp_mobile.launcher", call.arguments as? String))
                     "gta" -> result.success(openClient("com.rockstargames.gtasa", null))
+                    "preview" -> {
+                        val dff = call.argument<String>("dff")
+                        val txd = call.argument<String>("txd")
+                        if (dff.isNullOrEmpty() || txd.isNullOrEmpty()) {
+                            result.error("PREVIEW_ASSETS", "Select a DFF and a TXD.", null)
+                        } else {
+                            startActivity(Intent(this, ModelPreviewActivity::class.java)
+                                .putExtra("dff", dff).putExtra("txd", txd))
+                            result.success(null)
+                        }
+                    }
                     "folder" -> pickFolder(result)
                     else -> result.notImplemented()
                 }

@@ -1085,6 +1085,14 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             icon: const Icon(Icons.archive_outlined),
             label: const Text('Import ZIP'),
           ),
+          if (Platform.isAndroid || Platform.isIOS)
+            OutlinedButton.icon(
+              onPressed: files.job == null && !picking
+                  ? openModelPreview
+                  : null,
+              icon: const Icon(Icons.view_in_ar_outlined),
+              label: const Text('Preview DFF + TXD'),
+            ),
           IconButton(
             onPressed: files.job == null ? rescan : null,
             tooltip: 'Rescan game directory',
@@ -1094,6 +1102,35 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ),
       if (files.job != null) progress(files.job!),
     ];
+  }
+
+  Future<void> openModelPreview() async {
+    setState(() => picking = true);
+    try {
+      final paths = <String, String>{};
+      for (final format in ['dff', 'txd']) {
+        if (!mounted) return;
+        final file = (await FilePicker.platform.pickFiles(
+          dialogTitle: 'Select a ${format.toUpperCase()} file',
+          type: FileType.custom,
+          allowedExtensions: [format],
+        ))?.files.single;
+        if (file == null || !mounted) return;
+        final path = file.path;
+        if (path == null || file.size <= 0 || file.size > 64 * 1024 * 1024) {
+          throw const FormatException(
+            'Each asset must be a local file under 64 MiB.',
+          );
+        }
+        paths[format] = path;
+      }
+      const bridge = MethodChannel('com.auramp.launcher/client');
+      await bridge.invokeMethod<void>('preview', paths);
+    } catch (error) {
+      toast('Could not open model preview. $error');
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
   }
 
   Future<void> pick(bool folder) async {
