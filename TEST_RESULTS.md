@@ -15,3 +15,9 @@ Native host tests and iOS ARM64 cross-compilation passed in GitHub Actions. Flut
 ## Gameplay acceptance pending
 
 When device builds support a respective subsystem, install the Android ARM64 APK or provisioned IPA(s) on Android, iPhone and iPad. Record device and build version for: launch and engine initialization, world and character rendering, character and vehicle motion, collision, audio and touch. On authorized SA-MP/open.mp and MTA servers, use two devices to check connections, player and vehicle synchronization, resource downloads, custom vehicles/maps/textures, Lua execution, and reconnect. Record install and gameplay results separately for all three device families.
+
+## Collecting device logs
+
+- Android: capture the on-screen error and note the device model, OS and asset filenames. After a crash, run `adb logcat -b crash -d > aura-android-crash.txt`. For a rendering error without a crash, start `adb logcat -v threadtime > aura-android-render.txt`, reproduce the issue, then stop capture with Ctrl+C.
+- iPhone or iPad: use **Settings → Privacy & Security → Analytics & Improvements → Analytics Data** and share the matching Runner/Aura MP `.ips` report. For a rendering error without a crash, capture the visible message and reproduction steps.
+- Share the earliest error and its nearby lines. Remove credentials, device identifiers and unrelated personal data.

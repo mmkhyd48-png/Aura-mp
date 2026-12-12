@@ -97,6 +97,32 @@ static Buffer compressed_txd(bool bc3, bool transparent = false) {
     return chunk(0x16, entries);
 }
 
+static Buffer framed_dff(std::uint32_t parent = 1, std::uint32_t frame = 0,
+                         std::uint32_t mesh_index = 0, std::uint32_t atomic_count = 2) {
+    Buffer frames;
+    put(frames, 2);
+    for (auto v : {1.f,0.f,0.f, 0.f,1.f,0.f, 0.f,0.f,1.f, 2.f,0.f,0.f}) scalar(frames, v);
+    put(frames, parent);
+    put(frames, 0);
+    for (auto v : {0.f,1.f,0.f, -1.f,0.f,0.f, 0.f,0.f,1.f, 10.f,20.f,0.f}) scalar(frames, v);
+    put(frames, 0xffffffff);
+    put(frames, 0);
+    Buffer header;
+    put(header, atomic_count);
+    put(header, 0);
+    put(header, 0);
+    auto clump = chunk(1, header);
+    append(clump, chunk(0x0e, chunk(1, frames)));
+    const auto original = dff();
+    clump.insert(clump.end(), original.begin() + 12, original.end());
+    for (auto ref : {frame, 1u}) {
+        Buffer atomic;
+        for (auto v : {ref, mesh_index, 5u, 0u}) put(atomic, v);
+        append(clump, chunk(0x14, chunk(1, atomic)));
+    }
+    return chunk(16, clump);
+}
+
 int main() {
     auto first = chunk(3, {});
     append(first, chunk(1, {6, 7}));
@@ -130,6 +156,23 @@ int main() {
     auto truncated = dff();
     truncated.pop_back();
     rejects([&] { read_dff(view(truncated)); });
+
+    const auto scene = read_dff_scene(view(framed_dff()));
+    check(scene.frames.size() == 2 && scene.meshes.size() == 1 && scene.atomics.size() == 2);
+    check(scene.atomics[0].mesh == scene.atomics[1].mesh && scene.atomics[0].flags == 5);
+    const auto origin = std::array<double, 3>{0, 0, 0};
+    check(transform_point(scene.frames[scene.atomics[0].frame].world, origin) ==
+        std::array<double, 3>{10, 22, 0});
+    check(transform_point(scene.frames[scene.atomics[1].frame].world, origin) ==
+        std::array<double, 3>{10, 20, 0});
+    check(transform_point(scene.frames[0].world, {1, 0, 0}) ==
+        std::array<double, 3>{10, 23, 0});
+    rejects([] { read_dff_scene(view(framed_dff(0))); });
+    rejects([] { read_dff_scene(view(framed_dff(2))); });
+    rejects([] { read_dff_scene(view(framed_dff(1, 2))); });
+    rejects([] { read_dff_scene(view(framed_dff(1, 0, 1))); });
+    rejects([] { read_dff_scene(view(framed_dff(1, 0, 0, 1))); });
+    rejects([] { read_dff_scene(view(framed_dff(1, 0, 0, 3))); });
 
     const auto textures = read_txd(view(txd()));
     check(textures.size() == 1 && textures[0].name == "T" && textures[0].width == 2);

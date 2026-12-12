@@ -55,6 +55,29 @@ struct Texture {
     std::vector<std::uint8_t> rgba;
 };
 
+// Column-major 3x4 affine transform. Columns are right, up, forward, position.
+using Transform = std::array<std::array<double, 3>, 4>;
+
+struct Frame {
+    Transform local;
+    Transform world;
+    std::int32_t parent;
+};
+
+struct Atomic {
+    std::uint32_t frame;
+    std::uint32_t mesh;
+    std::uint32_t flags;
+};
+
+struct Scene {
+    std::vector<Mesh> meshes;
+    std::vector<Frame> frames;
+    std::vector<Atomic> atomics;
+};
+
+std::array<double, 3> transform_point(const Transform& transform, const std::array<double, 3>& point);
 std::vector<Mesh> read_dff(Bytes file);
+Scene read_dff_scene(Bytes file);
 std::vector<Texture> read_txd(Bytes file);
 }  // namespace aura::rw

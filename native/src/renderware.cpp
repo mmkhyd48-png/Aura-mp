@@ -242,10 +242,14 @@ bool Chunks::next(Chunk& chunk) {
     return true;
 }
 
-std::vector<Mesh> read_dff(Bytes file) {
+namespace {
+Chunk dff_clump(Bytes file) {
     if (file.size > asset_limit) throw std::runtime_error("DFF exceeds import limit");
-    const auto clump = find_type(file, 0x10);
-    const auto geometry_list = find_type(clump.payload, 0x1a);
+    return find_type(file, 0x10);
+}
+
+std::vector<Mesh> read_meshes(Bytes clump) {
+    const auto geometry_list = find_type(clump, 0x1a);
     Chunks children(geometry_list.payload);
     Reader count(next_type(children, 1).payload);
     const auto total = count.number(4);
@@ -260,6 +264,92 @@ std::vector<Mesh> read_dff(Bytes file) {
     Chunk extra;
     if (children.next(extra)) throw std::runtime_error("Unexpected DFF geometry list member");
     return meshes;
+}
+
+Transform compose(Transform parent, Transform local) {
+    local[3] = transform_point(parent, local[3]);
+    parent[3] = {};
+    for (unsigned col = 0; col < 3; ++col) {
+        local[col] = transform_point(parent, local[col]);
+    }
+    return local;
+}
+}  // namespace
+
+std::array<double, 3> transform_point(const Transform& transform, const std::array<double, 3>& point) {
+    auto result = transform[3];
+    for (unsigned row = 0; row < 3; ++row) {
+        for (unsigned col = 0; col < 3; ++col) result[row] += transform[col][row] * point[col];
+        if (!std::isfinite(result[row])) throw std::runtime_error("DFF transform overflow");
+    }
+    return result;
+}
+
+std::vector<Mesh> read_dff(Bytes file) {
+    return read_meshes(dff_clump(file).payload);
+}
+
+Scene read_dff_scene(Bytes file) {
+    const auto clump = dff_clump(file);
+    Reader header(find_type(clump.payload, 1).payload);
+    const auto atomic_count = header.number(4);
+    if (header.remaining().size == 8) header.take(8);  // Light and camera counts.
+    require_end(header);
+    if (atomic_count > 65536) throw std::runtime_error("DFF atomic count exceeds limit");
+
+    Scene scene;
+    const auto frame_list = find_type(clump.payload, 0x0e);
+    Reader data(find_type(frame_list.payload, 1).payload);
+    const auto count = data.number(4);
+    if (count > 65536 || data.remaining().size != std::size_t(count) * 56) {
+        throw std::runtime_error("Invalid DFF frame list size");
+    }
+    scene.frames.resize(count);
+    for (auto& frame : scene.frames) {
+        for (auto& col : frame.local) for (auto& value : col) value = data.scalar();
+        const auto parent = data.number(4);
+        if (parent != 0xffffffff && parent >= count) throw std::runtime_error("Invalid DFF frame parent");
+        frame.parent = parent == 0xffffffff ? -1 : static_cast<std::int32_t>(parent);
+        data.take(4);  // RenderWare frame flags.
+    }
+
+    // Resolve parents before children without recursion or requiring file order.
+    std::vector<std::uint8_t> visited(count);
+    std::vector<std::uint32_t> path;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        auto index = static_cast<std::int32_t>(i);
+        while (index >= 0 && visited[index] != 2) {
+            if (visited[index] == 1) throw std::runtime_error("Cyclic DFF frame hierarchy");
+            visited[index] = 1;
+            path.push_back(static_cast<std::uint32_t>(index));
+            index = scene.frames[index].parent;
+        }
+        while (!path.empty()) {
+            const auto member = path.back();
+            path.pop_back();
+            auto& frame = scene.frames[member];
+            frame.world = frame.parent < 0 ? frame.local : compose(scene.frames[frame.parent].world, frame.local);
+            visited[member] = 2;
+        }
+    }
+
+    scene.meshes = read_meshes(clump.payload);
+    Chunks children(clump.payload);
+    Chunk child;
+    while (children.next(child)) {
+        if (child.type != 0x14) continue;
+        if (scene.atomics.size() == atomic_count) throw std::runtime_error("Unexpected DFF atomic");
+        Reader atomic(find_type(child.payload, 1).payload);
+        const Atomic entry{atomic.number(4), atomic.number(4), atomic.number(4)};
+        atomic.take(4);  // Reserved.
+        require_end(atomic);
+        if (entry.frame >= count || entry.mesh >= scene.meshes.size()) {
+            throw std::runtime_error("Invalid DFF atomic reference");
+        }
+        scene.atomics.push_back(entry);
+    }
+    if (scene.atomics.size() != atomic_count) throw std::runtime_error("Missing DFF atomic");
+    return scene;
 }
 
 std::vector<Texture> read_txd(Bytes file) {
