@@ -1,5 +1,9 @@
 # Aura MP project status
 
+## Gameplay controller branch
+
+Added a portable camera-relative walker controller, edge-triggered jump input, follow camera and GameplayWorld session that refreshes existing world residency around the walker and prepares perspective frames. Collision snapshots and archive lifetimes are supplied by the host. Registered host regression tests in CTest; these new tests have not yet been executed. No mobile input, collision asset discovery, character mesh rendering, skinning or device gameplay is claimed. Existing preview renderers remain unchanged.
+
 ## Current phase
 
 Phases 1–3 are recorded in the prior audit. Phase 4 now has a device-only preview entry point in Aura MP for portable DFF meshes and supported TXD textures.
