@@ -74,7 +74,7 @@ void gameplay_error(JNIEnv* env,const std::exception& error) {
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create(
     JNIEnv* env,jclass,jstring ide,jstring ipl,jstring img,jobjectArray cols,
-    jdouble x,jdouble y,jdouble z,jint interior) {
+    jdouble x,jdouble y,jdouble z,jint interior,jstring dff,jstring txd) {
     try {
         if(!cols || interior<0 || interior>255 || env->GetArrayLength(cols)>32)
             throw std::runtime_error("Invalid gameplay inputs");
@@ -86,6 +86,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
         }
         auto result=std::make_unique<Session>(asset_path(env,ide),asset_path(env,ipl),
             asset_path(env,img),paths,std::array<double,3>{x,y,z},static_cast<unsigned>(interior));
+        if(bool(dff)!=bool(txd))throw std::runtime_error("Select both character files");
+        if(dff)result->load_character(asset_path(env,dff),asset_path(env,txd));
         return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
     } catch(const std::exception& e){gameplay_error(env,e);return 0;}
 }
