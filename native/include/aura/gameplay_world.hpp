@@ -1,0 +1,58 @@
+#pragma once
+#include "aura/gameplay.hpp"
+
+namespace aura {
+struct GameplayWorldLimits {
+    double radius = 150;
+    std::size_t objects = 64;
+    std::size_t loads = 8;
+    std::size_t bytes = 96 * 1024 * 1024;
+};
+
+// Owns the placement list and collision snapshot. Archive streams and indexes
+// must outlive the session. Call from a single host/render thread.
+class GameplayWorld {
+public:
+    GameplayWorld(std::vector<WorldObject> objects,
+                  std::vector<WorldArchiveSource> archives,
+                  TextureParents parents, GroundCollision ground,
+                  WalkerState spawn, unsigned interior,
+                  GameplayWorldLimits limits = {})
+        : objects_(std::move(objects)), ground_(std::move(ground)),
+          controller_(spawn), window_(std::move(archives), std::move(parents)),
+          interior_(interior), limits_(limits) {
+        if (objects_.empty() || !limits_.objects || !limits_.loads || !limits_.bytes ||
+            !std::isfinite(limits_.radius) || limits_.radius <= 0 ||
+            !std::isfinite(spawn.vertical_speed) ||
+            !std::all_of(spawn.feet.begin(), spawn.feet.end(),
+                         [](double v){ return std::isfinite(v); }))
+            throw std::runtime_error("Invalid gameplay world");
+        refresh(controller_);
+    }
+
+    void update(GameplayInput input, double seconds) {
+        auto next = controller_;
+        next.update(ground_, input, seconds);
+        refresh(next);
+        controller_ = next;
+    }
+
+    PreviewScene frame() const {
+        const auto camera = controller_.camera();
+        return window_.prepare_preview(objects_, &camera);
+    }
+    const WalkerState& walker() const { return controller_.walker(); }
+    std::size_t resident_count() const { return window_.residents().size(); }
+private:
+    void refresh(const GameplayController& controller) {
+        window_.update(objects_, controller.walker().feet, interior_, limits_.radius,
+                       limits_.objects, limits_.loads, limits_.bytes);
+    }
+    std::vector<WorldObject> objects_;
+    GroundCollision ground_;
+    GameplayController controller_;
+    WorldWindow window_;
+    unsigned interior_;
+    GameplayWorldLimits limits_;
+};
+}
