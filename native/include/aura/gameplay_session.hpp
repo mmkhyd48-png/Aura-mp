@@ -11,6 +11,8 @@ public:
                     const std::string& img,const std::vector<std::string>& cols,
                     std::array<double,3> spawn,unsigned interior)
         : files_(ide,ipl,img,cols,spawn,interior) {}
+    void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) { files_.world().set_character(std::move(mesh),std::move(textures)); }
+    void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
     void tick(double elapsed) {
         if(!std::isfinite(elapsed)||elapsed<0)
