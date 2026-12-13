@@ -17,15 +17,23 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     private volatile boolean closed;
     private final Paint hudPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
-    private float stickX(){return dp(76);}
-    private float stickY(){return getHeight()-dp(76);}
+    private final float[] layout=GameplayNative.onFootLayout();
+    private float stickX(){return layout[0]*getWidth();}
+    private float stickY(){return layout[1]*getHeight();}
+    private float stickRadius(){return Math.max(1,layout[2]*Math.min(getWidth(),getHeight()));}
+    private float jumpX(){return layout[3]*getWidth();}
+    private float jumpY(){return layout[4]*getHeight();}
+    private float jumpRadius(){return layout[5]*Math.min(getWidth(),getHeight());}
+    private int jumpId=-1;
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
+        hudPaint.setColor(0x99151e30);canvas.drawCircle(jumpX(),jumpY(),jumpRadius(),hudPaint);
+        hudPaint.setColor(0xffffffff);hudPaint.setTextAlign(Paint.Align.CENTER);hudPaint.setTextSize(jumpRadius()*.65f);canvas.drawText("↑",jumpX(),jumpY()+jumpRadius()*.23f,hudPaint);
         float x=stickX(),y=stickY();
-        hudPaint.setColor(0x66333333);canvas.drawCircle(x,y,dp(52),hudPaint);
+        hudPaint.setColor(0x66333333);canvas.drawCircle(x,y,stickRadius(),hudPaint);
         hudPaint.setColor(0x99ffffff);
         double norm=Math.max(1,Math.hypot(strafe,forward));
-        canvas.drawCircle(x+(float)(strafe/norm)*dp(32),y-(float)(forward/norm)*dp(32),dp(19),hudPaint);
+        canvas.drawCircle(x+(float)(strafe/norm)*stickRadius()*.62f,y-(float)(forward/norm)*dp(32),stickRadius()*.37f,hudPaint);
     }
     public GameplayView(Context context, GameplayNative session) {
         super(context);
@@ -59,7 +67,9 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         double yaw=0;
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
             float x=event.getX(i),y=event.getY(i);
-            if(Math.hypot(x-stickX(),y-stickY())<=dp(70) && moveId<0){
+            if(Math.hypot(x-jumpX(),y-jumpY())<=jumpRadius() && jumpId<0){
+                jumpId=event.getPointerId(i);jump=true;
+            }else if(Math.hypot(x-stickX(),y-stickY())<=stickRadius()*1.35f && moveId<0){
                 moveId=event.getPointerId(i);originX=stickX();originY=stickY();
                 strafe=(x-originX)/dp(52);forward=(originY-y)/dp(52);
             }else if(lookId<0){
@@ -78,8 +88,9 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
             int id=event.getPointerId(i);
             if(id==moveId){moveId=-1;strafe=forward=0;}
             if(id==lookId)lookId=-1;
+            if(id==jumpId){jumpId=-1;jump=false;}
         }else if(action==MotionEvent.ACTION_CANCEL){
-            moveId=lookId=-1;strafe=forward=0;jump=false;
+            moveId=lookId=jumpId=-1;strafe=forward=0;jump=false;
         }
         submit(yaw);
         invalidate();
@@ -91,7 +102,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         catch(IllegalStateException e){if(!closed)throw e;}
     }
     @Override public void onPause(){
-        moveId=lookId=-1;strafe=forward=0;jump=false;submit(0);invalidate();
+        moveId=lookId=jumpId=-1;strafe=forward=0;jump=false;submit(0);invalidate();
         super.onPause();
     }
     @Override public void close(){closed=true;game.close();}
