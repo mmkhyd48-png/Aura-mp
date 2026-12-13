@@ -24,16 +24,19 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     private float jumpX(){return layout[3]*getWidth();}
     private float jumpY(){return layout[4]*getHeight();}
     private float jumpRadius(){return layout[5]*Math.min(getWidth(),getHeight());}
-    private int jumpId=-1;
+    private int jumpId=-1, sprintId=-1, crouchId=-1;
+    private boolean hit(int n,float x,float y){return Math.hypot(x-layout[n]*getWidth(),y-layout[n+1]*getHeight())<=layout[n+2]*Math.min(getWidth(),getHeight());}
+    private void action(Canvas c,int n,String label,boolean active){float x=layout[n]*getWidth(),y=layout[n+1]*getHeight(),r=layout[n+2]*Math.min(getWidth(),getHeight());hudPaint.setColor(active?0xaa777777:0x99151e30);c.drawCircle(x,y,r,hudPaint);hudPaint.setColor(0xffffffff);hudPaint.setTextAlign(Paint.Align.CENTER);hudPaint.setTextSize(r*.65f);c.drawText(label,x,y+r*.23f,hudPaint);}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
+        action(canvas,6,"Run",sprintId>=0);action(canvas,9,"Duck",crouchId>=0);
         hudPaint.setColor(0x99151e30);canvas.drawCircle(jumpX(),jumpY(),jumpRadius(),hudPaint);
         hudPaint.setColor(0xffffffff);hudPaint.setTextAlign(Paint.Align.CENTER);hudPaint.setTextSize(jumpRadius()*.65f);canvas.drawText("↑",jumpX(),jumpY()+jumpRadius()*.23f,hudPaint);
         float x=stickX(),y=stickY();
         hudPaint.setColor(0x66333333);canvas.drawCircle(x,y,stickRadius(),hudPaint);
         hudPaint.setColor(0x99ffffff);
         double norm=Math.max(1,Math.hypot(strafe,forward));
-        canvas.drawCircle(x+(float)(strafe/norm)*stickRadius()*.62f,y-(float)(forward/norm)*dp(32),stickRadius()*.37f,hudPaint);
+        canvas.drawCircle(x+(float)(strafe/norm)*stickRadius()*.62f,y-(float)(forward/norm)*stickRadius()*.62f,stickRadius()*.37f,hudPaint);
     }
     public GameplayView(Context context, GameplayNative session) {
         super(context);
@@ -67,18 +70,20 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         double yaw=0;
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
             float x=event.getX(i),y=event.getY(i);
-            if(Math.hypot(x-jumpX(),y-jumpY())<=jumpRadius() && jumpId<0){
+            if(hit(6,x,y)&&sprintId<0){sprintId=event.getPointerId(i);}
+            else if(hit(9,x,y)&&crouchId<0){crouchId=event.getPointerId(i);}
+            else if(Math.hypot(x-jumpX(),y-jumpY())<=jumpRadius() && jumpId<0){
                 jumpId=event.getPointerId(i);jump=true;
             }else if(Math.hypot(x-stickX(),y-stickY())<=stickRadius()*1.35f && moveId<0){
                 moveId=event.getPointerId(i);originX=stickX();originY=stickY();
-                strafe=(x-originX)/dp(52);forward=(originY-y)/dp(52);
+                strafe=(x-originX)/stickRadius();forward=(originY-y)/stickRadius();
             }else if(lookId<0){
                 lookId=event.getPointerId(i);lastX=x;
             }
         }else if(action==MotionEvent.ACTION_MOVE){
             int m=event.findPointerIndex(moveId);
             if(m>=0){
-                float radius=dp(52);
+                float radius=stickRadius();
                 strafe=(event.getX(m)-originX)/radius;
                 forward=(originY-event.getY(m))/radius;
             }
@@ -88,9 +93,11 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
             int id=event.getPointerId(i);
             if(id==moveId){moveId=-1;strafe=forward=0;}
             if(id==lookId)lookId=-1;
+            if(id==sprintId)sprintId=-1;
+            if(id==crouchId)crouchId=-1;
             if(id==jumpId){jumpId=-1;jump=false;}
         }else if(action==MotionEvent.ACTION_CANCEL){
-            moveId=lookId=jumpId=-1;strafe=forward=0;jump=false;
+            moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;
         }
         submit(yaw);
         invalidate();
@@ -98,11 +105,11 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     }
     public void setJump(boolean pressed){jump=pressed;submit(0);}
     private void submit(double yaw){
-        if(!closed)try{game.submit(strafe,forward,yaw,jump);}
+        if(!closed)try{game.submit(strafe,forward,yaw,jump,sprintId>=0,crouchId>=0);}
         catch(IllegalStateException e){if(!closed)throw e;}
     }
     @Override public void onPause(){
-        moveId=lookId=jumpId=-1;strafe=forward=0;jump=false;submit(0);invalidate();
+        moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;submit(0);invalidate();
         super.onPause();
     }
     @Override public void close(){closed=true;game.close();}
