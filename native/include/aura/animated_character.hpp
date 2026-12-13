@@ -35,6 +35,24 @@ public:
         const auto posed=pose_frames(bind_,found->second.sample(seconds,state!=Locomotion::airborne));
         return deform_skin(mesh_,skin_,skin_palette(skin_,posed));
     }
+    // Blend already deformed meshes with identical topology. This is a
+    // lightweight CPU crossfade, not quaternion-space skeletal blending.
+    static rw::Mesh blend(const rw::Mesh& from,rw::Mesh to,double alpha) {
+        if(!std::isfinite(alpha)||from.vertices.size()!=to.vertices.size())
+            throw std::runtime_error("Invalid character blend");
+        alpha=std::clamp(alpha,0.0,1.0);
+        for(std::size_t i=0;i<to.vertices.size();++i) {
+            auto& v=to.vertices[i];
+            for(unsigned k=0;k<3;++k) {
+                v.position[k]=static_cast<float>((1-alpha)*from.vertices[i].position[k]+alpha*v.position[k]);
+                v.normal[k]=static_cast<float>((1-alpha)*from.vertices[i].normal[k]+alpha*v.normal[k]);
+            }
+            const auto length=std::hypot(v.normal[0],v.normal[1],v.normal[2]);
+            if(to.has_normals&&length>1e-8)
+                for(auto& n:v.normal)n=static_cast<float>(n/length);
+        }
+        return to;
+    }
     double duration() const {return clip_.duration();}
 private:
     rw::Mesh mesh_;
