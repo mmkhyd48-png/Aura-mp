@@ -31,6 +31,22 @@ int main() {
     input.reset();
     check(!input.consume().sprint && !input.consume().crouch && !input.consume().jump);
     check(near(input.consume().forward,0));
+    input.configure(0.2,2);
+    input.movement(0.1,0);
+    check(near(input.consume().strafe,0));
+    input.movement(0.6,0);
+    check(near(input.consume().strafe,0.5));
+    input.look(0.25);
+    check(near(input.consume().yaw_delta,0.5));
+    input.movement(1,1);
+    controls=input.consume();
+    check(near(std::hypot(controls.strafe,controls.forward),1));
+    bool invalid_settings=false;
+    try { input.configure(1,1); }
+    catch(const std::runtime_error&) { invalid_settings=true; }
+    check(invalid_settings);
+    input.reset();
+    input.configure(0,1);
     rw::Transform identity{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}};
     auto translated=identity;
     translated[3]={2,0,0};
