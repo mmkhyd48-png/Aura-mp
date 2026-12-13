@@ -1101,7 +1101,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               icon: const Icon(Icons.map_outlined),
               label: const Text('Preview map section'),
             ),
-          if (Platform.isAndroid)
+          if (Platform.isAndroid || Platform.isIOS)
             OutlinedButton.icon(
               onPressed: files.job == null && !picking ? openGameplay : null,
               icon: const Icon(Icons.sports_esports_outlined),
