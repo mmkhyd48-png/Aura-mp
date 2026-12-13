@@ -48,6 +48,26 @@ public:
     GameplayFiles& operator=(const GameplayFiles&)=delete;
     GameplayFiles(GameplayFiles&&)=delete;
     GameplayFiles& operator=(GameplayFiles&&)=delete;
+    // Static single-atomic character preview; skeletal skin decoding is separate.
+    void load_character(const std::string& dff,const std::string& txd) {
+        const auto geometry=read(dff,16*1024*1024);
+        const auto dictionary=read(txd,32*1024*1024);
+        auto scene=rw::read_dff_scene({geometry.data(),geometry.size()});
+        if(scene.atomics.size()!=1)throw std::runtime_error("Character requires one renderable atomic");
+        const auto atomic=scene.atomics.front();
+        auto mesh=std::move(scene.meshes.at(atomic.mesh));
+        const auto& transform=scene.frames.at(atomic.frame).world;
+        for(auto& vertex:mesh.vertices) {
+            const auto p=rw::transform_point(transform,{vertex.position[0],vertex.position[1],vertex.position[2]});
+            for(unsigned axis=0;axis<3;++axis) {
+                if(!std::isfinite(p[axis])||std::abs(p[axis])>1000)
+                    throw std::runtime_error("Invalid character vertex");
+                vertex.position[axis]=static_cast<float>(p[axis]);
+            }
+        }
+        auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
+        world_->set_character(std::move(mesh),std::move(textures));
+    }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
 private:
