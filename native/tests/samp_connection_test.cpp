@@ -26,7 +26,7 @@ void u32(std::vector<unsigned char>& packet, unsigned value) {
 
 int main() {
     const auto login = aura::encode_samp_login("Aura_Test", 0x12345678);
-    assert(login.size() == 4 + 1 + 1 + 9 + 4);
+    assert(login.size() == 4 + 1 + 1 + 9 + 4 + 1 + 1 + 5);
     aura::SampSessionCodec codec;
     aura::SampRpcMessage outgoing{32, {1, 0}};
     const auto wire = codec.encode_reliable(7, outgoing);
@@ -34,6 +34,15 @@ int main() {
     assert(event.kind == aura::SampPacketKind::rpc && event.sequence == 7);
     assert(event.rpc.id == 32 && event.rpc.payload == outgoing.payload);
     assert(codec.decode(wire).kind == aura::SampPacketKind::ignored);
+    const auto ack = codec.decode(aura::SampSessionCodec::encode_ack(7));
+    assert(ack.kind == aura::SampPacketKind::ack && ack.sequence == 7);
+    aura::SampChatMessage chat;
+    assert(aura::decode_samp_chat({93, {2, 'h', 'i', 0xff, 0, 0, 0}}, chat));
+    assert(chat.text == "hi" && chat.colour == 0xff);
+    std::uint16_t quit_id = 0;
+    std::uint8_t quit_reason = 0;
+    assert(aura::decode_samp_quit({138, {7, 0, 2}}, quit_id, quit_reason));
+    assert(quit_id == 7 && quit_reason == 2);
 
     const int server = socket(AF_INET, SOCK_DGRAM, 0);
     assert(server >= 0);
@@ -77,11 +86,15 @@ int main() {
         const auto login = recvfrom(server, input.data(), input.size(), 0,
                                     reinterpret_cast<sockaddr*>(&client), &client_length);
         assert(login >= 10 && input[0] == 0x84 && input[3] == 0);
-        std::vector<unsigned char> spawn{0x84, 1, 0, 0, 0, 160, 0, 1, 32, 7, 0};
-        u32(spawn, 0x41200000);
-        u32(spawn, 0x00000000);
-        u32(spawn, 0x42500000);
-        u32(spawn, 0x00000000);
+        std::vector<unsigned char> spawn{0x84, 1, 0, 0, 0, 0xa0, 0x01, 1, 32,
+                                         7, 0, 0, 0, 0, 0, 0};
+        u32(spawn, 0x41200000); // x = 10
+        u32(spawn, 0x00000000); // y = 0
+        u32(spawn, 0x42500000); // z = 52
+        u32(spawn, 0x00000000); // angle
+        u32(spawn, 0xffffffff); // colour
+        spawn.push_back(0);
+        for (int i = 0; i < 11; ++i) u16(spawn, 0);
         sendto(server, spawn.data(), spawn.size(), 0,
                reinterpret_cast<sockaddr*>(&client), client_length);
     });

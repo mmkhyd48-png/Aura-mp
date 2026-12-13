@@ -30,6 +30,12 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 - Added controlled local-server coverage for handshake, login transmission, RPC decoding and a synthetic player-spawn event. Remote spawn state can be applied through `GameplaySession::apply_remote_player` and is rendered with the existing character mesh when one is loaded.
 - All five native CTest suites pass, and the Android NDK ARM64 GLES target still compiles and links. The test login and spawn body are controlled fixtures. A real SA-MP/open.mp server has not been connected, so authentication, revision-specific RPC layouts and live synchronization remain unverified.
 
+## Protocol compatibility milestone
+- Audited open.mp revision `2b4a69dd606dc2f93e98b0f1ffe8801cc01633f5` under its MPL-2.0 license. Its `Shared/NetCode/core.hpp` confirms RPC 25 `PlayerConnect`, RPC 32 `PlayerStreamIn`, RPC 93 `SendClientMessage`, and RPC 138 `PlayerQuit` field layouts. No upstream source was copied into Aura MP.
+- Corrected the login payload to include the version and key strings. Corrected player-stream decoding for team, skin, optional 0.3DL custom skin, position, angle, colour, fighting style and skill fields. Added chat, quit and RakNet single-record ACK/NACK decoding and ACK encoding.
+- Exposed the shared session through `GameplaySession` and Android JNI/Java methods for connect, poll and disconnect. Remote player stream events now enter the existing world state. iOS can use the same shared C++ API, but no Apple SDK is available here for an Objective-C++ runtime build.
+- Host CTest remains five-for-five, and the Android ARM64 native target compiles and links. No controlled real open.mp server is available in this environment. Authentication, real server spawning, retransmission timing and live movement synchronization therefore remain unverified.
+
 ## Remaining major milestones
 - Actual playable world, collision and vehicle physics, mobile HUD/minimap, customization and asset discovery.
 - SA-MP 0.3.7/0.3DL/open.mp networking, RPCs, synchronization, dialogs, textdraws and custom models; separate MTA backend, resources and Lua support.

@@ -4,6 +4,7 @@
 #include "aura/control_layout.hpp"
 
 #include <jni.h>
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 
@@ -161,4 +162,26 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetCo
     } catch (const std::exception& error) {
         gameplay_error(env, error);
     }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_connectSamp(
+    JNIEnv* env, jclass, jlong handle, jstring host, jint port, jstring nickname,
+    jlong challenge, jint timeout) {
+    try {
+        if (port <= 0 || port > 65535 || timeout <= 0) throw std::runtime_error("Invalid SA-MP endpoint");
+        return session(handle).connect_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
+            asset_path(env, nickname).c_str(), static_cast<std::uint32_t>(challenge),
+            static_cast<std::uint32_t>(timeout)) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_pollSamp(
+    JNIEnv* env, jclass, jlong handle, jint timeout) {
+    try { return static_cast<jint>(session(handle).poll_samp(static_cast<std::uint32_t>(std::max(timeout, 0)))); }
+    catch (const std::exception& e) { gameplay_error(env, e); return static_cast<jint>(aura::SampPacketKind::malformed); }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconnectSamp(
+    JNIEnv* env, jclass, jlong handle) {
+    try { session(handle).disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
 }

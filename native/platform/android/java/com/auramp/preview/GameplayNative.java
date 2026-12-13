@@ -42,7 +42,15 @@ public final class GameplayNative implements AutoCloseable {
     public synchronized void setInputSettings(double deadzone, double sensitivity) {
         configureInput(requireHandle(), deadzone, sensitivity);
     }
+    public synchronized boolean connectSamp(String host, int port, String nickname, long challenge) {
+        return connectSamp(requireHandle(), host, port, nickname, challenge, 2000);
+    }
+    public synchronized int pollSamp(int timeoutMs) { return pollSamp(requireHandle(), timeoutMs); }
+    public synchronized void disconnectSamp() { if (handle != 0) disconnectSamp(handle); }
     private static native void configureInput(long handle, double deadzone, double sensitivity);
+    private static native boolean connectSamp(long handle, String host, int port, String nickname, long challenge, int timeoutMs);
+    private static native int pollSamp(long handle, int timeoutMs);
+    private static native void disconnectSamp(long handle);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,
                                         double yaw, boolean jump, boolean sprint, boolean crouch);

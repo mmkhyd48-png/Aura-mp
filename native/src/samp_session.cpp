@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 namespace aura {
 namespace {
@@ -32,6 +33,9 @@ std::uint32_t get_u32(const std::vector<std::uint8_t>& data, std::size_t offset)
            (static_cast<std::uint32_t>(data[offset + 1]) << 8) |
            (static_cast<std::uint32_t>(data[offset + 2]) << 16) |
            (static_cast<std::uint32_t>(data[offset + 3]) << 24);
+}
+std::uint16_t get_u16(const std::vector<std::uint8_t>& data, std::size_t offset) {
+    return static_cast<std::uint16_t>(data[offset] | (data[offset + 1] << 8));
 }
 float get_float(const std::vector<std::uint8_t>& data, std::size_t offset) {
     std::uint32_t bits = get_u32(data, offset);
@@ -61,6 +65,11 @@ std::vector<std::uint8_t> SampSessionCodec::encode_reliable(
     return packet;
 }
 
+std::vector<std::uint8_t> SampSessionCodec::encode_ack(std::uint32_t sequence) {
+    return {0xc0, 1, 0, 1, static_cast<std::uint8_t>(sequence),
+            static_cast<std::uint8_t>(sequence >> 8), static_cast<std::uint8_t>(sequence >> 16)};
+}
+
 SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet) {
     SampPacketEvent event;
     if (packet.empty()) { event.kind = SampPacketKind::malformed; return event; }
@@ -70,10 +79,14 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         return event;
     }
     if (packet[0] == ack || packet[0] == nack) {
-        event.kind = packet.size() >= 4 ? (packet[0] == ack ? SampPacketKind::ack
+        event.kind = packet.size() >= 7 ? (packet[0] == ack ? SampPacketKind::ack
                                                             : SampPacketKind::nack)
                                        : SampPacketKind::malformed;
-        if (event.kind != SampPacketKind::malformed) event.sequence = get_u24(packet);
+        if (event.kind != SampPacketKind::malformed && packet[1] == 1 && packet[2] == 0 && packet[3] == 1)
+            event.sequence = static_cast<std::uint32_t>(packet[4]) |
+                (static_cast<std::uint32_t>(packet[5]) << 8) |
+                (static_cast<std::uint32_t>(packet[6]) << 16);
+        else if (event.kind != SampPacketKind::malformed) event.kind = SampPacketKind::malformed;
         return event;
     }
     if (packet[0] < connected_min || packet[0] > connected_max || packet.size() < 10) {
@@ -103,7 +116,9 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
 
 std::vector<std::uint8_t> encode_samp_login(const char* nickname,
                                              std::uint32_t challenge,
-                                             std::uint32_t client_version) {
+                                             std::uint32_t client_version,
+                                             const char* version_string,
+                                             const char* key) {
     if (nickname == nullptr || std::strlen(nickname) < 3 || std::strlen(nickname) > 24)
         throw std::invalid_argument("Invalid SA-MP nickname");
     std::vector<std::uint8_t> payload;
@@ -112,19 +127,43 @@ std::vector<std::uint8_t> encode_samp_login(const char* nickname,
     payload.push_back(static_cast<std::uint8_t>(std::strlen(nickname)));
     payload.insert(payload.end(), nickname, nickname + std::strlen(nickname));
     put_u32(payload, challenge);
+    if (key == nullptr || version_string == nullptr || std::strlen(key) > 16 || std::strlen(version_string) > 16)
+        throw std::invalid_argument("Invalid SA-MP client metadata");
+    payload.push_back(static_cast<std::uint8_t>(std::strlen(key)));
+    payload.insert(payload.end(), key, key + std::strlen(key));
+    payload.push_back(static_cast<std::uint8_t>(std::strlen(version_string)));
+    payload.insert(payload.end(), version_string, version_string + std::strlen(version_string));
     return payload;
 }
 
 bool decode_samp_player_spawn(const SampRpcMessage& rpc, SampPlayerSpawn& spawn) {
-    // Controlled backend RPC layout. Production RPC IDs and body layouts are
-    // selected by the negotiated SA-MP/open.mp backend revision.
-    if (rpc.id != 32 || rpc.payload.size() != 2 + 12 + 4) return false;
-    spawn.player_id = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));
-    spawn.position = {get_float(rpc.payload, 2), get_float(rpc.payload, 6), get_float(rpc.payload, 10)};
-    spawn.yaw = get_float(rpc.payload, 14);
+    if (rpc.id != 32 || (rpc.payload.size() != 50 && rpc.payload.size() != 54)) return false;
+    spawn.player_id = get_u16(rpc.payload, 0);
+    spawn.team = rpc.payload[2];
+    spawn.skin = get_u32(rpc.payload, 3);
+    std::size_t offset = 7;
+    if (rpc.payload.size() == 54) { spawn.custom_skin = get_u32(rpc.payload, offset); offset += 4; }
+    spawn.position = {get_float(rpc.payload, offset), get_float(rpc.payload, offset + 4), get_float(rpc.payload, offset + 8)};
+    spawn.yaw = get_float(rpc.payload, offset + 12);
     return std::all_of(spawn.position.begin(), spawn.position.end(),
                        [](double value) { return std::isfinite(value); }) &&
            std::isfinite(spawn.yaw);
+}
+
+bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
+    if (rpc.id != 93 || rpc.payload.empty()) return false;
+    const auto length = rpc.payload[0];
+    if (length > 128 || rpc.payload.size() != static_cast<std::size_t>(length) + 5) return false;
+    message.text.assign(reinterpret_cast<const char*>(rpc.payload.data() + 1), length);
+    message.colour = get_u32(rpc.payload, 1 + length);
+    return true;
+}
+
+bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::uint8_t& reason) {
+    if (rpc.id != 138 || rpc.payload.size() != 3) return false;
+    player_id = get_u16(rpc.payload, 0);
+    reason = rpc.payload[2];
+    return true;
 }
 
 bool SampClientSession::connect(const SampEndpoint& endpoint, const char* nickname,

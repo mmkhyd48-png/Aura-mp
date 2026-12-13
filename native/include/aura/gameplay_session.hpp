@@ -55,8 +55,24 @@ public:
         files_.world().apply_remote_player(spawn.player_id, spawn.position, spawn.yaw);
     }
     void remove_remote_player(std::uint16_t id) { files_.world().remove_remote_player(id); }
+    bool connect_samp(const SampEndpoint& endpoint, const char* nickname,
+                     std::uint32_t challenge, std::uint32_t timeout_ms = 2000) {
+        return network_.connect(endpoint, nickname, challenge, timeout_ms);
+    }
+    SampPacketKind poll_samp(std::uint32_t timeout_ms = 0) {
+        const auto event = network_.poll(timeout_ms);
+        if (event.kind == SampPacketKind::rpc) {
+            if (const auto* spawn = network_.local_spawn()) apply_remote_player(*spawn);
+            std::uint16_t player_id = 0;
+            std::uint8_t reason = 0;
+            if (decode_samp_quit(event.rpc, player_id, reason)) remove_remote_player(player_id);
+        }
+        return event.kind;
+    }
+    void disconnect_samp() noexcept { network_.disconnect(); }
 private:
     GameplayFiles files_;
     MobileInput input_;
+    SampClientSession network_;
 };
 }
