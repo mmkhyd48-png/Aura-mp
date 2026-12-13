@@ -27,7 +27,7 @@ class GameplayActivity : Activity() {
                     requireNotNull(intent.getStringArrayExtra("cols")),
                     intent.getDoubleExtra("x", 0.0), intent.getDoubleExtra("y", 0.0),
                     intent.getDoubleExtra("z", 0.0), intent.getIntExtra("interior", 0),
-                    intent.getStringExtra("characterDff"), intent.getStringExtra("characterTxd"), intent.getStringExtra("characterIfp"))
+                    intent.getStringExtra("characterDff"), intent.getStringExtra("characterTxd"), intent.getStringExtra("characterIfp"), intent.getStringExtra("vehicleDff"), intent.getStringExtra("vehicleTxd"))
                 runOnUiThread {
                     if (isDestroyed || isFinishing) { game.close(); return@runOnUiThread }
                     try {
@@ -39,6 +39,12 @@ class GameplayActivity : Activity() {
                             text = "Exit"
                             setOnClickListener { finish() }
                         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                        if (intent.hasExtra("vehicleDff") && intent.getStringExtra("vehicleDff") != null) {
+                            root.addView(Button(this).apply {
+                                text = "Enter / Exit vehicle"
+                                setOnClickListener { game.toggleVehicle() }
+                            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
+                        }
                         if (!resumed) view.onPause()
                     } catch (e: RuntimeException) {
                         game.close()
