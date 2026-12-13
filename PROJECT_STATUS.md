@@ -4,6 +4,12 @@
 
 Phases 1–3 are recorded in the prior audit. Phase 4 now has a device-only preview entry point in Aura MP for portable DFF meshes and supported TXD textures.
 
+## World foundation
+
+Imported the pinned MIT openSA TextData/BinaryIpl parser slice with its notice and bounded Aura adapters. IDE definitions and text or binary IPL placements now resolve DFF/TXD entries in an IMG and apply the instance transform. Distance/interior selection returns a capped nearest set. Binary LOD references are preserved. Parent-IPL LOD resolution, multiple archives, TXD parent dictionaries and streaming eviction are pending.
+
+The shared preview now produces perspective clip coordinates and face lighting, and both renderers configure depth testing. The auto-fit inspection camera does not expose navigation yet. The world loader is a native library and is not mounted in the launcher as a map mode. Fixture tests cover placement, sector padding, binary range failure, perspective and depth ordering. Device gameplay remains unverified.
+
 ## Latest milestone
 
 Both preview bridges now consume `read_dff_scene`, apply atomic world transforms, and draw one batch per resolved TXD texture. DFF material slots and aliases are validated, TXD names are matched case-insensitively, and a missing named texture is reported. The flat preview retains the original geometry-only fixture path. Perspective, depth, lighting and gameplay remain pending.
@@ -36,4 +42,4 @@ Previous preview milestone: `lib/main.dart`, Android Gradle/activity registratio
 
 No buildable, authorized iOS engine was established by the audit. SA-MP and MTA gameplay, documented Valrise integration, and physical-device acceptance remain pending. See [Blockers](BLOCKERS.md).
 
-**Next**: review provenance and licensing for a pinned openSA `TextData`/`BinaryIpl` slice, then adapt it behind an Aura world-resource interface and test an IDE/IPL-to-IMG placement fixture. Pair that with a perspective/depth rendering pass before a device-testable map build. Keep Valrise VAC optional and separate from the engine and multiplayer backends.
+**Next**: build a bounded, multi-archive residency layer with TXD parent handling and parent IPL LOD resolution, then mount a map-section view with navigation. Use the existing world fixture to verify load, eviction and high/low model selection before testing with legally supplied assets. Keep Valrise VAC separate from the engine and multiplayer backends.

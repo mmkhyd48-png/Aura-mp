@@ -12,4 +12,4 @@ This milestone adds no third-party game dependency. Native builds use a C++17 co
 - [librw](https://github.com/aap/librw/tree/18532c2e13efbc1aa43f0b00b4459831f9414de0) lists MIT. The headless NULL backend compiled on Linux. Its DFF/TXD readers are candidates for expanding asset support. It has OpenGL and D3D9 backends but no Metal backend in the screened build. Keep Aura’s Metal path and evaluate codecs independently.
 - The existing [license audit](LICENSE_AUDIT.md) still applies to both gta-reversed repositories. The desktop project targets an original executable, and standalone completeness and redistribution assumptions for the Android project remain open. Prefer openSA’s separable world-data layer over adopting either as the full mobile runtime.
 
-The probes used scratch checkouts. No upstream code, game binaries, or assets were imported.
+The probes used scratch checkouts. The subsequent world-foundation milestone imported only the pinned TextData and BinaryIpl sources, with notices and input hardening. The portability probes did not import librw, the desktop viewer, game binaries or assets. See [import record](native/third_party/opensa/ORIGIN.md).

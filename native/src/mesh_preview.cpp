@@ -112,16 +112,39 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
     const auto x = std::min(axes[0], axes[1]), y = std::max(axes[0], axes[1]);
     const auto span = std::max(hi[x] - lo[x], hi[y] - lo[y]);
     if (!emitted || !std::isfinite(span) || span <= 0) throw std::runtime_error("Invalid preview scene");
+    const auto z = axes[2];
+    const double near = 0.1, far = 5.0;
     PreviewScene preview{std::move(textures), {}};
     for (const auto& [texture, points] : groups) {
         PreviewBatch batch{texture, {}};
-        batch.vertices.reserve(points.size() * 4);
-        for (const auto& point : points) {
-            for (const auto axis : {x, y}) {
-                batch.vertices.push_back(static_cast<float>(
-                    ((point.position[axis] - lo[axis]) / span - (hi[axis] - lo[axis]) / span / 2) * 1.8));
+        batch.vertices.reserve(points.size() * preview_vertex_floats);
+        for (std::size_t i = 0; i < points.size(); i += 3) {
+            std::array<std::array<double, 3>, 3> normalized{};
+            for (unsigned v = 0; v < 3; ++v) {
+                const auto& position = points[i + v].position;
+                for (unsigned axis = 0; axis < 3; ++axis) {
+                    normalized[v][axis] = (position[axis] - lo[axis]) / span;
+                }
             }
-            batch.vertices.insert(batch.vertices.end(), point.uv.begin(), point.uv.end());
+            std::array<double, 3> a{}, b{};
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                a[axis] = normalized[1][axis] - normalized[0][axis];
+                b[axis] = normalized[2][axis] - normalized[0][axis];
+            }
+            const std::array<double, 3> normal{
+                a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
+            const auto length = std::hypot(normal[0], normal[1], normal[2]);
+            const auto light = static_cast<float>(length > 0 ? 0.35 + 0.65*std::abs(normal[z])/length : 0.35);
+            for (unsigned v = 0; v < 3; ++v) {
+                const auto& point = normalized[v];
+                const auto distance = 1.25 + (hi[z] - lo[z]) / span - point[z];
+                const auto& uv = points[i + v].uv;
+                batch.vertices.insert(batch.vertices.end(), {
+                    static_cast<float>((point[x] - (hi[x] - lo[x]) / span / 2) * 2),
+                    static_cast<float>((point[y] - (hi[y] - lo[y]) / span / 2) * 2),
+                    static_cast<float>(((far + near)*distance - 2*far*near) / (far - near)),
+                    static_cast<float>(distance), uv[0], uv[1], light, 0});
+            }
         }
         preview.batches.push_back(std::move(batch));
     }
@@ -131,7 +154,7 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
 std::vector<float> fit_preview_batch(const PreviewBatch& batch, double aspect) {
     if (!std::isfinite(aspect) || aspect <= 0) throw std::runtime_error("Invalid preview viewport");
     auto result = batch.vertices;
-    for (std::size_t i = 0; i < result.size(); i += 4) {
+    for (std::size_t i = 0; i < result.size(); i += preview_vertex_floats) {
         result[i] /= std::max(1.0, aspect);
         result[i + 1] *= std::min(1.0, aspect);
     }

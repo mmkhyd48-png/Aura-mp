@@ -26,6 +26,7 @@ public final class MeshPreviewView extends GLSurfaceView {
         final byte[] mesh = copyAsset(dff);
         final byte[] textures = copyAsset(txd);
         setEGLContextClientVersion(3);
+        setEGLConfigChooser(8, 8, 8, 8, 24, 0);
         setRenderer(new Renderer() {
             private int width;
             private int height;

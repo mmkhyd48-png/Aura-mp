@@ -1,3 +1,5 @@
+#include "aura/world.hpp"
+#include <sstream>
 #include "aura/renderware.hpp"
 #include "aura/mesh_preview.hpp"
 
@@ -139,7 +141,57 @@ static Buffer framed_dff(std::uint32_t parent = 1, std::uint32_t frame = 0,
     return chunk(16, clump);
 }
 
+static void world_fixture() {
+    const auto mesh = dff();
+    const auto textures = txd();
+    Buffer img{'V','E','R','2'};
+    put(img, 2);
+    const auto entry = [&](unsigned sector, std::string name) {
+        put(img, sector);
+        put(img, 1, 2);
+        put(img, 0, 2);
+        img.insert(img.end(), name.begin(), name.end());
+        img.resize(img.size() + 24 - name.size());
+    };
+    entry(1, "test.dff");
+    entry(2, "paint.txd");
+    img.resize(6144);
+    std::copy(mesh.begin(), mesh.end(), img.begin() + 2048);
+    std::copy(textures.begin(), textures.end(), img.begin() + 4096);
+    std::istringstream stream(std::string(img.begin(), img.end()));
+    const auto archive = aura::ImgArchive::parse(stream);
+    const std::string ide = "objs\n1, Test, Paint, 100, 0\nend\n";
+    const Buffer ipl = [] {
+        const std::string text = "inst\n1, Test, 0, 10, 20, 30, 0, 0, 0, 1, -1\n"
+            "1, Test, 1, 12, 20, 30, 0, 0, 0, 1, -1\nend\n";
+        return Buffer(text.begin(), text.end());
+    }();
+    const auto placements = aura::read_world_objects(ide, view(ipl));
+    check(placements.size() == 2 && placements[0].world[3][2] == 30);
+    check(aura::visible_world_objects(placements, {10,20,30}, 0, 50, 3) ==
+        std::vector<std::size_t>{0});
+    auto asset = aura::read_world_asset(stream, archive, placements[0]);
+    check(asset.scene.meshes.size() == 1 && asset.textures.size() == 1);
+    check(asset.scene.frames[0].world[3] == std::array<double, 3>{10,20,30});
+    rejects([&] { aura::read_world_objects("objs\n9999999999999999, Test, Paint, 100, 0\nend", view(ipl)); });
+
+    Buffer binary{'b','n','r','y'};
+    put(binary, 1);
+    binary.resize(28);
+    put(binary, 76);
+    binary.resize(76);
+    for (auto value : {10.f,20.f,30.f,0.f,0.f,0.f,1.f}) scalar(binary, value);
+    put(binary, 1);
+    put(binary, 0x101);
+    put(binary, 7);
+    const auto rows = aura::read_world_objects(ide, view(binary));
+    check(rows.size() == 1 && rows[0].interior == 1 && rows[0].lod == 7);
+    binary.pop_back();
+    rejects([&] { aura::read_world_objects(ide, view(binary)); });
+}
+
 int main() {
+    world_fixture();
     auto first = chunk(3, {});
     append(first, chunk(1, {6, 7}));
     Chunks siblings(view(first));
@@ -199,6 +251,7 @@ int main() {
     materialScene.meshes[1].materials[7].texture = "second";
     auto translated = materialScene.frames[0];
     translated.world[3][0] = 3;
+    translated.world[3][2] = 0.5;
     materialScene.frames.push_back(translated);
     materialScene.atomics.push_back({1, 1, 0});
     auto second = dictionary.front();
@@ -208,6 +261,12 @@ int main() {
     check(prepared.batches.size() == 2 && prepared.batches[0].texture == 0 &&
         prepared.batches[1].texture == 1);
     check(prepared.batches[0].vertices[0] < 0 && prepared.batches[1].vertices[0] > 0);
+    const auto& near = prepared.batches[1].vertices;
+    const auto& far = prepared.batches[0].vertices;
+    check(near.size() == 3 * aura::preview_vertex_floats && near[3] < far[3]);
+    check(near[2] / near[3] < far[2] / far[3] && near[6] > 0.99f);
+    const auto fitted = aura::fit_preview_batch(prepared.batches[1], 2);
+    check(fitted[0] == near[0] / 2 && fitted[3] == near[3]);
 
     const auto textures = read_txd(view(txd()));
     check(textures.size() == 1 && textures[0].name == "T" && textures[0].width == 2);

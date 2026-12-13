@@ -30,3 +30,12 @@ if(APPLE)
     target_compile_options(aura_metal_preview PRIVATE -fobjc-arc)
     target_link_libraries(aura_metal_preview PUBLIC aura_resources "-framework Metal" "-framework MetalKit")
 endif()
+
+add_library(aura_world STATIC src/world.cpp
+    third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp)
+target_include_directories(aura_world PRIVATE third_party/opensa)
+target_link_libraries(aura_world PUBLIC aura_resources)
+
+if(TARGET renderware_test)
+    target_link_libraries(renderware_test PRIVATE aura_world)
+endif()

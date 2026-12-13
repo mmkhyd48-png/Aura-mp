@@ -6,6 +6,7 @@
     std::vector<aura::PreviewBatch> _batches;
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
+    id<MTLDepthStencilState> _depth;
     NSMutableArray<id<MTLTexture>>* _textures;
 }
 - (instancetype)initWithScene:(const aura::PreviewScene&)scene
@@ -29,6 +30,8 @@ static void previewError(NSError** error, NSString* message) {
     self = [super initWithFrame:CGRectZero device:device];
     if (!self) return nil;
     self.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
+    self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
+    self.clearDepth = 1;
     self.clearColor = MTLClearColorMake(0.06, 0.04, 0.09, 1);
     self.paused = YES;
     self.enableSetNeedsDisplay = YES;
@@ -41,13 +44,13 @@ static void previewError(NSError** error, NSString* message) {
     id<MTLLibrary> library = [device newLibraryWithSource:
         @"#include <metal_stdlib>\n"
          "using namespace metal;\n"
-         "struct Output { float4 position [[position]]; float2 uv; };\n"
+         "struct Output { float4 position [[position]]; float2 uv; float light; };\n"
          "vertex Output preview_vertex(uint i [[vertex_id]], const device float4* vertices [[buffer(0)]]) {\n"
-         "  float4 v = vertices[i]; return {float4(v.xy, 0.0, 1.0), v.zw};\n"
+         "  float4 v = vertices[i*2]; float4 a = vertices[i*2+1]; return {float4(v.xy, (v.z+v.w)*0.5, v.w), a.xy, a.z};\n"
          "}\n"
          "fragment float4 preview_fragment(Output input [[stage_in]], texture2d<float> atlas [[texture(0)]]) {\n"
          "  constexpr sampler s(coord::normalized, address::repeat, filter::linear);\n"
-         "  return atlas.sample(s, input.uv);\n"
+         "  return atlas.sample(s, input.uv) * float4(float3(input.light), 1.0);\n"
          "}\n"
         options:nil error:error];
     if (!library) return nil;
@@ -55,8 +58,18 @@ static void previewError(NSError** error, NSString* message) {
     pipeline.vertexFunction = [library newFunctionWithName:@"preview_vertex"];
     pipeline.fragmentFunction = [library newFunctionWithName:@"preview_fragment"];
     pipeline.colorAttachments[0].pixelFormat = self.colorPixelFormat;
+    pipeline.depthAttachmentPixelFormat = self.depthStencilPixelFormat;
     _pipeline = [device newRenderPipelineStateWithDescriptor:pipeline error:error];
     if (!_pipeline) return nil;
+
+    MTLDepthStencilDescriptor* depth = [MTLDepthStencilDescriptor new];
+    depth.depthCompareFunction = MTLCompareFunctionLess;
+    depth.depthWriteEnabled = YES;
+    _depth = [device newDepthStencilStateWithDescriptor:depth];
+    if (!_depth) {
+        previewError(error, @"Metal depth state creation failed.");
+        return nil;
+    }
 
     _textures = [NSMutableArray array];
     for (const auto& texture : scene.textures) {
@@ -93,6 +106,7 @@ static void previewError(NSError** error, NSString* message) {
     id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
     if (!encoder) return;
     [encoder setRenderPipelineState:_pipeline];
+    [encoder setDepthStencilState:_depth];
     for (const auto& batch : _batches) {
         const auto vertices = aura::fit_preview_batch(batch, size.width / size.height);
         id<MTLBuffer> buffer = [view.device newBufferWithBytes:vertices.data()
@@ -100,7 +114,7 @@ static void previewError(NSError** error, NSString* message) {
         if (!buffer) continue;
         [encoder setVertexBuffer:buffer offset:0 atIndex:0];
         [encoder setFragmentTexture:_textures[batch.texture] atIndex:0];
-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.size() / 4];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.size() / aura::preview_vertex_floats];
     }
     [encoder endEncoding];
     [commands presentDrawable:drawable];

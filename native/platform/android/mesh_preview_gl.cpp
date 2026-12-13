@@ -40,15 +40,18 @@ void draw_gl_preview(const PreviewScene& scene, int width, int height) {
     FrameResources resources;
     resources.vertex = shader(GL_VERTEX_SHADER, R"(#version 300 es
 layout(location=0) in vec4 point;
+layout(location=1) in vec4 attributes;
 out vec2 uv;
-void main() { uv = point.zw; gl_Position = vec4(point.xy, 0.0, 1.0); }
+out float light;
+void main() { uv = attributes.xy; light = attributes.z; gl_Position = point; }
 )");
     resources.fragment = shader(GL_FRAGMENT_SHADER, R"(#version 300 es
 precision mediump float;
 in vec2 uv;
+in float light;
 uniform sampler2D atlas;
 out vec4 color;
-void main() { color = texture(atlas, uv); }
+void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
 )");
     resources.program = glCreateProgram();
     glAttachShader(resources.program, resources.vertex);
@@ -63,7 +66,10 @@ void main() { color = texture(atlas, uv); }
     glGenBuffers(1, &resources.buffer);
     glBindBuffer(GL_ARRAY_BUFFER, resources.buffer);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, preview_vertex_floats * sizeof(float), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, preview_vertex_floats * sizeof(float),
+                          reinterpret_cast<const void*>(4 * sizeof(float)));
 
     glActiveTexture(GL_TEXTURE0);
     glGenTextures(1, &resources.texture);
@@ -73,18 +79,21 @@ void main() { color = texture(atlas, uv); }
     glUseProgram(resources.program);
     glUniform1i(glGetUniformLocation(resources.program, "atlas"), 0);
     glViewport(0, 0, width, height);
-    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
     glClearColor(0.06f, 0.04f, 0.09f, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glClearDepthf(1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     for (const auto& batch : scene.batches) {
         const auto& texture = scene.textures.at(batch.texture);
         const auto vertices = fit_preview_batch(batch, double(width) / height);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, texture.width, texture.height, 0,
                      GL_RGBA, GL_UNSIGNED_BYTE, texture.rgba.data());
         glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STREAM_DRAW);
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / 4));
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / preview_vertex_floats));
     }
     if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview GLES draw failed");
 }
