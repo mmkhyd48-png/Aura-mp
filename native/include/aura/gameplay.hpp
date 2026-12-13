@@ -1,0 +1,49 @@
+#pragma once
+#include "aura/collision.hpp"
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace aura {
+struct GameplayInput {
+    double strafe = 0, forward = 0, yaw_delta = 0;
+    bool jump = false;
+};
+
+// Platform-neutral controller. Collision ownership and frame scheduling remain
+// with the host. Yaw is in radians; Z is up. No wall or camera obstruction yet.
+class GameplayController {
+public:
+    explicit GameplayController(WalkerState initial) : walker_(initial) {}
+    void update(const GroundCollision& ground, GameplayInput input, double seconds) {
+        if (!std::isfinite(input.strafe) || !std::isfinite(input.forward) ||
+            !std::isfinite(input.yaw_delta) || !std::isfinite(seconds) ||
+            seconds < 0 || seconds > 0.1 ||
+            std::abs(input.strafe) > 1 || std::abs(input.forward) > 1)
+            throw std::runtime_error("Invalid gameplay input");
+        if (seconds == 0) return;
+        constexpr double tau = 6.283185307179586;
+        const double yaw = std::remainder(yaw_ + std::remainder(input.yaw_delta, tau), tau);
+        const double c = std::cos(yaw), s = std::sin(yaw);
+        const double scale = std::max(1.0, std::hypot(input.strafe, input.forward));
+        const double x = (c * input.forward + s * input.strafe) / scale;
+        const double y = (s * input.forward - c * input.strafe) / scale;
+        auto next = walker_;
+        step_walker(next, ground, {std::clamp(x,-1.0,1.0), std::clamp(y,-1.0,1.0)},
+                    input.jump && !jump_held_, seconds);
+        walker_ = next;
+        yaw_ = yaw;
+        jump_held_ = input.jump;
+    }
+    const WalkerState& walker() const { return walker_; }
+    PreviewCamera camera() const {
+        const auto& p = walker_.feet;
+        return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+2.5},
+                {p[0], p[1], p[2]+1.2}};
+    }
+private:
+    WalkerState walker_;
+    double yaw_ = 0;
+    bool jump_held_ = false;
+};
+}
