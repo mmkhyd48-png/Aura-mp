@@ -55,6 +55,11 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - `gta-reversed-android` is the closest Android runtime, but it is tied to an original Android game build and Android-specific integration. `gta-reversed` and `sa_modern` are desktop projects. `gtasa-android-matching` is executable-matching infrastructure. None supplies the requested shared mobile runtime.
 - No new engine code was duplicated or imported in this review. The exact blocker and licensing/provenance boundary are recorded in [LICENSE_AUDIT.md](LICENSE_AUDIT.md).
 
+## openSA component integration
+- Reused the pinned MIT openSA `Handling` and `VehiclePhysics` sources under `native/third_party/opensa`. The implementation remains isolated in `aura_opensa_physics` and preserves Aura's existing vehicle controller while its adapter boundary is validated.
+- Added a focused rigid-body regression with synthetic handling and flat-ground data. It verifies forward acceleration, wheel contact and braking using the upstream implementation. All six native CTest suites pass.
+- This is source reuse of an implemented upstream vehicle subsystem, not a claim that the full openSA runtime is mobile-ready. Weather, water, population, audio and full streaming remain candidates for the same provenance-checked component approach.
+
 ## Updated upstream investigation
 - Almamu/gtasa-android-matching reports fully matching tracked Android code; investigate platform abstraction and licensing/provenance before selecting it as an engine backend. Do not assume iOS support or redistribution rights.
 - kuzia15/SAMP-Mobile GTA-2.11 revision 0a805d4c3d1adbc0baccd02125901f9987cb1ab1: TouchInterface uses libGTASA hooks; inspected camera and adjustable-button implementation files are effectively empty. Project-wide reuse license not established.

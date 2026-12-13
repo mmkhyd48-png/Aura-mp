@@ -3,3 +3,5 @@ TextData and BinaryIpl source from [openSA at 4ec5242](https://github.com/LakoMo
 ColBounds was added from the same pinned revision. Aura uses the COL2/3/4 triangle tables and tightens their vertex extent to end before the face table. Original game collision data is supplied separately by the owner.
 
 The ANP3 IFP reader also comes from the pinned openSA revision. Aura adds a size-bounded clip adapter and its own pose sampler. No animation data is bundled.
+
+`Handling.h/.cpp` and `VehiclePhysics.h/.cpp` are imported from the same MIT revision. The rigid-body implementation remains under the `vp` namespace and is compiled as an isolated library so Aura's existing vehicle controller remains unchanged until an adapter is validated against lawful handling data.

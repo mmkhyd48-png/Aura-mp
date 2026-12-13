@@ -36,6 +36,11 @@ target_compile_features(aura_network PUBLIC cxx_std_17)
 target_include_directories(aura_network PUBLIC include)
 set_target_properties(aura_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+add_library(aura_opensa_physics STATIC third_party/opensa/Handling.cpp third_party/opensa/VehiclePhysics.cpp)
+target_compile_features(aura_opensa_physics PUBLIC cxx_std_17)
+target_include_directories(aura_opensa_physics PUBLIC third_party/opensa)
+set_target_properties(aura_opensa_physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(aura_world STATIC src/world.cpp src/collision.cpp src/animation.cpp
     third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp)
 set_target_properties(aura_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -51,6 +56,10 @@ if(ANDROID)
 endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(opensa_physics_test tests/opensa_physics_test.cpp)
+    target_link_libraries(opensa_physics_test PRIVATE aura_opensa_physics)
+    add_test(NAME opensa_physics COMMAND opensa_physics_test)
+
     add_executable(samp_connection_test tests/samp_connection_test.cpp)
     target_link_libraries(samp_connection_test PRIVATE aura_network)
     add_test(NAME samp_connection COMMAND samp_connection_test)

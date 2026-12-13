@@ -27,3 +27,5 @@ The focused runtime review on 2026-12-13 does not identify a complete reusable A
 - `gtasa-android-matching` is an Android executable-matching foundation, not a self-contained cross-platform game runtime. It still depends on original game binaries and requires a file-level license and provenance audit before reuse.
 
 The exact blocker is the absence of a source-available, legally reusable, complete ARM64 Android plus ARM64 iOS game runtime with compatible asset, rendering, input and platform layers. Aura should keep the verified shared gameplay and multiplayer adapters while treating `openSA` and `librw` as selectively reusable components. A complete runtime integration requires either explicit authorization for a platform-specific engine or a new upstream project that supplies both mobile targets.
+
+The first accepted component import is openSA's MIT `Handling` and `VehiclePhysics` pair at revision `4ec5242c8cbdb628566ea6459d2658b4b40c0d3f`, with attribution retained in `native/third_party/opensa/ORIGIN.md`. It is compiled as an isolated target and covered by a focused regression test before any gameplay adapter replaces Aura code.
