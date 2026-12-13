@@ -45,6 +45,10 @@ int main() {
     auto posed=deform_skin(mesh,skin,palette);
     check(near(posed.vertices[0].position[0],3));
     check(near(mesh.vertices[0].position[0],1));
+    const auto mixed=AnimatedCharacter::blend(mesh,posed,0.5);
+    check(near(mixed.vertices[0].position[0],2));
+    check(near(AnimatedCharacter::blend(mesh,posed,0).vertices[0].position[0],1));
+    check(near(AnimatedCharacter::blend(mesh,posed,1).vertices[0].position[0],3));
     GroundCollision ground;
     VehicleState vehicle;
     step_vehicle(vehicle,ground,{1,0,0},0.1);
