@@ -13,6 +13,7 @@ public:
         : files_(ide,ipl,img,cols,spawn,interior) {}
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) { files_.world().set_character(std::move(mesh),std::move(textures)); }
     void load_character(const std::string& dff,const std::string& txd) { files_.load_character(dff,txd); }
+    void set_animated_character(AnimatedCharacter character,std::vector<rw::Texture> textures) { files_.world().set_animated_character(std::move(character),std::move(textures)); }
     void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
     void tick(double elapsed) {
