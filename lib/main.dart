@@ -1144,6 +1144,33 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
+      final withCharacter = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Player model'),
+          content: const Text('Optionally select a local DFF and TXD character.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Skip')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Select')),
+          ],
+        ),
+      );
+      if (!mounted || withCharacter == null) return;
+      if (withCharacter) {
+        for (final format in ['dff', 'txd']) {
+          final file = (await FilePicker.platform.pickFiles(
+            type: FileType.custom, allowedExtensions: [format],
+            dialogTitle: 'Select character ${format.toUpperCase()}',
+          ))?.files.single;
+          if (!mounted || file == null) return;
+          if (file.path == null || file.size <= 0 ||
+              file.size > (format == 'dff' ? 16 : 32) * 1024 * 1024) {
+            throw const FormatException('Invalid character asset.');
+          }
+          args[format == 'dff' ? 'characterDff' : 'characterTxd'] = file.path!;
+        }
+      }
+      if (!mounted) return;
       final spawn = await showDialog<List<double>>(
         context: context,
         builder: (context) => const GameplaySpawnDialog(),
