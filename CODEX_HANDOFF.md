@@ -1,0 +1,28 @@
+# Aura MP — interim Codex handoff
+
+Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
+
+## Implemented prototypes (not verified by a fresh build)
+- Shared C++ gameplay controller, ground collision spatial index, world residency and explicit IDE/IPL/IMG/COL loading.
+- Android GLES/JNI and iOS Metal gameplay sessions, Flutter asset selection, shared touch layouts, movement, camera, jump, sprint, crouch and driving controls.
+- DFF/TXD static character and vehicle models; skin/HAnim decoding, IFP animation, locomotion selection and transition blending.
+- Vehicle pool, entry/exit, chase camera and configurable kinematic handling.
+- Renderer texture caching and native regression tests.
+
+## Review first
+- Run local CMake configure/build and CTest; Flutter analyze/test; Android and iOS device builds when SDKs are available. No new gameplay build has been verified.
+- Check JNI/Java/Kotlin and Objective-C++/Swift signatures, Xcode source membership, PIC and linker dependencies.
+- Verify skin/HAnim formats and IFP clip names against lawful fixtures; check static DFF compatibility. Test populated collision index, vehicle geometry and handling. Verify touch overlays and lifecycle resets on devices.
+- Ground collision lacks walls; COL loading scans objects repeatedly; only one IMG supported; GPU geometry rebuilt frequently. Vehicle handling is not full rigid-body physics. Reverse, suspension, wheel animation and handbrake remain pending.
+
+## Reuse-first upstream plan
+- Candidates: https://github.com/XiaoNiaoa/samp-mobile and https://github.com/kuzia15/SAMP-Mobile for mobile controls, HUD, chat, dialogs, synchronization and networking; https://github.com/gta-android/gta-reversed-android and https://github.com/Almamu/gtasa-android-matching for mobile input; https://github.com/multitheftauto/mtasa-blue for MTA backend.
+- No new SA-MP Mobile code has been imported. Upstream license fetch returned 404; root Aura LICENSE fetch also returned 404. Verify actual license, provenance, pinned revision and compatibility before importing. Keep attribution and applicable notices; do not assume public code is licensed for reuse.
+- Prefer portable components over Android-specific binary hooks. Preserve Flutter launcher and shared native interfaces. No proprietary assets or client binaries in source control.
+
+## Remaining major milestones
+- Actual playable world, collision and vehicle physics, mobile HUD/minimap, customization and asset discovery.
+- SA-MP 0.3.7/0.3DL/open.mp networking, RPCs, synchronization, dialogs, textdraws and custom models; separate MTA backend, resources and Lua support.
+- VAC only via genuine authorized integration; no spoofing or bypass. Keep optional and independent of ordinary servers.
+
+This is an interim handoff, not a release or claim of multiplayer compatibility.
