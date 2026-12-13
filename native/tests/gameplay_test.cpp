@@ -1,4 +1,7 @@
 #include "aura/gameplay_files.hpp"
+#include "aura/mobile_input.hpp"
+#include "aura/vehicle.hpp"
+#include "aura/animated_character.hpp"
 #include <limits>
 #include <stdexcept>
 
@@ -6,7 +9,36 @@ using namespace aura;
 static void check(bool ok) { if (!ok) throw std::runtime_error("Gameplay regression"); }
 static bool near(double a, double b) { return std::abs(a-b)<1e-8; }
 int main() {
+    MobileInput input;
+    input.movement(1,1);
+    input.look(0.5);
+    input.jump(true);
+    input.jump(false);
+    auto controls=input.consume();
+    check(near(std::hypot(controls.strafe,controls.forward),1));
+    check(near(controls.yaw_delta,0.5) && controls.jump);
+    controls=input.consume();
+    check(!controls.jump && near(controls.yaw_delta,0));
+    input.reset();
+    check(near(input.consume().forward,0));
+    rw::Transform identity{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}};
+    auto translated=identity;
+    translated[3]={2,0,0};
+    SkinBinding skin;
+    skin.frames={0};
+    skin.inverse_bind={identity};
+    skin.vertices.push_back({{0,0,0,0},{1,0,0,0}});
+    rw::Mesh mesh;
+    mesh.vertices.emplace_back();
+    mesh.vertices[0].position={1,2,3};
+    auto palette=skin_palette(skin,{{translated,translated,-1}});
+    auto posed=deform_skin(mesh,skin,palette);
+    check(near(posed.vertices[0].position[0],3));
+    check(near(mesh.vertices[0].position[0],1));
     GroundCollision ground;
+    VehicleState vehicle;
+    step_vehicle(vehicle,ground,{1,0,0},0.1);
+    check(near(vehicle.speed,0) && near(vehicle.position[0],0));
     WorldObject distant{};
     distant.interior=1;
     GameplayWorld world({distant},{},{},ground,{{0,0,0},0,false},0);
