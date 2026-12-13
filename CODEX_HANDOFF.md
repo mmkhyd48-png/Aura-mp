@@ -26,3 +26,9 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 - VAC only via genuine authorized integration; no spoofing or bypass. Keep optional and independent of ordinary servers.
 
 This is an interim handoff, not a release or claim of multiplayer compatibility.
+
+## Updated upstream investigation
+- Almamu/gtasa-android-matching reports fully matching tracked Android code; investigate platform abstraction and licensing/provenance before selecting it as an engine backend. Do not assume iOS support or redistribution rights.
+- kuzia15/SAMP-Mobile GTA-2.11 revision 0a805d4c3d1adbc0baccd02125901f9987cb1ab1: TouchInterface uses libGTASA hooks; inspected camera and adjustable-button implementation files are effectively empty. Project-wide reuse license not established.
+- MIT gta-android/gta-reversed-android: inspected TouchInterface.cpp and iOS joystick implementation files returned empty content.
+- No upstream control source imported yet. Preserve existing gameplay branch until a viable licensed backend is verified.
