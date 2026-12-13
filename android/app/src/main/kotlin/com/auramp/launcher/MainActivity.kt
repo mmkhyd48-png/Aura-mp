@@ -39,7 +39,9 @@ class MainActivity : FlutterActivity() {
                                 .putExtra("ide", ide).putExtra("ipl", ipl).putExtra("img", img)
                                 .putExtra("cols", cols.toTypedArray())
                                 .putExtra("x", x).putExtra("y", y).putExtra("z", z)
-                                .putExtra("interior", interior))
+                                .putExtra("interior", interior)
+                                .putExtra("characterDff", call.argument<String>("characterDff"))
+                                .putExtra("characterTxd", call.argument<String>("characterTxd")))
                             result.success(null)
                         }
                     }
