@@ -1,0 +1,29 @@
+#pragma once
+#include "aura/gameplay_files.hpp"
+#include "aura/mobile_input.hpp"
+
+namespace aura {
+// Host owns this session. Only input methods may be called from the UI thread;
+// tick, frame and destruction must be serialized on the render thread.
+class GameplaySession {
+public:
+    GameplaySession(const std::string& ide,const std::string& ipl,
+                    const std::string& img,const std::vector<std::string>& cols,
+                    std::array<double,3> spawn,unsigned interior)
+        : files_(ide,ipl,img,cols,spawn,interior) {}
+    MobileInput& input() {return input_;}
+    void tick(double elapsed) {
+        if(!std::isfinite(elapsed)||elapsed<0)
+            throw std::runtime_error("Invalid frame interval");
+        if(elapsed==0)return;
+        // Drop excessive elapsed time after suspension rather than simulating
+        // a large backlog on the render thread.
+        files_.world().update(input_.consume(),std::min(elapsed,0.1));
+    }
+    PreviewScene frame() const {return files_.world().frame();}
+    WalkerState player() const {return files_.world().walker();}
+private:
+    GameplayFiles files_;
+    MobileInput input_;
+};
+}
