@@ -27,7 +27,7 @@ class GameplayActivity : Activity() {
                     requireNotNull(intent.getStringArrayExtra("cols")),
                     intent.getDoubleExtra("x", 0.0), intent.getDoubleExtra("y", 0.0),
                     intent.getDoubleExtra("z", 0.0), intent.getIntExtra("interior", 0),
-                    intent.getStringExtra("characterDff"), intent.getStringExtra("characterTxd"))
+                    intent.getStringExtra("characterDff"), intent.getStringExtra("characterTxd"), intent.getStringExtra("characterIfp"))
                 runOnUiThread {
                     if (isDestroyed || isFinishing) { game.close(); return@runOnUiThread }
                     try {
