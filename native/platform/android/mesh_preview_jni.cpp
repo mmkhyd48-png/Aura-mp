@@ -133,3 +133,19 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetCo
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_enterExit(JNIEnv* env,jclass,jlong handle) {
     try {session(handle).input().enter_exit();}catch(const std::exception& e){gameplay_error(env,e);}
 }
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_isDriving(JNIEnv* env,jclass,jlong handle) {
+    try{return session(handle).driving()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_drivingLayout(JNIEnv* env,jclass) {
+    const auto layout=aura::default_controls(aura::ControlContext::driving);
+    jfloat values[12]={};
+    for(unsigned i=0;i<layout.count;++i){
+        const auto& s=layout.slots[i];
+        int offset=s.action==aura::ControlAction::steer?0:s.action==aura::ControlAction::accelerate?6:s.action==aura::ControlAction::brake?9:-1;
+        if(offset>=0){values[offset]=s.x;values[offset+1]=s.y;values[offset+2]=s.radius;}
+    }
+    auto result=env->NewFloatArray(12);
+    if(result)env->SetFloatArrayRegion(result,0,12,values);
+    return result;
+}
