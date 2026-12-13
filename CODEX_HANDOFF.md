@@ -49,6 +49,12 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 
 This is an interim handoff, not a release or claim of multiplayer compatibility.
 
+## Engine reuse decision
+- Re-reviewed `openSA`, `librw`, `gta-reversed-android`, `gta-reversed`, `gtasa-android-matching` and `sa_modern` before further engine work. No candidate is a complete reusable Android+iOS ARM64 runtime.
+- `openSA` remains the preferred MIT source for separable world-data and gameplay components. `librw` remains the preferred MIT codec/library candidate. Neither replaces the native game runtime.
+- `gta-reversed-android` is the closest Android runtime, but it is tied to an original Android game build and Android-specific integration. `gta-reversed` and `sa_modern` are desktop projects. `gtasa-android-matching` is executable-matching infrastructure. None supplies the requested shared mobile runtime.
+- No new engine code was duplicated or imported in this review. The exact blocker and licensing/provenance boundary are recorded in [LICENSE_AUDIT.md](LICENSE_AUDIT.md).
+
 ## Updated upstream investigation
 - Almamu/gtasa-android-matching reports fully matching tracked Android code; investigate platform abstraction and licensing/provenance before selecting it as an engine backend. Do not assume iOS support or redistribution rights.
 - kuzia15/SAMP-Mobile GTA-2.11 revision 0a805d4c3d1adbc0baccd02125901f9987cb1ab1: TouchInterface uses libGTASA hooks; inspected camera and adjustable-button implementation files are effectively empty. Project-wide reuse license not established.

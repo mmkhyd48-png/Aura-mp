@@ -1,6 +1,6 @@
 # Blockers
 
-- **Engine**. The reference packages provide metadata and logs. A reusable iOS engine and a suitable authorized Android integration have yet to be verified. Continue the independent resource and rendering work.
+- **Engine reuse**. The focused review found no complete source-available Android ARM64 plus iOS/iPadOS ARM64 runtime. `gta-reversed-android` is Android-specific and depends on original game binaries. `gta-reversed` and `sa_modern` are desktop-oriented. `openSA` and `librw` are selectively reusable libraries/components, not full runtimes.
 - **Multiplayer**. A mobile gameplay backend still needs protocol implementation or licensed integration and authorized test servers. Server queries alone do not verify gameplay.
 - **Valrise**. Before server-specific implementation, obtain developer-provided protocol and asset registration documentation plus permission to test. No additional binary is required for the current milestone.
 - **Release**. Android hosted release stopped because `sdkmanager` was missing from PATH. iOS distribution requires authorized signing and provisioning. Physical Android, iPhone and iPad devices are needed for acceptance.
