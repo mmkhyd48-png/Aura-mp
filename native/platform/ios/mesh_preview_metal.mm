@@ -32,6 +32,7 @@
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depth;
     NSMutableArray<id<MTLTexture>>* _textures;
+    std::vector<aura::rw::Texture> _textureSnapshot;
 }
 - (instancetype)initWithScene:(const aura::PreviewScene&)scene
                        error:(NSError**)error;
@@ -108,7 +109,16 @@ static void previewError(NSError** error, NSString* message) {
 - (BOOL)replaceScene:(const aura::PreviewScene&)scene error:(NSError**)error {
     id<MTLDevice> device = self.device;
     NSMutableArray<id<MTLTexture>>* textures = [NSMutableArray array];
+    std::vector<bool> used(_textureSnapshot.size(),false);
     for (const auto& texture : scene.textures) {
+        bool reused=false;
+        for(size_t i=0;i<_textureSnapshot.size();++i) {
+            const auto& old=_textureSnapshot[i];
+            if(!used[i] && old.name==texture.name && old.width==texture.width && old.height==texture.height && old.rgba==texture.rgba) {
+                [textures addObject:_textures[i]]; used[i]=true; reused=true; break;
+            }
+        }
+        if(reused) continue;
         MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
             texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
             width:texture.width height:texture.height mipmapped:NO];
@@ -123,6 +133,7 @@ static void previewError(NSError** error, NSString* message) {
         [textures addObject:metalTexture];
     }
     _textures = textures;
+    _textureSnapshot = scene.textures;
     _batches = scene.batches;
     return YES;
 }
