@@ -1,5 +1,6 @@
 #pragma once
 #include "aura/gameplay.hpp"
+#include "aura/character_render.hpp"
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -37,9 +38,16 @@ public:
         controller_ = next;
     }
 
+    void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
+        (void)character_preview(mesh,textures,controller_.walker().feet,controller_.yaw(),controller_.camera());
+        character_=std::move(mesh); character_textures_=std::move(textures);
+    }
+    void clear_character() { character_.reset(); character_textures_.clear(); }
     PreviewScene frame() const {
         const auto camera = controller_.camera();
-        return window_.prepare_preview(objects_, &camera);
+        auto result=window_.prepare_preview(objects_, &camera);
+        if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.yaw(),camera));
+        return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
     std::size_t resident_count() const { return window_.residents().size(); }
@@ -54,5 +62,7 @@ private:
     WorldWindow window_;
     unsigned interior_;
     GameplayWorldLimits limits_;
+    std::optional<rw::Mesh> character_;
+    std::vector<rw::Texture> character_textures_;
 };
 }
