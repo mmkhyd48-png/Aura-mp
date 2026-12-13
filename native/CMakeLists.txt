@@ -49,3 +49,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(gameplay_test PRIVATE aura_world)
     add_test(NAME gameplay COMMAND gameplay_test)
 endif()
+
+if(APPLE)
+    target_link_libraries(aura_metal_preview PUBLIC aura_world)
+endif()
