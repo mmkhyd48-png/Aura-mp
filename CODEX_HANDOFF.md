@@ -32,3 +32,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - kuzia15/SAMP-Mobile GTA-2.11 revision 0a805d4c3d1adbc0baccd02125901f9987cb1ab1: TouchInterface uses libGTASA hooks; inspected camera and adjustable-button implementation files are effectively empty. Project-wide reuse license not established.
 - MIT gta-android/gta-reversed-android: inspected TouchInterface.cpp and iOS joystick implementation files returned empty content.
 - No upstream control source imported yet. Preserve existing gameplay branch until a viable licensed backend is verified.
+
+## Cross-platform backend evaluation
+- Related candidate: https://github.com/Almamu/sa_modern (desktop ports including ARM64 Linux and macOS build targets). Evaluate SDL input, platform abstraction and renderer boundaries before any integration. macOS does not establish iOS compatibility.
+- Acceptance gate: verify rights and dependency licenses, build locally without CI, run lawful user-provided assets, demonstrate touch movement and lifecycle on Android and iOS, then integrate multiplayer adapters. Keep existing launcher and experimental backend until these gates pass.
