@@ -31,6 +31,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         auto result=input_;
         result.jump=held_||pending_;
+        result.jump_edge=pending_;
         pending_=false;
         input_.yaw_delta=0;
         return result;
