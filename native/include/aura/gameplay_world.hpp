@@ -3,6 +3,7 @@
 #include "aura/character_render.hpp"
 #include "aura/animated_character.hpp"
 #include <optional>
+#include "aura/vehicle_pool.hpp"
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -34,6 +35,12 @@ public:
     }
 
     void update(GameplayInput input, double seconds) {
+        if(vehicles_.driver()) {
+            vehicles_.update(ground_,{input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
+            const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
+            window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
+            return;
+        }
         auto next = controller_;
         next.update(ground_, input, seconds);
         const bool changed=next.locomotion()!=controller_.locomotion();
@@ -50,6 +57,29 @@ public:
         controller_ = next;
     }
 
+    void spawn_vehicle(VehiclePool::Id id,VehicleState state,rw::Mesh mesh,std::vector<rw::Texture> textures) {
+        (void)character_preview(mesh,textures,state.position,state.yaw,controller_.camera());
+        vehicles_.spawn(id,state);
+        try { vehicle_models_.emplace(id,VehicleModel{std::move(mesh),std::move(textures)}); }
+        catch(...) { vehicles_.remove(id); throw; }
+    }
+    bool toggle_vehicle() {
+        if(vehicles_.driver()){
+            auto exit=vehicles_.exit(ground_);
+            if(!exit)return false;
+            controller_=GameplayController(*exit);
+            animation_time_=0;transition_from_.reset();
+            return true;
+        }
+        return controller_.walker().grounded&&vehicles_.enter(controller_.walker().feet);
+    }
+    bool driving() const {return vehicles_.driver().has_value();}
+    PreviewCamera camera() const {
+        if(!driving())return controller_.camera();
+        const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
+        const auto& p=v.position;
+        return {{p[0]-7*std::cos(v.yaw),p[1]-7*std::sin(v.yaw),p[2]+3.5},{p[0],p[1],p[2]+1}};
+    }
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
         (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
         animated_.reset(); transition_from_.reset();
@@ -63,10 +93,16 @@ public:
     }
     void clear_character() { transition_from_.reset(); animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
     PreviewScene frame() const {
-        const auto camera = controller_.camera();
+        const auto camera = this->camera();
         auto result=window_.prepare_preview(objects_, &camera);
-        if(animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
-        else if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        for(const auto& item:vehicles_.vehicles()) {
+            const auto& v=item.second;
+            if(std::hypot(v.position[0]-camera.eye[0],v.position[1]-camera.eye[1])>limits_.radius)continue;
+            const auto& model=vehicle_models_.at(item.first);
+            append_character_preview(result,character_preview(model.mesh,model.textures,v.position,v.yaw,camera));
+        }
+        if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
@@ -82,6 +118,9 @@ private:
         window_.update(objects_, controller.walker().feet, interior_, limits_.radius,
                        limits_.objects, limits_.loads, limits_.bytes);
     }
+    struct VehicleModel {rw::Mesh mesh;std::vector<rw::Texture> textures;};
+    VehiclePool vehicles_;
+    std::map<VehiclePool::Id,VehicleModel> vehicle_models_;
     std::vector<WorldObject> objects_;
     GroundCollision ground_;
     GameplayController controller_;
