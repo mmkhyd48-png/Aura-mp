@@ -4,6 +4,9 @@ public final class GameplayNative implements AutoCloseable {
     static { System.loadLibrary("aura_gl_preview"); }
     private long handle;
     public static native float[] onFootLayout();
+    public static native float[] drivingLayout();
+    private static native boolean isDriving(long handle);
+    public synchronized boolean driving(){return isDriving(requireHandle());}
     public static native void resetContext();
     public GameplayNative(String ide, String ipl, String img, String[] cols,
                           double x, double y, double z, int interior, String dff, String txd, String ifp, String vehicleDff, String vehicleTxd) {
