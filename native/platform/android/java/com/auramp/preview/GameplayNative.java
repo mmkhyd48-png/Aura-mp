@@ -3,6 +3,7 @@ package com.auramp.preview;
 public final class GameplayNative implements AutoCloseable {
     static { System.loadLibrary("aura_gl_preview"); }
     private long handle;
+    public static native float[] onFootLayout();
     public GameplayNative(String ide, String ipl, String img, String[] cols,
                           double x, double y, double z, int interior) {
         handle = create(ide, ipl, img, cols, x, y, z, interior);
