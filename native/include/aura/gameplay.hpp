@@ -12,6 +12,8 @@ struct GameplayInput {
     bool jump_edge = false;
 };
 
+enum class Locomotion { idle, walk, sprint, crouch_idle, crouch_walk, airborne };
+
 // Platform-neutral controller. Collision ownership and frame scheduling remain
 // with the host. Yaw is in radians; Z is up. No wall or camera obstruction yet.
 class GameplayController {
@@ -36,11 +38,19 @@ public:
                     input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5);
         walker_ = next;
         yaw_ = yaw;
+        const bool moving=std::hypot(x,y)>0.05;
+        if(moving) {
+            const auto delta=std::remainder(std::atan2(y,x)-heading_,tau);
+            heading_=std::remainder(heading_+std::clamp(delta,-12.0*seconds,12.0*seconds),tau);
+        }
+        locomotion_=!next.grounded?Locomotion::airborne:input.crouch?(moving?Locomotion::crouch_walk:Locomotion::crouch_idle):moving?(input.sprint?Locomotion::sprint:Locomotion::walk):Locomotion::idle;
         crouched_ = input.crouch;
         jump_held_ = input.jump;
     }
     const WalkerState& walker() const { return walker_; }
     double yaw() const { return yaw_; }
+    double heading() const { return heading_; }
+    Locomotion locomotion() const { return locomotion_; }
     PreviewCamera camera() const {
         const auto& p = walker_.feet;
         return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+(crouched_?1.9:2.5)},
@@ -48,7 +58,8 @@ public:
     }
 private:
     WalkerState walker_;
-    double yaw_ = 0;
+    double yaw_ = 0, heading_ = 0;
+    Locomotion locomotion_=Locomotion::idle;
     bool jump_held_ = false, crouched_ = false;
 };
 }
