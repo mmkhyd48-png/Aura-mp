@@ -20,6 +20,29 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "samp" -> result.success(openClient("ru.unisamp_mobile.launcher", call.arguments as? String))
                     "gta" -> result.success(openClient("com.rockstargames.gtasa", null))
+                    "playWorld" -> {
+                        val ide = call.argument<String>("ide")
+                        val ipl = call.argument<String>("ipl")
+                        val img = call.argument<String>("img")
+                        val cols = call.argument<List<String>>("cols")
+                        val x = call.argument<Number>("x")?.toDouble()
+                        val y = call.argument<Number>("y")?.toDouble()
+                        val z = call.argument<Number>("z")?.toDouble()
+                        val interior = call.argument<Int>("interior") ?: 0
+                        if (ide.isNullOrBlank() || ipl.isNullOrBlank() || img.isNullOrBlank() ||
+                            cols.isNullOrEmpty() || cols.size > 32 || cols.any { it.isBlank() } ||
+                            x == null || y == null || z == null ||
+                            !x.isFinite() || !y.isFinite() || !z.isFinite() || interior !in 0..255) {
+                            result.error("GAMEPLAY_ASSETS", "Select map and collision files and valid spawn coordinates.", null)
+                        } else {
+                            startActivity(Intent(this, GameplayActivity::class.java)
+                                .putExtra("ide", ide).putExtra("ipl", ipl).putExtra("img", img)
+                                .putExtra("cols", cols.toTypedArray())
+                                .putExtra("x", x).putExtra("y", y).putExtra("z", z)
+                                .putExtra("interior", interior))
+                            result.success(null)
+                        }
+                    }
                     "previewWorld" -> {
                         val ide = call.argument<String>("ide")
                         val ipl = call.argument<String>("ipl")
