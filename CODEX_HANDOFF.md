@@ -20,6 +20,11 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 - No new SA-MP Mobile code has been imported. Upstream license fetch returned 404; root Aura LICENSE fetch also returned 404. Verify actual license, provenance, pinned revision and compatibility before importing. Keep attribution and applicable notices; do not assume public code is licensed for reuse.
 - Prefer portable components over Android-specific binary hooks. Preserve Flutter launcher and shared native interfaces. No proprietary assets or client binaries in source control.
 
+## Multiplayer milestone — SA-MP transport foundation
+- Added `aura::SampConnection`, a portable POSIX UDP implementation of the RakNet offline handshake used by SA-MP/open.mp. It validates the magic, response IDs and negotiated MTU, exposes explicit disconnected/requesting/connected states, applies a bounded timeout, and closes sockets on every failure path.
+- Added a controlled loopback UDP peer in `native/tests/samp_connection_test.cpp`. All five native CTest suites pass locally, including the handshake lifecycle. The Android NDK ARM64 build also compiles and links the transport alongside the existing GLES preview.
+- This milestone establishes transport connectivity only. It does not claim SA-MP login, RPC decoding, player or vehicle synchronization, chat, dialogs, custom models, or production-server compatibility. Those layers remain next.
+
 ## Remaining major milestones
 - Actual playable world, collision and vehicle physics, mobile HUD/minimap, customization and asset discovery.
 - SA-MP 0.3.7/0.3DL/open.mp networking, RPCs, synchronization, dialogs, textdraws and custom models; separate MTA backend, resources and Lua support.
