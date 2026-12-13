@@ -97,6 +97,15 @@ int main() {
         for (int i = 0; i < 11; ++i) u16(spawn, 0);
         sendto(server, spawn.data(), spawn.size(), 0,
                reinterpret_cast<sockaddr*>(&client), client_length);
+        const auto spawn_ack = recvfrom(server, input.data(), input.size(), 0,
+                                        reinterpret_cast<sockaddr*>(&client), &client_length);
+        assert(spawn_ack >= 7 && input[0] == 0xc0);
+        const auto chat = recvfrom(server, input.data(), input.size(), 0,
+                                   reinterpret_cast<sockaddr*>(&client), &client_length);
+        assert(chat >= 11 && input[0] == 0x84 && input[1] == 1);
+        const std::vector<unsigned char> ack{0xc0, 1, 0, 1, 1, 0, 0};
+        sendto(server, ack.data(), ack.size(), 0,
+               reinterpret_cast<sockaddr*>(&client), client_length);
     });
 
     aura::SampClientSession connection;
@@ -106,6 +115,9 @@ int main() {
     assert(connection.local_spawn() != nullptr);
     assert(connection.local_spawn()->player_id == 7);
     assert(std::abs(connection.local_spawn()->position[0] - 10.0) < 0.001);
+    assert(connection.send_chat("hello"));
+    assert(connection.poll(1000).kind == aura::SampPacketKind::ack);
+    assert(connection.retransmit_due() == 0);
     connection.disconnect();
     peer.join();
     close(server);

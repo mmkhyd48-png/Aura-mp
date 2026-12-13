@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <chrono>
 
 namespace aura {
 
@@ -57,17 +58,22 @@ public:
     bool connect(const SampEndpoint& endpoint, const char* nickname,
                  std::uint32_t challenge, std::uint32_t timeout_ms = 2000);
     SampPacketEvent poll(std::uint32_t timeout_ms = 0);
-    void disconnect() noexcept { connection_.disconnect(); }
+    bool send_chat(const char* message);
+    std::size_t retransmit_due(std::uint32_t interval_ms = 250,
+                               std::uint8_t max_attempts = 3);
+    void disconnect() noexcept;
     SampConnectionState state() const noexcept { return connection_.state(); }
     const SampPlayerSpawn* local_spawn() const noexcept {
         return spawn_.has_value() ? &*spawn_ : nullptr;
     }
 
 private:
+    struct Pending { std::uint32_t sequence; std::vector<std::uint8_t> packet; std::uint8_t attempts; std::chrono::steady_clock::time_point sent; };
     SampConnection connection_;
     SampSessionCodec codec_;
     std::uint32_t send_sequence_ = 0;
     std::optional<SampPlayerSpawn> spawn_;
+    std::vector<Pending> pending_;
 };
 
 std::vector<std::uint8_t> encode_samp_login(const char* nickname,

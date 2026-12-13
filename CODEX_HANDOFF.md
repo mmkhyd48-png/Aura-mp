@@ -36,6 +36,12 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 - Exposed the shared session through `GameplaySession` and Android JNI/Java methods for connect, poll and disconnect. Remote player stream events now enter the existing world state. iOS can use the same shared C++ API, but no Apple SDK is available here for an Objective-C++ runtime build.
 - Host CTest remains five-for-five, and the Android ARM64 native target compiles and links. No controlled real open.mp server is available in this environment. Authentication, real server spawning, retransmission timing and live movement synchronization therefore remain unverified.
 
+## Reliable session milestone
+- Added a bounded pending-send queue for login and chat RPCs. ACK records remove acknowledged packets, NACK records are classified, and packets are retransmitted after a configurable interval with a maximum attempt count. Incoming reliable RPCs are acknowledged automatically.
+- Added verified outgoing chat using open.mp RPC 101 `PlayerRequestChatMessage`. The controlled UDP server test now checks login, server spawn, client ACK, outgoing chat and server ACK. All five native CTest suites pass, and the Android ARM64 native target compiles and links.
+- The Flutter server selector still launches a compatible installed mobile client through the existing `LaunchService`. Native session methods are available to Android gameplay hosts, while a full Flutter-to-native live session requires a gameplay screen with local map assets and is not claimed complete.
+- open.mp `PlayerFootSync` packet 207 uses bit-packed compressed vectors, quaternions and optional fields. Outgoing local movement remains pending until those helpers are ported or reused from a compatible licensed implementation. No real open.mp server or physical device was available for live verification.
+
 ## Remaining major milestones
 - Actual playable world, collision and vehicle physics, mobile HUD/minimap, customization and asset discovery.
 - SA-MP 0.3.7/0.3DL/open.mp networking, RPCs, synchronization, dialogs, textdraws and custom models; separate MTA backend, resources and Lua support.
