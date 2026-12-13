@@ -27,6 +27,10 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         input_.sprint=sprint; input_.crouch=crouch;
     }
+    void enter_exit() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        input_.enter_exit=true;
+    }
     GameplayInput consume() {
         std::lock_guard<std::mutex> lock(mutex_);
         auto result=input_;
@@ -34,6 +38,7 @@ public:
         result.jump_edge=pending_;
         pending_=false;
         input_.yaw_delta=0;
+        input_.enter_exit=false;
         return result;
     }
     void reset() {
