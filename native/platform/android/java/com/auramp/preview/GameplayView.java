@@ -47,7 +47,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         setRenderer(new Renderer() {
             private int width,height;
             private long last;
-            public void onSurfaceCreated(GL10 gl,EGLConfig config){last=0;}
+            public void onSurfaceCreated(GL10 gl,EGLConfig config){GameplayNative.resetContext();last=0;}
             public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;}
             public void onDrawFrame(GL10 gl){
                 if(closed||width<=0||height<=0)return;
