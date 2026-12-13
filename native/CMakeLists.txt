@@ -39,3 +39,7 @@ target_link_libraries(aura_world PUBLIC aura_resources)
 if(TARGET renderware_test)
     target_link_libraries(renderware_test PRIVATE aura_world)
 endif()
+
+if(ANDROID)
+    target_link_libraries(aura_gl_preview PRIVATE aura_world)
+endif()

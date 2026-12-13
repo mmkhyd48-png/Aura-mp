@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <sstream>
 #include <set>
@@ -287,7 +288,8 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
     residents_.swap(visible);
     decoded_bytes_ = bytes;
 }
-PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& objects) const {
+PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& objects,
+                                          const PreviewCamera* camera) const {
     rw::Scene scene;
     std::vector<rw::Texture> textures;
     std::map<const WorldAsset*, std::uint32_t> mesh_bases;
@@ -330,6 +332,41 @@ PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& object
             scene.atomics.push_back({frame, base->second + atomic.mesh, atomic.flags});
         }
     }
-    return make_preview_scene(scene, std::move(textures));
+    return make_preview_scene(scene, std::move(textures), camera);
+}
+PreviewScene preview_world_files(const std::string& ide, const std::string& ipl,
+                                 const std::string& img) {
+    const auto read_document = [](const std::string& filename) {
+        std::ifstream file(filename, std::ios::binary | std::ios::ate);
+        const auto length = file.tellg();
+        if (length <= 0 || length > static_cast<std::streamoff>(max_document)) {
+            throw std::runtime_error("IDE/IPL document must be readable and at most 16 MiB");
+        }
+        std::string data(static_cast<std::size_t>(length), '\0');
+        file.seekg(0);
+        if (!file.read(data.data(), length) || file.peek() != std::char_traits<char>::eof()) {
+            throw std::runtime_error("World document changed while reading");
+        }
+        return data;
+    };
+    const auto definitions = read_document(ide);
+    const auto placements = read_document(ipl);
+    const auto document = read_world_document(definitions,
+        {reinterpret_cast<const std::uint8_t*>(placements.data()), placements.size()});
+    if (document.objects.empty()) throw std::runtime_error("IPL contains no object placements");
+    std::ifstream archive_stream(img, std::ios::binary);
+    const auto archive = ImgArchive::parse(archive_stream);
+    auto objects = document.objects;
+    if (placements.compare(0, 4, "bnry") == 0) {
+        // A single binary section does not include its text parent's placement list.
+        for (auto& object : objects) object.lod = -1;
+    } else {
+        objects = assemble_world_sections(std::move(objects), {});
+    }
+    const auto& first = objects.front();
+    WorldWindow window({{archive_stream, archive}}, document.texture_parents);
+    window.update(objects, first.world[3], first.interior, 150, 64, 64, 96 * 1024 * 1024);
+    if (window.residents().empty()) throw std::runtime_error("No world objects fit the preview budget");
+    return window.prepare_preview(objects);
 }
 }  // namespace aura

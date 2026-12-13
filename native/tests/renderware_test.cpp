@@ -185,6 +185,12 @@ static void world_fixture() {
     const auto frame = window.prepare_preview(nearby);
     check(frame.batches.size() == 1 &&
         frame.batches[0].vertices.size() == 6 * aura::preview_vertex_floats);
+    const aura::PreviewCamera camera{{10,20,36}, {10,20,30}, {0,1,0}};
+    const auto camera_frame = window.prepare_preview(nearby, &camera);
+    check(camera_frame.batches[0].vertices[3] == 6);
+    auto invalid = camera;
+    invalid.target = invalid.eye;
+    rejects([&] { window.prepare_preview(nearby, &invalid); });
     const auto budget = window.decoded_bytes();
     window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget);
     check(window.residents().size() == 2 && window.decoded_bytes() == budget);

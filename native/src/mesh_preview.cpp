@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -58,7 +59,44 @@ bool valid_preview_texture(const rw::Texture& texture) {
 
 
 namespace aura {
-PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures) {
+namespace {
+using Vec = std::array<double, 3>;
+
+Vec subtract(const Vec& a, const Vec& b) {
+    return {a[0]-b[0], a[1]-b[1], a[2]-b[2]};
+}
+Vec cross(const Vec& a, const Vec& b) {
+    return {a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]};
+}
+double dot(const Vec& a, const Vec& b) {
+    return a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+}
+Vec unit(Vec value) {
+    const auto length = std::hypot(value[0], value[1], value[2]);
+    if (!std::isfinite(length) || length < 1e-12) throw std::runtime_error("Invalid preview camera basis");
+    for (auto& component : value) component /= length;
+    return value;
+}
+
+struct CameraBasis {
+    Vec forward{}, right{}, up{};
+    double focal = 0, near = 0.1, far = 5;
+};
+
+CameraBasis camera_basis(const PreviewCamera& camera) {
+    if (!(camera.fov_degrees > 1 && camera.fov_degrees < 179) ||
+        !(camera.near_plane > 0 && camera.far_plane > camera.near_plane) ||
+        !std::isfinite(camera.far_plane)) throw std::runtime_error("Invalid preview camera projection");
+    const auto forward = unit(subtract(camera.target, camera.eye));
+    const auto right = unit(cross(forward, camera.up));
+    return {forward, right, cross(right, forward),
+        1 / std::tan(camera.fov_degrees * std::acos(-1.0) / 360), camera.near_plane, camera.far_plane};
+}
+}
+
+PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures,
+                                const PreviewCamera* camera) {
+    const auto basis = camera ? camera_basis(*camera) : CameraBasis{};
     const auto fold = [](std::string name) {
         for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
         return name;
@@ -113,7 +151,7 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
     const auto span = std::max(hi[x] - lo[x], hi[y] - lo[y]);
     if (!emitted || !std::isfinite(span) || span <= 0) throw std::runtime_error("Invalid preview scene");
     const auto z = axes[2];
-    const double near = 0.1, far = 5.0;
+    const auto near = basis.near, far = basis.far;
     PreviewScene preview{std::move(textures), {}};
     for (const auto& [texture, points] : groups) {
         PreviewBatch batch{texture, {}};
@@ -134,16 +172,26 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
             const std::array<double, 3> normal{
                 a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
             const auto length = std::hypot(normal[0], normal[1], normal[2]);
-            const auto light = static_cast<float>(length > 0 ? 0.35 + 0.65*std::abs(normal[z])/length : 0.35);
+            const auto facing = camera ? dot(normal, basis.forward) : normal[z];
+            const auto light = static_cast<float>(length > 0 ? 0.35 + 0.65*std::abs(facing)/length : 0.35);
             for (unsigned v = 0; v < 3; ++v) {
                 const auto& point = normalized[v];
-                const auto distance = 1.25 + (hi[z] - lo[z]) / span - point[z];
+                const auto relative = camera ? subtract(points[i + v].position, camera->eye) : Vec{};
+                const auto distance = camera ? dot(relative, basis.forward) :
+                    1.25 + (hi[z] - lo[z]) / span - point[z];
+                const auto px = camera ? dot(relative, basis.right) * basis.focal :
+                    (point[x] - (hi[x] - lo[x]) / span / 2) * 2;
+                const auto py = camera ? dot(relative, basis.up) * basis.focal :
+                    (point[y] - (hi[y] - lo[y]) / span / 2) * 2;
+                const auto pz = ((far + near)*distance - 2*far*near) / (far - near);
                 const auto& uv = points[i + v].uv;
-                batch.vertices.insert(batch.vertices.end(), {
-                    static_cast<float>((point[x] - (hi[x] - lo[x]) / span / 2) * 2),
-                    static_cast<float>((point[y] - (hi[y] - lo[y]) / span / 2) * 2),
-                    static_cast<float>(((far + near)*distance - 2*far*near) / (far - near)),
-                    static_cast<float>(distance), uv[0], uv[1], light, 0});
+                for (auto value : {px, py, pz, distance}) {
+                    if (!(std::abs(value) <= std::numeric_limits<float>::max())) {
+                        throw std::runtime_error("Preview projection overflow");
+                    }
+                    batch.vertices.push_back(static_cast<float>(value));
+                }
+                batch.vertices.insert(batch.vertices.end(), {uv[0], uv[1], light, 0});
             }
         }
         preview.batches.push_back(std::move(batch));

@@ -58,7 +58,8 @@ public:
     void update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
                 unsigned interior, double radius, std::size_t object_limit,
                 std::size_t load_limit, std::size_t decoded_byte_budget);
-    PreviewScene prepare_preview(const std::vector<WorldObject>& objects) const;
+    PreviewScene prepare_preview(const std::vector<WorldObject>& objects,
+                                 const PreviewCamera* camera = nullptr) const;
     const std::vector<WorldResident>& residents() const { return residents_; }
     std::size_t decoded_bytes() const { return decoded_bytes_; }
 private:
@@ -73,4 +74,6 @@ private:
     std::vector<WorldResident> residents_;
     std::size_t decoded_bytes_ = 0;
 };
+PreviewScene preview_world_files(const std::string& ide, const std::string& ipl,
+                                 const std::string& img);
 }  // namespace aura

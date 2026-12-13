@@ -16,15 +16,16 @@ class ModelPreviewActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        val ide = intent.getStringExtra("ide")
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             addView(Button(context).apply {
-                text = "Close model preview"
+                text = "Close preview"
                 setOnClickListener { finish() }
             })
         }
-        val status = TextView(this).apply { text = "Reading DFF and TXD…" }
+        val status = TextView(this).apply { text = "Reading preview assets…" }
         val canvas = FrameLayout(this)
         layout.addView(status)
         layout.addView(canvas, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -32,14 +33,20 @@ class ModelPreviewActivity : Activity() {
 
         Thread {
             try {
-                val mesh = readAsset("dff")
-                val texture = readAsset("txd")
+                val mesh = if (ide == null) readAsset("dff") else null
+                val texture = if (ide == null) readAsset("txd") else null
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     try {
-                        status.text = "DFF + TXD · Model preview"
-                        val view = MeshPreviewView(this, mesh, texture) { message ->
+                        status.text = if (ide == null) "DFF + TXD · Model preview" else "Map section preview"
+                        val listener = MeshPreviewView.ErrorListener { message ->
                             if (!isDestroyed) status.text = message
+                        }
+                        val view = if (ide == null) {
+                            MeshPreviewView(this, requireNotNull(mesh), requireNotNull(texture), listener)
+                        } else {
+                            MeshPreviewView(this, ide, requireNotNull(intent.getStringExtra("ipl")),
+                                requireNotNull(intent.getStringExtra("img")), listener)
                         }
                         preview = view
                         canvas.addView(view, FrameLayout.LayoutParams(-1, -1))

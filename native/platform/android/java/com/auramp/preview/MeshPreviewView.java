@@ -21,10 +21,26 @@ public final class MeshPreviewView extends GLSurfaceView {
     }
 
     public MeshPreviewView(Context context, byte[] dff, byte[] txd, ErrorListener errors) {
-        super(context);
-        Objects.requireNonNull(errors);
+        this(context, modelFrame(dff, txd), errors);
+    }
+
+    public MeshPreviewView(Context context, String ide, String ipl, String img, ErrorListener errors) {
+        this(context, (width, height) -> drawWorld(ide, ipl, img, width, height), errors);
+    }
+
+    private interface Frame {
+        String draw(int width, int height);
+    }
+
+    private static Frame modelFrame(byte[] dff, byte[] txd) {
         final byte[] mesh = copyAsset(dff);
         final byte[] textures = copyAsset(txd);
+        return (width, height) -> draw(mesh, textures, width, height);
+    }
+
+    private MeshPreviewView(Context context, Frame frame, ErrorListener errors) {
+        super(context);
+        Objects.requireNonNull(errors);
         setEGLContextClientVersion(3);
         setEGLConfigChooser(8, 8, 8, 8, 24, 0);
         setRenderer(new Renderer() {
@@ -43,7 +59,7 @@ public final class MeshPreviewView extends GLSurfaceView {
             @Override
             public void onDrawFrame(GL10 gl) {
                 if (width <= 0 || height <= 0) return;
-                final String error = draw(mesh, textures, width, height);
+                final String error = frame.draw(width, height);
                 if (error != null) post(() -> errors.onPreviewError(error));
             }
         });
@@ -58,5 +74,6 @@ public final class MeshPreviewView extends GLSurfaceView {
         return asset.clone();
     }
 
+    private static native String drawWorld(String ide, String ipl, String img, int width, int height);
     private static native String draw(byte[] dff, byte[] txd, int width, int height);
 }

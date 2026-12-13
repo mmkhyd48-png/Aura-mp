@@ -23,5 +23,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - native/third_party/opensa/LICENSE
     - assets/default_manifest.json
     - assets/aura-field-guide.zip

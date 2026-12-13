@@ -1,6 +1,8 @@
 #include "mesh_preview_gl.hpp"
+#include "aura/world.hpp"
 
 #include <jni.h>
+#include <memory>
 #include <stdexcept>
 
 namespace {
@@ -25,6 +27,30 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_MeshPreviewView_dra
         auto preview = aura::make_preview_scene(scene,
             aura::rw::read_txd({texture_bytes.data(), texture_bytes.size()}));
         aura::draw_gl_preview(preview, width, height);
+        return nullptr;
+    } catch (const std::exception& error) {
+        if (env->ExceptionCheck()) return nullptr;
+        return env->NewStringUTF(error.what());
+    }
+}
+
+namespace {
+std::string asset_path(JNIEnv* env, jstring path) {
+    if (!path) throw std::runtime_error("Missing map asset path");
+    const auto* chars = env->GetStringUTFChars(path, nullptr);
+    if (!chars) throw std::runtime_error("Could not read map asset path");
+    const auto release = [&](const char* value) { env->ReleaseStringUTFChars(path, value); };
+    const std::unique_ptr<const char, decltype(release)> utf(chars, release);
+    return utf.get();
+}
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_MeshPreviewView_drawWorld(
+    JNIEnv* env, jclass, jstring ide, jstring ipl, jstring img, jint width, jint height) {
+    try {
+        const auto frame = aura::preview_world_files(asset_path(env, ide),
+            asset_path(env, ipl), asset_path(env, img));
+        aura::draw_gl_preview(frame, width, height);
         return nullptr;
     } catch (const std::exception& error) {
         if (env->ExceptionCheck()) return nullptr;

@@ -1,4 +1,5 @@
 #import "ModelPreview.h"
+#include "aura/world.hpp"
 #include "../../native/platform/ios/mesh_preview_metal.hpp"
 
 #include <fstream>
@@ -27,16 +28,11 @@ NSError* makeError(NSString* message) {
 }
 }
 
-@implementation ModelPreview
-+ (void)loadDff:(NSString*)dff txd:(NSString*)txd
-     completion:(void (^)(UIView*, NSError*))completion {
+namespace {
+void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSError*)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         try {
-            const auto meshBytes = readAsset(dff);
-            const auto textureBytes = readAsset(txd);
-            const auto scene = aura::rw::read_dff_scene({meshBytes.data(), meshBytes.size()});
-            const auto prepared = std::make_shared<aura::PreviewScene>(aura::make_preview_scene(scene,
-                aura::rw::read_txd({textureBytes.data(), textureBytes.size()})));
+            const auto prepared = std::make_shared<aura::PreviewScene>(loader());
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSError* error = nil;
                 UIView* preview = aura::make_metal_preview(*prepared, &error);
@@ -47,5 +43,26 @@ NSError* makeError(NSString* message) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, makeError(message)); });
         }
     });
+}
+}
+
+@implementation ModelPreview
++ (void)loadDff:(NSString*)dff txd:(NSString*)txd
+     completion:(void (^)(UIView*, NSError*))completion {
+    prepare(^aura::PreviewScene {
+        const auto meshBytes = readAsset(dff);
+        const auto textureBytes = readAsset(txd);
+        const auto scene = aura::rw::read_dff_scene({meshBytes.data(), meshBytes.size()});
+        return aura::make_preview_scene(scene,
+            aura::rw::read_txd({textureBytes.data(), textureBytes.size()}));
+    }, completion);
+}
+
++ (void)loadIde:(NSString*)ide ipl:(NSString*)ipl img:(NSString*)img
+     completion:(void (^)(UIView*, NSError*))completion {
+    prepare(^aura::PreviewScene {
+        return aura::preview_world_files(ide.fileSystemRepresentation,
+                                         ipl.fileSystemRepresentation, img.fileSystemRepresentation);
+    }, completion);
 }
 @end

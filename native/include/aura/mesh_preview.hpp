@@ -14,7 +14,17 @@ struct PreviewScene {
     std::vector<rw::Texture> textures;
     std::vector<PreviewBatch> batches;
 };
-PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures);
+struct PreviewCamera {
+    std::array<double, 3> eye;
+    std::array<double, 3> target;
+    std::array<double, 3> up{0, 0, 1};
+    double fov_degrees = 60;
+    double near_plane = 0.1;
+    double far_plane = 500;
+};
+// Without a camera, frame the model from its two largest axes.
+PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures,
+                                const PreviewCamera* camera = nullptr);
 std::vector<float> fit_preview_batch(const PreviewBatch& batch, double aspect);
 bool valid_preview_texture(const rw::Texture& texture);
 }

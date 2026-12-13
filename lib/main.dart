@@ -1093,6 +1093,14 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               icon: const Icon(Icons.view_in_ar_outlined),
               label: const Text('Preview DFF + TXD'),
             ),
+          if (Platform.isAndroid || Platform.isIOS)
+            OutlinedButton.icon(
+              onPressed: files.job == null && !picking
+                  ? () => openModelPreview(world: true)
+                  : null,
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Preview map section'),
+            ),
           IconButton(
             onPressed: files.job == null ? rescan : null,
             tooltip: 'Rescan game directory',
@@ -1104,11 +1112,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     ];
   }
 
-  Future<void> openModelPreview() async {
+  Future<void> openModelPreview({bool world = false}) async {
     setState(() => picking = true);
     try {
       final paths = <String, String>{};
-      for (final format in ['dff', 'txd']) {
+      for (final format in world ? ['ide', 'ipl', 'img'] : ['dff', 'txd']) {
         if (!mounted) return;
         final file = (await FilePicker.platform.pickFiles(
           dialogTitle: 'Select a ${format.toUpperCase()} file',
@@ -1117,17 +1125,22 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ))?.files.single;
         if (file == null || !mounted) return;
         final path = file.path;
-        if (path == null || file.size <= 0 || file.size > 64 * 1024 * 1024) {
+        if (path == null ||
+            file.size <= 0 ||
+            (format != 'img' && file.size > (world ? 16 : 64) * 1024 * 1024)) {
           throw const FormatException(
-            'Each asset must be a local file under 64 MiB.',
+            'Choose readable local assets within the preview size limits.',
           );
         }
         paths[format] = path;
       }
       const bridge = MethodChannel('com.auramp.launcher/client');
-      await bridge.invokeMethod<void>('preview', paths);
+      await bridge.invokeMethod<void>(
+        world ? 'previewWorld' : 'preview',
+        paths,
+      );
     } catch (error) {
-      toast('Could not open model preview. $error');
+      toast('Could not open native preview. $error');
     } finally {
       if (mounted) setState(() => picking = false);
     }

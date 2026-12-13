@@ -20,6 +20,18 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "samp" -> result.success(openClient("ru.unisamp_mobile.launcher", call.arguments as? String))
                     "gta" -> result.success(openClient("com.rockstargames.gtasa", null))
+                    "previewWorld" -> {
+                        val ide = call.argument<String>("ide")
+                        val ipl = call.argument<String>("ipl")
+                        val img = call.argument<String>("img")
+                        if (ide.isNullOrEmpty() || ipl.isNullOrEmpty() || img.isNullOrEmpty()) {
+                            result.error("PREVIEW_ASSETS", "Select IDE, IPL and IMG files.", null)
+                        } else {
+                            startActivity(Intent(this, ModelPreviewActivity::class.java)
+                                .putExtra("ide", ide).putExtra("ipl", ipl).putExtra("img", img))
+                            result.success(null)
+                        }
+                    }
                     "preview" -> {
                         val dff = call.argument<String>("dff")
                         val txd = call.argument<String>("txd")

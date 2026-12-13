@@ -19,24 +19,20 @@ import UniformTypeIdentifiers
       switch call.method {
       case "folder":
         self.pickFolder(result)
-      case "preview":
-        self.openPreview(call.arguments, result: result)
+      case "preview", "previewWorld":
+        self.openPreview(call.arguments, world: call.method == "previewWorld", result: result)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
   }
 
-  private func openPreview(_ arguments: Any?, result: @escaping FlutterResult) {
+  private func openPreview(_ arguments: Any?, world: Bool, result: @escaping FlutterResult) {
     #if targetEnvironment(simulator)
     result(FlutterError(code: "DEVICE_REQUIRED", message: "Use an iPhone or iPad to test the Metal preview.", details: nil))
     #else
-    guard let paths = arguments as? [String: String],
-          let dff = paths["dff"], let txd = paths["txd"] else {
-      result(FlutterError(code: "PREVIEW_ASSETS", message: "Select a DFF and a TXD.", details: nil))
-      return
-    }
-    ModelPreview.load(dff: dff, txd: txd) { view, error in
+    let paths = arguments as? [String: String] ?? [:]
+    let presentPreview: (UIView?, Error?) -> Void = { view, error in
       guard let view else {
         result(FlutterError(code: "PREVIEW_LOAD", message: error?.localizedDescription ?? "Could not create the preview.", details: nil))
         return
@@ -49,7 +45,7 @@ import UniformTypeIdentifiers
       }
       while let next = presenter.presentedViewController { presenter = next }
       let screen = UIViewController()
-      screen.title = "DFF + TXD · Model preview"
+      screen.title = world ? "Map section preview" : "DFF + TXD · Model preview"
       screen.view = view
       screen.navigationItem.rightBarButtonItem = UIBarButtonItem(
         systemItem: .close, primaryAction: UIAction { [weak screen] _ in screen?.dismiss(animated: true) }
@@ -58,6 +54,13 @@ import UniformTypeIdentifiers
       navigation.modalPresentationStyle = .fullScreen
       presenter.present(navigation, animated: true)
       result(nil)
+    }
+    if world, let ide = paths["ide"], let ipl = paths["ipl"], let img = paths["img"] {
+      ModelPreview.load(ide: ide, ipl: ipl, img: img, completion: presentPreview)
+    } else if !world, let dff = paths["dff"], let txd = paths["txd"] {
+      ModelPreview.load(dff: dff, txd: txd, completion: presentPreview)
+    } else {
+      result(FlutterError(code: "PREVIEW_ASSETS", message: "Select all required preview files.", details: nil))
     }
     #endif
   }
