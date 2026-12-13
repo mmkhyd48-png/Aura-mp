@@ -4,6 +4,7 @@
 #include <GLES3/gl3.h>
 #include <stdexcept>
 #include <unordered_map>
+#include <list>
 
 namespace aura {
 namespace {
@@ -24,6 +25,41 @@ struct Pipeline {
     GLuint program=0, vertex=0, fragment=0, vao=0, buffer=0;
 };
 thread_local Pipeline cached;
+struct CachedTexture { rw::Texture source; GLuint id; };
+thread_local std::list<CachedTexture> textureCache;
+thread_local std::size_t textureBytes=0;
+constexpr std::size_t textureBudget=32u*1024u*1024u;
+void uploadTexture(const rw::Texture& texture, GLuint id) {
+    glBindTexture(GL_TEXTURE_2D,id);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,texture.width,texture.height,0,GL_RGBA,GL_UNSIGNED_BYTE,texture.rgba.data());
+    if(glGetError()!=GL_NO_ERROR) throw std::runtime_error("Texture upload failed");
+}
+void bindCachedTexture(const rw::Texture& texture) {
+    for(auto it=textureCache.begin();it!=textureCache.end();++it) {
+        const auto& old=it->source;
+        if(old.name==texture.name && old.width==texture.width && old.height==texture.height && old.rgba==texture.rgba) {
+            glBindTexture(GL_TEXTURE_2D,it->id);
+            textureCache.splice(textureCache.begin(),textureCache,it);
+            return;
+        }
+    }
+    while(!textureCache.empty() && (textureBytes>textureBudget-texture.rgba.size() || textureCache.size()>=256)) {
+        const auto& old=textureCache.back();
+        glDeleteTextures(1,&old.id);
+        textureBytes-=old.source.rgba.size();
+        textureCache.pop_back();
+    }
+    GLuint id=0;
+    glGenTextures(1,&id);
+    if(!id) throw std::runtime_error("Texture allocation failed");
+    try {
+        uploadTexture(texture,id);
+        textureCache.push_front({texture,id});
+        textureBytes+=texture.rgba.size();
+    } catch(...) { glDeleteTextures(1,&id); throw; }
+}
 struct FrameResources : Pipeline {
     bool ownsPipeline=true;
     std::unordered_map<std::size_t, GLuint> textures;
@@ -41,7 +77,7 @@ struct FrameResources : Pipeline {
 };
 }  // namespace
 
-void reset_gl_gameplay_context() { cached = {}; }
+void reset_gl_gameplay_context() { cached = {}; textureCache.clear(); textureBytes=0; }
 
 void draw_gl_preview(const PreviewScene& scene, int width, int height, bool persistent) {
     if (!glGetString(GL_VERSION) || width <= 0 || height <= 0) {
@@ -104,6 +140,9 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
     for (const auto& batch : scene.batches) {
         const auto& texture = scene.textures.at(batch.texture);
         const auto vertices = fit_preview_batch(batch, double(width) / height);
+        if(persistent && texture.rgba.size()<=textureBudget) {
+            bindCachedTexture(texture);
+        } else {
         auto entry = resources.textures.try_emplace(batch.texture, 0);
         if (entry.second) {
             glGenTextures(1, &entry.first->second);
@@ -115,6 +154,7 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
                          GL_RGBA, GL_UNSIGNED_BYTE, texture.rgba.data());
         } else {
             glBindTexture(GL_TEXTURE_2D, entry.first->second);
+        }
         }
         glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / preview_vertex_floats));
