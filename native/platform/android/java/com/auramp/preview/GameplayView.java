@@ -1,6 +1,8 @@
 package com.auramp.preview;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.opengl.GLSurfaceView;
 import android.view.MotionEvent;
 import javax.microedition.khronos.egl.EGLConfig;
@@ -13,9 +15,22 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     private double strafe, forward;
     private boolean jump;
     private volatile boolean closed;
+    private final Paint hudPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float dp(float n){return n*getResources().getDisplayMetrics().density;}
+    private float stickX(){return dp(76);}
+    private float stickY(){return getHeight()-dp(76);}
+    @Override protected void onDraw(Canvas canvas){
+        super.onDraw(canvas);
+        float x=stickX(),y=stickY();
+        hudPaint.setColor(0x66333333);canvas.drawCircle(x,y,dp(52),hudPaint);
+        hudPaint.setColor(0x99ffffff);
+        double norm=Math.max(1,Math.hypot(strafe,forward));
+        canvas.drawCircle(x+(float)(strafe/norm)*dp(32),y-(float)(forward/norm)*dp(32),dp(19),hudPaint);
+    }
     public GameplayView(Context context, GameplayNative session) {
         super(context);
         game=session;
+        setWillNotDraw(false);
         setEGLContextClientVersion(3);
         setEGLConfigChooser(8,8,8,8,24,0);
         setRenderer(new Renderer() {
@@ -44,15 +59,16 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         double yaw=0;
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
             float x=event.getX(i),y=event.getY(i);
-            if(x<getWidth()*0.5f && moveId<0){
-                moveId=event.getPointerId(i);originX=x;originY=y;
-            }else if(x>=getWidth()*0.5f && lookId<0){
+            if(Math.hypot(x-stickX(),y-stickY())<=dp(70) && moveId<0){
+                moveId=event.getPointerId(i);originX=stickX();originY=stickY();
+                strafe=(x-originX)/dp(52);forward=(originY-y)/dp(52);
+            }else if(lookId<0){
                 lookId=event.getPointerId(i);lastX=x;
             }
         }else if(action==MotionEvent.ACTION_MOVE){
             int m=event.findPointerIndex(moveId);
             if(m>=0){
-                float radius=80*getResources().getDisplayMetrics().density;
+                float radius=dp(52);
                 strafe=(event.getX(m)-originX)/radius;
                 forward=(originY-event.getY(m))/radius;
             }
@@ -66,6 +82,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
             moveId=lookId=-1;strafe=forward=0;jump=false;
         }
         submit(yaw);
+        invalidate();
         return true;
     }
     public void setJump(boolean pressed){jump=pressed;submit(0);}
@@ -74,7 +91,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         catch(IllegalStateException e){if(!closed)throw e;}
     }
     @Override public void onPause(){
-        moveId=lookId=-1;strafe=forward=0;jump=false;submit(0);
+        moveId=lookId=-1;strafe=forward=0;jump=false;submit(0);invalidate();
         super.onPause();
     }
     @Override public void close(){closed=true;game.close();}
