@@ -68,7 +68,7 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
 }
 + (void)playIde:(NSString*)ide ipl:(NSString*)ipl img:(NSString*)img cols:(NSArray<NSString*>*)cols
               x:(double)x y:(double)y z:(double)z interior:(NSInteger)interior
-              dff:(NSString*)dff txd:(NSString*)txd
+              dff:(NSString*)dff txd:(NSString*)txd ifp:(NSString*)ifp
      completion:(void (^)(UIView*, NSError*))completion {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         try {
@@ -80,7 +80,9 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
                 std::make_unique<aura::GameplaySession>(ide.fileSystemRepresentation,ipl.fileSystemRepresentation,
                     img.fileSystemRepresentation,paths,std::array<double,3>{x,y,z},static_cast<unsigned>(interior)));
             if(bool(dff)!=bool(txd))throw std::runtime_error("Select both character files");
-            if(dff)(*holder)->load_character(dff.fileSystemRepresentation,txd.fileSystemRepresentation);
+            if(ifp&&!dff)throw std::runtime_error("Animation requires character files");
+            if(ifp)(*holder)->load_animated_dff(dff.fileSystemRepresentation,txd.fileSystemRepresentation,ifp.fileSystemRepresentation);
+            else if(dff)(*holder)->load_character(dff.fileSystemRepresentation,txd.fileSystemRepresentation);
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSError* error=nil;
                 UIView* view=aura::make_metal_gameplay(std::move(*holder),&error);
