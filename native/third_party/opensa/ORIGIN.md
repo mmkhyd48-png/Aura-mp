@@ -1,1 +1,5 @@
 TextData and BinaryIpl source from [openSA at 4ec5242](https://github.com/LakoMoor/openSA/tree/4ec5242c8cbdb628566ea6459d2658b4b40c0d3f/sa_port/src), copyright LakoMoor under the accompanying MIT notice. Source headers attribute layouts to observation of original executables and the car-generator layout to gta-reversed. This import contains parser source only. Aura adds stream entry points, checked integer and placement float conversion, binary count checks, and bounded inputs. Desktop viewer, game assets, executables, game logic and code of unresolved provenance are excluded.
+
+ColBounds was added from the same pinned revision. Aura uses the COL2/3/4 triangle tables and tightens their vertex extent to end before the face table. Original game collision data is supplied separately by the owner.
+
+The ANP3 IFP reader also comes from the pinned openSA revision. Aura adds a size-bounded clip adapter and its own pose sampler. No animation data is bundled.

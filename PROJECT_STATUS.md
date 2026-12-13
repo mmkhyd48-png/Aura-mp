@@ -4,19 +4,12 @@
 
 Phases 1–3 are recorded in the prior audit. Phase 4 now has a device-only preview entry point in Aura MP for portable DFF meshes and supported TXD textures.
 
-## World foundation
+## World and gameplay foundations
 
-Imported the pinned MIT openSA TextData/BinaryIpl parser slice with its notice and bounded Aura adapters. IDE definitions and text or binary IPL placements now resolve DFF/TXD entries in an IMG and apply the instance transform. Distance/interior selection returns a capped nearest set. A synchronous multi-archive residency window now shares decoded meshes, limits new loads and decoded payload bytes, and releases resources outside the selected set. Child TXDs override parent textures; parent-chain cycles and oversize chains fail. Parent text IPL rows bind the LOD links of binary sections. The current distance selector suppresses a low-detail object when all of its linked high-detail objects are in range. Occlusion, async IO, original GTA visibility rules, and GPU residency are pending.
-
-The shared preview now produces perspective clip coordinates and face lighting, and both renderers configure depth testing. The auto-fit inspection camera does not expose navigation yet. The world loader is a native library and is not mounted in the launcher as a map mode. Fixture tests cover placement, sector padding, binary range failure, parent texture resolution across archives, LOD selection, residency eviction, perspective and depth ordering. The residency layer can prepare a combined draw scene with dictionary-local texture names. No real map assets were supplied for this run. Device gameplay remains unverified.
-
-## Latest milestone
-
-Both preview bridges now consume `read_dff_scene`, apply atomic world transforms, and draw one batch per resolved TXD texture. DFF material slots and aliases are validated, TXD names are matched case-insensitively, and a missing named texture is reported. The flat preview retains the original geometry-only fixture path. Perspective, depth, lighting and gameplay remain pending.
-
-Host CTest, ASan/UBSan and the Android ARM64 native build passed. Fixtures cover material aliases, missing texture errors, multiple meshes and textures, and transformed batch positions. Metal perspective/depth integration passed the [hosted iOS ARM64 compile](https://github.com/mmkhyd48-png/Aura-mp/actions/runs/49113703912). The downloadable APK and IPA are prior builds, and physical-device testing remains pending.
-
-**Engine direction:** Prefer adapting openSA’s data and streaming modules and selectively using librw codecs. Keep the existing Flutter host and mobile renderers. The upstream build probes and license limits are recorded in [Dependencies](DEPENDENCIES.md).
+- Imported pinned MIT openSA TextData, BinaryIpl, ColBounds and IfpAnim with retained notices. IDE and text/binary IPL resolve DFF/TXD records in IMG archives. The native residency window shares decoded assets, bounds load and storage budgets, resolves parent TXDs, and selects LODs when a parent text IPL and its streamed sections are provided.
+- **Files & Mods → Game → Preview map section** opens a user-supplied IDE, IPL and IMG in the existing native views. It loads a limited neighborhood around the first placement, applies each instance transform and draws with perspective, depth and face lighting. The screen currently uses one archive and an auto-fit camera. A standalone binary IPL is displayed without its missing parent LOD links.
+- Native COL2/3/4 triangle queries, a floor-contact walker, and ANP3 IFP pose sampling now pass synthetic host tests and compile for Android ARM64. They are not wired to the device preview. Wall collision, skeleton binding, input, vehicle physics and audio remain separate work.
+- Host tests and Android ARM64 cross-compilation passed. Hosted macOS native compilation passed for the map preview. The [mobile build](https://github.com/mmkhyd48-png/Aura-mp/actions/runs/49114226883) produced a verified unsigned iOS IPA with the world bridge and license notice. Android release build is in progress. Device rendering, real map assets and gameplay remain unverified.
 
 ## Completed and verified
 
@@ -42,4 +35,4 @@ Previous preview milestone: `lib/main.dart`, Android Gradle/activity registratio
 
 No buildable, authorized iOS engine was established by the audit. SA-MP and MTA gameplay, documented Valrise integration, and physical-device acceptance remain pending. See [Blockers](BLOCKERS.md).
 
-**Next**: mount a device-only map-section view that opens legally supplied IDE/IPL/IMG files, drives the residency window from a navigable camera, and sends the combined scene to Metal/GLES. Validate a real map section before integrating player collision and movement. Keep Valrise VAC separate from the engine and multiplayer backends.
+**Next**: verify the map fixture and a legally supplied map section on a device. Drive the existing camera and residency APIs from mobile input, bind the walker and COL models to that world, then map sampled IFP tracks onto a skinned character. Review provenance before porting openSA vehicle physics or physics code derived from other projects. Independent SA-MP/open.mp, MTA and optional authorized Valrise compatibility remain pending.

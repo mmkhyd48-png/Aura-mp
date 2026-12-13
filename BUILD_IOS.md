@@ -7,3 +7,5 @@ An installable device build requires an authorized Apple account, signing identi
 ## Device preview
 
 Install the preview IPA after signing it with a provisioning profile for the device. Open **Files & Mods → Game → Preview DFF + TXD** and follow the same fixture and game-asset checks as [Android](BUILD_ANDROID.md#device-preview). Test on both an iPhone and an iPad. Record the device model, OS version, and whether each pair rendered after rotation.
+
+The map-preview IPA uses the same [fixture and picker sequence](BUILD_ANDROID.md#map-section-fixture) after signing and provisioning.

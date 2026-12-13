@@ -1,3 +1,5 @@
+#include "aura/animation.hpp"
+#include "aura/collision.hpp"
 #include "aura/world.hpp"
 #include <sstream>
 #include "aura/renderware.hpp"
@@ -175,6 +177,32 @@ static void world_fixture() {
     check(asset.scene.frames[0].world[3] == std::array<double, 3>{10,20,30});
     rejects([&] { aura::read_world_objects("objs\n9999999999999999, Test, Paint, 100, 0\nend", view(ipl)); });
 
+    Buffer collision{'C','O','L','2'};
+    put(collision, 126);
+    append(collision, {'t','e','s','t'});
+    collision.resize(72);
+    put(collision, 0, 2); put(collision, 0, 2); put(collision, 1, 2);
+    collision.resize(96);
+    put(collision, 104); put(collision, 122);
+    collision.resize(108);
+    for (auto coordinate : {0,0,0, 128,0,0, 0,128,0}) put(collision, coordinate, 2);
+    for (auto index : {0,1,2}) put(collision, index, 2);
+    append(collision, {9,0});
+    aura::GroundCollision ground;
+    check(ground.append(view(collision), placements[0]));
+    const auto floor = ground.trace(10.25,20.25,40,25);
+    check(floor && floor->height == 30 && floor->normal[2] == 1 && floor->material == 9);
+    check(!ground.trace(12,22,40,25));
+    check(!ground.trace(10.25,20.25,29,25));
+    aura::WalkerState walker{{10.15,20.15,30}, 0, true};
+    aura::step_walker(walker, ground, {1,0}, false, 0.05);
+    check(walker.feet[0] > 10.3 && walker.feet[2] == 30 && walker.grounded);
+    aura::step_walker(walker, ground, {0,0}, true, 0.05);
+    check(walker.feet[2] > 30 && !walker.grounded);
+    for (unsigned n = 0; n < 20; ++n) aura::step_walker(walker, ground, {0,0}, false, 0.05);
+    check(walker.feet[2] == 30 && walker.grounded && walker.vertical_speed == 0);
+    collision.pop_back();
+    rejects([&] { ground.append(view(collision), placements[0]); });
     auto nearby = placements;
     nearby[1].interior = 0;
     aura::WorldWindow window({{stream, archive}});
@@ -244,8 +272,33 @@ static void world_fixture() {
     rejects([&] { aura::read_world_objects(ide, view(binary)); });
 }
 
+static void animation_fixture() {
+    Buffer bank{'A','N','P','3'};
+    bank.resize(32);
+    put(bank, 1);
+    const auto start = bank.size();
+    bank.resize(start + 24);
+    bank[start] = 'A';
+    put(bank, 1);
+    put(bank, 32);
+    put(bank, 1);
+    bank.resize(bank.size() + 24);
+    put(bank, 4); put(bank, 2); put(bank, 5);
+    for (int value : {0,0,0,4096,0,0,0,0, 0,0,0,-4096,60,2048,0,0}) put(bank, value, 2);
+    const auto clip = aura::AnimationClip::from_ifp(bank, "a");
+    check(clip.duration() == 1);
+    const auto middle = clip.sample(0.5, false);
+    check(middle.size() == 1 && middle[0].bone == 5 && middle[0].translation[0] == 1 &&
+        middle[0].rotation[3] == 1);
+    check(clip.sample(1.25, true)[0].translation[0] == 0.5);
+    check(clip.sample(2, false)[0].translation[0] == 2);
+    bank.pop_back();
+    rejects([&] { aura::AnimationClip::from_ifp(bank, "a"); });
+}
+
 int main() {
     world_fixture();
+    animation_fixture();
     auto first = chunk(3, {});
     append(first, chunk(1, {6, 7}));
     Chunks siblings(view(first));

@@ -11,3 +11,7 @@ The hosted release workflow now configures Android command-line tools before cal
 Install the preview APK on an ARM64 Android device. In Aura MP, open **Files & Mods → Game → Preview DFF + TXD**. Select a DFF and the TXD that belongs to it. Each file must be at most 64 MiB. The preview currently draws the first mesh with the first supported texture, so multi-material models can show the wrong texture.
 
 For a smoke test, extract the supplied synthetic fixture ZIP in Files and choose `aura-checker.dff` and `aura-checker.txd`. Look for a square with four colored quadrants. Test closing the preview, reopening it, and rotating the device. Report the device model, OS version, and any visible error. Use a supported, legally obtained game pair separately to test game assets.
+
+## Map section fixture
+
+Open **Files & Mods → Game → Preview map section** and select the fixture's `section.ide`, `section.ipl`, and `section.img` in that order. Two textured quads should appear at different placements. Repeat with a supported, legally obtained section whose mesh and texture records are in the selected IMG. Report missing assets, texture formats or crashes with the device details.
