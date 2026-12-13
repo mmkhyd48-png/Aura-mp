@@ -9,6 +9,7 @@ struct GameplayInput {
     double strafe = 0, forward = 0, yaw_delta = 0;
     bool jump = false;
     bool sprint = false, crouch = false;
+    bool jump_edge = false;
 };
 
 // Platform-neutral controller. Collision ownership and frame scheduling remain
@@ -31,7 +32,7 @@ public:
         const double y = (s * input.forward - c * input.strafe) / scale;
         auto next = walker_;
         step_walker(next, ground, {std::clamp(x,-1.0,1.0), std::clamp(y,-1.0,1.0)},
-                    input.jump && !jump_held_ && !input.crouch, seconds,
+                    (input.jump_edge || (input.jump && !jump_held_)) && !input.crouch, seconds,
                     input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5);
         walker_ = next;
         yaw_ = yaw;
