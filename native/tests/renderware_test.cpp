@@ -132,7 +132,12 @@ static Buffer framed_dff(std::uint32_t parent = 1, std::uint32_t frame = 0,
     put(header, 0);
     put(header, 0);
     auto clump = chunk(1, header);
-    append(clump, chunk(0x0e, chunk(1, frames)));
+    auto frame_list = chunk(1, frames);
+    Buffer plugin;
+    put(plugin, 0x100); put(plugin, 5); put(plugin, 0);
+    append(frame_list, chunk(3, chunk(0x11e, plugin)));
+    append(frame_list, chunk(3, {}));
+    append(clump, chunk(0x0e, frame_list));
     const auto original = dff();
     clump.insert(clump.end(), original.begin() + 12, original.end());
     for (auto ref : {frame, 1u}) {
@@ -290,6 +295,11 @@ static void animation_fixture() {
     const auto middle = clip.sample(0.5, false);
     check(middle.size() == 1 && middle[0].bone == 5 && middle[0].translation[0] == 1 &&
         middle[0].rotation[3] == 1);
+    const auto rig = read_dff_scene(view(framed_dff()));
+    check(rig.frames[0].bone == 5);
+    const auto posed = aura::pose_frames(rig.frames, middle);
+    check(posed[0].world[3] == std::array<double, 3>{10,21,0});
+    check(rig.frames[0].world[3] == std::array<double, 3>{10,22,0});
     check(clip.sample(1.25, true)[0].translation[0] == 0.5);
     check(clip.sample(2, false)[0].translation[0] == 2);
     bank.pop_back();

@@ -65,6 +65,7 @@ struct Frame {
     Transform local;
     Transform world;
     std::int32_t parent;
+    std::int32_t bone = -1;
 };
 
 struct Atomic {
@@ -80,6 +81,7 @@ struct Scene {
 };
 
 std::array<double, 3> transform_point(const Transform& transform, const std::array<double, 3>& point);
+void resolve_frame_worlds(std::vector<Frame>& frames);
 std::vector<Mesh> read_dff(Bytes file);
 Scene read_dff_scene(Bytes file);
 std::vector<Texture> read_txd(Bytes file);

@@ -341,6 +341,36 @@ std::array<double, 3> transform_point(const Transform& transform, const std::arr
     return result;
 }
 
+void resolve_frame_worlds(std::vector<Frame>& frames) {
+    const auto count = frames.size();
+    if (count > 65536) throw std::runtime_error("DFF frame count exceeds limit");
+    for (const auto& frame : frames) {
+        if (frame.parent < -1 || (frame.parent >= 0 && std::size_t(frame.parent) >= count)) {
+            throw std::runtime_error("Invalid DFF frame parent");
+        }
+    }
+    // Resolve parents before children without recursion or requiring file order.
+    std::vector<std::uint8_t> visited(count);
+    std::vector<std::uint32_t> path;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        auto index = static_cast<std::int32_t>(i);
+        while (index >= 0 && visited[index] != 2) {
+            if (visited[index] == 1) throw std::runtime_error("Cyclic DFF frame hierarchy");
+            visited[index] = 1;
+            path.push_back(static_cast<std::uint32_t>(index));
+            index = frames[index].parent;
+        }
+        while (!path.empty()) {
+            const auto member = path.back();
+            path.pop_back();
+            auto& frame = frames[member];
+            frame.world = frame.parent < 0 ? frame.local : compose(frames[frame.parent].world, frame.local);
+            visited[member] = 2;
+        }
+    }
+
+}
+
 std::vector<Mesh> read_dff(Bytes file) {
     return read_meshes(dff_clump(file).payload);
 }
@@ -380,25 +410,33 @@ Scene read_dff_scene(Bytes file) {
         data.take(4);  // RenderWare frame flags.
     }
 
-    // Resolve parents before children without recursion or requiring file order.
-    std::vector<std::uint8_t> visited(count);
-    std::vector<std::uint32_t> path;
-    for (std::uint32_t i = 0; i < count; ++i) {
-        auto index = static_cast<std::int32_t>(i);
-        while (index >= 0 && visited[index] != 2) {
-            if (visited[index] == 1) throw std::runtime_error("Cyclic DFF frame hierarchy");
-            visited[index] = 1;
-            path.push_back(static_cast<std::uint32_t>(index));
-            index = scene.frames[index].parent;
-        }
-        while (!path.empty()) {
-            const auto member = path.back();
-            path.pop_back();
-            auto& frame = scene.frames[member];
-            frame.world = frame.parent < 0 ? frame.local : compose(scene.frames[frame.parent].world, frame.local);
-            visited[member] = 2;
+    Chunks extensions(frame_list.payload);
+    next_type(extensions, 1);
+    Chunk extension;
+    for (auto& frame : scene.frames) {
+        if (!extensions.next(extension)) break;  // Older geometry fixtures omit extensions.
+        if (extension.type != 3) throw std::runtime_error("Invalid frame extension");
+        Chunks plugins(extension.payload);
+        Chunk plugin;
+        bool hanim = false;
+        while (plugins.next(plugin)) {
+            if (plugin.type != 0x11e) continue;
+            if (hanim) throw std::runtime_error("Duplicate HAnim frame plugin");
+            hanim = true;
+            Reader record(plugin.payload);
+            record.take(4);  // Version.
+            const auto id = record.number(4);
+            if (id != 0xffffffff && id > 0x7fffffff) throw std::runtime_error("Invalid HAnim bone ID");
+            frame.bone = id == 0xffffffff ? -1 : static_cast<std::int32_t>(id);
+            const auto nodes = record.number(4);
+            if (nodes) record.take(8);  // Hierarchy flags and keyframe size.
+            if (nodes > 65536) throw std::runtime_error("HAnim node count exceeds limit");
+            record.take(std::size_t(nodes) * 12);
+            require_end(record);
         }
     }
+    if (extensions.next(extension)) throw std::runtime_error("Excess DFF frame extensions");
+    resolve_frame_worlds(scene.frames);
 
     scene.meshes = read_meshes(clump.payload);
     Chunks children(clump.payload);

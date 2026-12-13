@@ -13,3 +13,5 @@ This milestone adds no third-party game dependency. Native builds use a C++17 co
 - The existing [license audit](LICENSE_AUDIT.md) still applies to both gta-reversed repositories. The desktop project targets an original executable, and standalone completeness and redistribution assumptions for the Android project remain open. Prefer openSA’s separable world-data layer over adopting either as the full mobile runtime.
 
 The probes used scratch checkouts. The subsequent world-foundation milestone imported only the pinned TextData and BinaryIpl sources, with notices and input hardening. The portability probes did not import librw, the desktop viewer, game binaries or assets. See [import record](native/third_party/opensa/ORIGIN.md).
+
+The pinned openSA IFP and COL slices are now included with their MIT notice. VehiclePhysics remains a candidate only. openSA credits reVC and GTA Reversed for portions of its vehicle model, so Aura needs a file-level provenance decision before importing it. No vehicle simulation code was copied.

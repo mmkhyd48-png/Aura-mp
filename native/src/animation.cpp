@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -74,4 +75,31 @@ std::vector<BonePose> AnimationClip::sample(double seconds, bool loop) const {
     }
     return pose;
 }
+std::vector<rw::Frame> pose_frames(const std::vector<rw::Frame>& bind, const std::vector<BonePose>& pose) {
+    std::map<int, const BonePose*> by_bone;
+    for (const auto& bone : pose) {
+        if (!by_bone.emplace(bone.bone, &bone).second) throw std::runtime_error("Duplicate bone pose");
+    }
+    auto frames = bind;
+    for (auto& frame : frames) {
+        if (frame.bone < 0) continue;
+        const auto found = by_bone.find(frame.bone);
+        if (found == by_bone.end()) continue;
+        const auto& sample = *found->second;
+        auto q = sample.rotation;
+        normalize(q);
+        const auto [x,y,z,w] = q;
+        frame.local[0] = {1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w)};
+        frame.local[1] = {2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w)};
+        frame.local[2] = {2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y)};
+        if (sample.has_translation) {
+            if (!std::all_of(sample.translation.begin(), sample.translation.end(),
+                [](double v) { return std::isfinite(v); })) throw std::runtime_error("Invalid bone translation");
+            frame.local[3] = sample.translation;
+        }
+    }
+    rw::resolve_frame_worlds(frames);
+    return frames;
+}
+
 }

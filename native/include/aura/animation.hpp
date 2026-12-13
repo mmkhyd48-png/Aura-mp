@@ -10,6 +10,9 @@ struct BonePose {
     bool has_translation;
 };
 
+// Returns posed copies of bind frames. Geometry skin weights are separate.
+std::vector<rw::Frame> pose_frames(const std::vector<rw::Frame>& bind, const std::vector<BonePose>& pose);
+
 class AnimationClip {
 public:
     struct Key { double time; BonePose pose; };
