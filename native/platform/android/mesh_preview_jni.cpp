@@ -94,10 +94,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_destroy
     delete reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
 }
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_controls(
-    JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump) {
+    JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump,jboolean sprint,jboolean crouch) {
     try {
         auto& input=session(handle).input();
-        input.movement(strafe,forward);input.look(yaw);input.jump(jump==JNI_TRUE);
+        input.movement(strafe,forward);input.look(yaw);input.jump(jump==JNI_TRUE);input.stance(sprint==JNI_TRUE,crouch==JNI_TRUE);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
@@ -111,13 +111,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_onFootLayout(JNIEnv* env,jclass) {
     const auto layout=aura::default_controls(aura::ControlContext::on_foot);
-    jfloat values[6]={};
+    jfloat values[12]={};
     for(unsigned i=0;i<layout.count;++i) {
         const auto& s=layout.slots[i];
-        int offset=s.action==aura::ControlAction::movement?0:s.action==aura::ControlAction::jump?3:-1;
+        int offset=s.action==aura::ControlAction::movement?0:s.action==aura::ControlAction::jump?3:s.action==aura::ControlAction::sprint?6:s.action==aura::ControlAction::crouch?9:-1;
         if(offset>=0){values[offset]=s.x;values[offset+1]=s.y;values[offset+2]=s.radius;}
     }
-    auto result=env->NewFloatArray(6);
-    if(result)env->SetFloatArrayRegion(result,0,6,values);
+    auto result=env->NewFloatArray(12);
+    if(result)env->SetFloatArrayRegion(result,0,12,values);
     return result;
 }
