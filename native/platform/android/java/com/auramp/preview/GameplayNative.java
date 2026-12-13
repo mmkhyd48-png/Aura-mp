@@ -1,0 +1,35 @@
+package com.auramp.preview;
+
+public final class GameplayNative implements AutoCloseable {
+    static { System.loadLibrary("aura_gl_preview"); }
+    private long handle;
+    public GameplayNative(String ide, String ipl, String img, String[] cols,
+                          double x, double y, double z, int interior) {
+        handle = create(ide, ipl, img, cols, x, y, z, interior);
+        if (handle == 0) throw new IllegalStateException("Gameplay creation failed");
+    }
+    private long requireHandle() {
+        if (handle == 0) throw new IllegalStateException("Gameplay session closed");
+        return handle;
+    }
+    public synchronized void submit(double strafe, double forward, double yaw, boolean jump) {
+        controls(requireHandle(), strafe, forward, yaw, jump);
+    }
+    // Must be invoked on the GL thread with a current context.
+    public synchronized void render(double elapsed, int width, int height) {
+        draw(requireHandle(), elapsed, width, height);
+    }
+    @Override public synchronized void close() {
+        if (handle != 0) {
+            long old = handle;
+            handle = 0;
+            destroy(old);
+        }
+    }
+    private static native long create(String ide, String ipl, String img, String[] cols,
+                                      double x, double y, double z, int interior);
+    private static native void destroy(long handle);
+    private static native void controls(long handle, double strafe, double forward,
+                                        double yaw, boolean jump);
+    private static native void draw(long handle, double elapsed, int width, int height);
+}
