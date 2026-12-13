@@ -40,6 +40,7 @@ public:
         jump_held_ = input.jump;
     }
     const WalkerState& walker() const { return walker_; }
+    double yaw() const { return yaw_; }
     PreviewCamera camera() const {
         const auto& p = walker_.feet;
         return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+(crouched_?1.9:2.5)},
