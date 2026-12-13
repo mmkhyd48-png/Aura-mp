@@ -149,3 +149,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
     if(result)env->SetFloatArrayRegion(result,0,12,values);
     return result;
 }
+
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_configureInput(JNIEnv* env,jclass,jlong handle,jdouble deadzone,jdouble sensitivity) {
+    try {session(handle).input().configure(deadzone,sensitivity);}catch(const std::exception& e){gameplay_error(env,e);}
+}
