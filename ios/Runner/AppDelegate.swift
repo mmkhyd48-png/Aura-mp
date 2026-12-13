@@ -66,7 +66,7 @@ import UniformTypeIdentifiers
         (0...255).contains(interior), !cols.isEmpty, cols.count <= 32 else {
         result(FlutterError(code: "GAME_ASSETS", message: "Invalid gameplay assets or spawn.", details: nil)); return
       }
-      ModelPreview.play(ide: ide, ipl: ipl, img: img, cols: cols, x: x, y: y, z: z, interior: interior, dff: a["characterDff"] as? String, txd: a["characterTxd"] as? String, completion: presentPreview)
+      ModelPreview.play(ide: ide, ipl: ipl, img: img, cols: cols, x: x, y: y, z: z, interior: interior, dff: a["characterDff"] as? String, txd: a["characterTxd"] as? String, ifp: a["characterIfp"] as? String, completion: presentPreview)
     } else if world, let ide = paths["ide"], let ipl = paths["ipl"], let img = paths["img"] {
       ModelPreview.load(ide: ide, ipl: ipl, img: img, completion: presentPreview)
     } else if !world, let dff = paths["dff"], let txd = paths["txd"] {
