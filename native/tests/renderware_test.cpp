@@ -175,6 +175,54 @@ static void world_fixture() {
     check(asset.scene.frames[0].world[3] == std::array<double, 3>{10,20,30});
     rejects([&] { aura::read_world_objects("objs\n9999999999999999, Test, Paint, 100, 0\nend", view(ipl)); });
 
+    auto nearby = placements;
+    nearby[1].interior = 0;
+    aura::WorldWindow window({{stream, archive}});
+    window.update(nearby, {10,20,30}, 0, 50, 3, 1, 1000000);
+    check(window.residents().size() == 2);
+    check(window.residents()[0].asset == window.residents()[1].asset);
+    check(window.residents()[0].asset->scene.frames[0].world[3][0] == 0);
+    const auto frame = window.prepare_preview(nearby);
+    check(frame.batches.size() == 1 &&
+        frame.batches[0].vertices.size() == 6 * aura::preview_vertex_floats);
+    const auto budget = window.decoded_bytes();
+    window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget);
+    check(window.residents().size() == 2 && window.decoded_bytes() == budget);
+    window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget - 1);
+    check(window.residents().empty() && window.decoded_bytes() == 0);
+    window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget);
+    check(window.residents().empty());
+
+    auto low = nearby[0], high = nearby[0];
+    low.draw_distance = 100;
+    high.draw_distance = 15;
+    high.lod = 0;
+    const auto assembled = aura::assemble_world_sections({low}, {{high}});
+    check(aura::visible_world_objects(assembled, {10,20,30}, 0, 100, 3) ==
+        std::vector<std::size_t>{1});
+    check(aura::visible_world_objects(assembled, {30,20,30}, 0, 100, 3) ==
+        std::vector<std::size_t>{0});
+    rejects([&] { aura::assemble_world_sections({high}, {}); });
+    high.lod = 2;
+    rejects([&] { aura::assemble_world_sections({low}, {{high}}); });
+
+    const auto doc = aura::read_world_document(ide + "txdp\nPaint, Parent\nend\n", view(ipl));
+    check(doc.texture_parents.at("paint") == "parent");
+    auto parent_img = img;
+    std::fill(parent_img.begin() + 48, parent_img.begin() + 72, 0);
+    const std::string parent_name = "parent.txd";
+    std::copy(parent_name.begin(), parent_name.end(), parent_img.begin() + 48);
+    parent_img[4096 + 60] = 'P';
+    std::istringstream parent_stream(std::string(parent_img.begin(), parent_img.end()));
+    const auto parent_index = aura::ImgArchive::parse(parent_stream);
+    aura::WorldWindow with_parent({{stream, archive}, {parent_stream, parent_index}}, doc.texture_parents);
+    with_parent.update(doc.objects, {10,20,30}, 0, 100, 3, 1, 1000000);
+    check(with_parent.residents()[0].asset->textures.size() == 2 &&
+          with_parent.residents()[0].asset->textures[1].name == "P");
+    aura::WorldWindow cycle({{stream, archive}}, {{"paint","paint"}});
+    rejects([&] { cycle.update(doc.objects, {10,20,30}, 0, 100, 3, 1, 1000000); });
+    check(cycle.residents().empty());
+
     Buffer binary{'b','n','r','y'};
     put(binary, 1);
     binary.resize(28);

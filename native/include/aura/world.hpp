@@ -1,8 +1,11 @@
 #pragma once
 #include "aura/img_archive.hpp"
-#include "aura/renderware.hpp"
+#include "aura/mesh_preview.hpp"
 
 #include <string_view>
+#include <functional>
+#include <memory>
+#include <utility>
 
 namespace aura {
 struct WorldObject {
@@ -15,14 +18,59 @@ struct WorldObject {
     rw::Transform world;
 };
 
+using TextureParents = std::map<std::string, std::string>;
+struct WorldDocument {
+    std::vector<WorldObject> objects;
+    TextureParents texture_parents;
+};
+
 struct WorldAsset {
     rw::Scene scene;
     std::vector<rw::Texture> textures;
 };
 
 // LOD indices are retained verbatim. Binary IPL indices refer to the parent IPL.
+WorldDocument read_world_document(std::string_view ide, rw::Bytes ipl);
 std::vector<WorldObject> read_world_objects(std::string_view ide, rw::Bytes ipl);
+// Parent text rows precede binary streaming rows. Their LOD indices refer to the
+// parent rows in the same order as the supplied text IPL.
+std::vector<WorldObject> assemble_world_sections(std::vector<WorldObject> parent,
+    std::vector<std::vector<WorldObject>> streamed);
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
     std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit);
 WorldAsset read_world_asset(std::istream& img, const ImgArchive& archive, const WorldObject& object);
+struct WorldArchiveSource {
+    std::reference_wrapper<std::istream> stream;
+    std::reference_wrapper<const ImgArchive> index;
+};
+
+struct WorldResident {
+    std::size_t object;
+    const WorldAsset* asset;
+};
+
+// Keep archives and their streams alive for the window's lifetime. Asset pointers
+// are valid until the next successful update. Geometry is stored in model space.
+class WorldWindow {
+public:
+    explicit WorldWindow(std::vector<WorldArchiveSource> sources, TextureParents parents = {})
+        : sources_(std::move(sources)), parents_(std::move(parents)) {}
+    void update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
+                unsigned interior, double radius, std::size_t object_limit,
+                std::size_t load_limit, std::size_t decoded_byte_budget);
+    PreviewScene prepare_preview(const std::vector<WorldObject>& objects) const;
+    const std::vector<WorldResident>& residents() const { return residents_; }
+    std::size_t decoded_bytes() const { return decoded_bytes_; }
+private:
+    struct Cached {
+        std::shared_ptr<const WorldAsset> asset;
+        std::size_t bytes;
+    };
+    using Key = std::pair<std::string, std::string>;
+    std::vector<WorldArchiveSource> sources_;
+    TextureParents parents_;
+    std::map<Key, Cached> cache_;
+    std::vector<WorldResident> residents_;
+    std::size_t decoded_bytes_ = 0;
+};
 }  // namespace aura

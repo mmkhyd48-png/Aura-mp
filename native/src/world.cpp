@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 #include <sstream>
+#include <set>
 #include <stdexcept>
 
 namespace aura {
@@ -70,7 +71,7 @@ std::vector<std::uint8_t> payload(std::istream& input, const ImgArchive& archive
 }
 }
 
-std::vector<WorldObject> read_world_objects(std::string_view ide, rw::Bytes ipl) {
+WorldDocument read_world_document(std::string_view ide, rw::Bytes ipl) {
     if (ide.empty() || ide.size() > max_document || !ipl.data || !ipl.size || ipl.size > max_document) {
         throw std::runtime_error("World document size outside limits");
     }
@@ -80,7 +81,11 @@ std::vector<WorldObject> read_world_objects(std::string_view ide, rw::Bytes ipl)
         throw std::runtime_error("Malformed IDE document");
     }
 
-    std::vector<WorldObject> result;
+    WorldDocument document;
+    auto& result = document.objects;
+    for (const auto& [child, parent] : definitions.TxdParents()) {
+        document.texture_parents.emplace(asset_name(child), asset_name(parent));
+    }
     if (ipl.size >= 4 && std::memcmp(ipl.data, "bnry", 4) == 0) {
         sa::BinaryIpl binary;
         const char* error = nullptr;
@@ -101,7 +106,44 @@ std::vector<WorldObject> read_world_objects(std::string_view ide, rw::Bytes ipl)
             result.push_back(object_for(definitions, row.id, row.interior, row.lod, row.pos, row.rot));
         }
     }
-    return result;
+    return document;
+}
+
+std::vector<WorldObject> read_world_objects(std::string_view ide, rw::Bytes ipl) {
+    return read_world_document(ide, ipl).objects;
+}
+
+std::vector<WorldObject> assemble_world_sections(std::vector<WorldObject> parent,
+    std::vector<std::vector<WorldObject>> streamed) {
+    const auto parent_count = parent.size();
+    const auto validate = [parent_count](const WorldObject& row) {
+        if (row.lod < -1 || (row.lod >= 0 && std::size_t(row.lod) >= parent_count)) {
+            throw std::runtime_error("LOD index is outside its parent IPL");
+        }
+    };
+    for (const auto& row : parent) validate(row);
+    // Track each parent chain independently of file ordering.
+    std::vector<unsigned char> state(parent_count);
+    std::vector<std::size_t> chain;
+    for (std::size_t root = 0; root < parent_count; ++root) {
+        auto index = root;
+        while (index < parent_count && state[index] != 2) {
+            if (state[index] == 1) throw std::runtime_error("Cyclic parent IPL LOD chain");
+            state[index] = 1;
+            chain.push_back(index);
+            const auto lod = parent[index].lod;
+            index = lod < 0 ? parent_count : static_cast<std::size_t>(lod);
+        }
+        for (const auto child : chain) state[child] = 2;
+        chain.clear();
+    }
+    for (auto& part : streamed) {
+        for (auto& row : part) {
+            validate(row);
+            parent.push_back(std::move(row));
+        }
+    }
+    return parent;
 }
 
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
@@ -111,13 +153,23 @@ std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& o
         throw std::runtime_error("Invalid world selection range");
     }
     std::vector<std::pair<double, std::size_t>> candidates;
+    std::vector<unsigned> linked(objects.size()), detailed(objects.size());
     for (std::size_t i = 0; i < objects.size(); ++i) {
         const auto& item = objects[i];
         if (item.interior != interior) continue;
+        const bool link = item.lod >= 0 && std::size_t(item.lod) < objects.size() &&
+            std::size_t(item.lod) != i && objects[item.lod].interior == interior;
+        if (link) ++linked[item.lod];
         const auto& p = item.world[3];
         const auto distance = std::hypot(p[0]-eye[0], p[1]-eye[1], p[2]-eye[2]);
-        if (distance <= std::min(radius, item.draw_distance)) candidates.emplace_back(distance, i);
+        if (distance > std::min(radius, item.draw_distance)) continue;
+        if (link) ++detailed[item.lod];
+        candidates.emplace_back(distance, i);
     }
+    candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto& entry) {
+        const auto i = entry.second;
+        return linked[i] && linked[i] == detailed[i];
+    }), candidates.end());
     limit = std::min(candidates.size(), limit);
     std::partial_sort(candidates.begin(), candidates.begin() + limit, candidates.end());
     std::vector<std::size_t> visible;
@@ -138,5 +190,146 @@ WorldAsset read_world_asset(std::istream& img, const ImgArchive& archive, const 
         }
     }
     return {std::move(scene), rw::read_txd({txd.data(), txd.size()})};
+}
+namespace {
+std::string folded_asset(std::string name) {
+    for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return name;
+}
+
+std::vector<std::uint8_t> find_payload(const std::vector<WorldArchiveSource>& sources,
+                                       const std::string& name, unsigned type) {
+    for (const auto& source : sources) {
+        if (source.index.get().find(name)) {
+            return payload(source.stream.get(), source.index.get(), name, type);
+        }
+    }
+    throw std::runtime_error("Unavailable world asset: " + name);
+}
+
+std::vector<rw::Texture> read_dictionary_chain(const std::vector<WorldArchiveSource>& sources,
+    const TextureParents& parents, std::string dictionary) {
+    constexpr std::size_t max_chain_bytes = 128 * 1024 * 1024;
+    std::set<std::string> visited, seen_names;
+    std::vector<rw::Texture> result;
+    std::size_t bytes = 0;
+    for (;;) {
+        if (visited.size() >= 32 || !visited.insert(dictionary).second) {
+            throw std::runtime_error("Invalid TXD parent chain");
+        }
+        const auto source = find_payload(sources, dictionary + ".txd", 0x16);
+        for (auto& texture : rw::read_txd({source.data(), source.size()})) {
+            if (!seen_names.insert(folded_asset(texture.name)).second) continue;
+            if (texture.rgba.size() > max_chain_bytes - bytes) {
+                throw std::runtime_error("TXD parent chain exceeds decoded budget");
+            }
+            bytes += texture.rgba.size();
+            result.push_back(std::move(texture));
+        }
+        const auto parent = parents.find(dictionary);
+        if (parent == parents.end()) return result;
+        dictionary = folded_asset(asset_name(parent->second));
+    }
+}
+
+// Account for decoded payload storage. Allocator overhead and temporary decoding
+// buffers are outside this resident budget.
+std::size_t resident_size(const WorldAsset& asset) {
+    std::size_t size = sizeof(asset) + asset.scene.frames.size() * sizeof(rw::Frame)
+        + asset.scene.atomics.size() * sizeof(rw::Atomic);
+    for (const auto& mesh : asset.scene.meshes) {
+        size += sizeof(mesh) + mesh.vertices.size() * sizeof(rw::Vertex)
+            + mesh.triangles.size() * sizeof(rw::Triangle);
+        for (const auto& material : mesh.materials) size += sizeof(material) + material.texture.size();
+    }
+    for (const auto& texture : asset.textures) size += sizeof(texture) + texture.name.size() + texture.rgba.size();
+    return size;
+}
+}
+
+void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
+                         unsigned interior, double radius, std::size_t object_limit,
+                         std::size_t load_limit, std::size_t decoded_byte_budget) {
+    const auto wanted = visible_world_objects(objects, eye, interior, radius, object_limit);
+    std::map<Key, Cached> next;
+    std::set<Key> over_budget;
+    std::vector<WorldResident> visible;
+    std::size_t bytes = 0;
+    for (const auto index : wanted) {
+        const auto& object = objects[index];
+        const Key key{folded_asset(object.model), folded_asset(object.dictionary)};
+        auto selected = next.find(key);
+        if (selected == next.end()) {
+            if (over_budget.count(key)) continue;
+            Cached resource{};
+            const auto old = cache_.find(key);
+            if (old != cache_.end()) {
+                resource = old->second;
+            } else {
+                if (!load_limit || bytes == decoded_byte_budget) continue;
+                --load_limit;
+                const auto dff = find_payload(sources_, key.first + ".dff", 0x10);
+                auto loaded = std::make_shared<WorldAsset>(WorldAsset{
+                    rw::read_dff_scene({dff.data(), dff.size()}),
+                    read_dictionary_chain(sources_, parents_, key.second)});
+                resource = {loaded, resident_size(*loaded)};
+            }
+            if (resource.bytes > decoded_byte_budget - bytes) {
+                over_budget.insert(key);
+                continue;
+            }
+            bytes += resource.bytes;
+            selected = next.emplace(key, std::move(resource)).first;
+        }
+        visible.push_back({index, selected->second.asset.get()});
+    }
+    cache_.swap(next);
+    residents_.swap(visible);
+    decoded_bytes_ = bytes;
+}
+PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& objects) const {
+    rw::Scene scene;
+    std::vector<rw::Texture> textures;
+    std::map<const WorldAsset*, std::uint32_t> mesh_bases;
+    constexpr std::size_t max_preview_atomics = 65536;
+    for (const auto& resident : residents_) {
+        const auto& asset = *resident.asset;
+        const auto& placement = objects.at(resident.object).world;
+        if (asset.scene.atomics.size() > max_preview_atomics - scene.atomics.size()) {
+            throw std::runtime_error("World preview atomic budget exceeded");
+        }
+        const auto [base, inserted] = mesh_bases.emplace(resident.asset, scene.meshes.size());
+        if (inserted) {
+            // TXD names are dictionary-local. Qualify them before combining.
+            const auto prefix = std::to_string(mesh_bases.size()) + ":";
+            for (auto texture : asset.textures) {
+                texture.name = prefix + folded_asset(texture.name);
+                textures.push_back(std::move(texture));
+            }
+            for (auto mesh : asset.scene.meshes) {
+                if (mesh.materials.empty()) {
+                    mesh.materials.push_back({asset.textures.empty() ? "" :
+                        prefix + folded_asset(asset.textures.front().name)});
+                    for (auto& triangle : mesh.triangles) triangle.material = 0;
+                } else {
+                    for (auto& material : mesh.materials) {
+                        if (!material.texture.empty()) material.texture = prefix + folded_asset(material.texture);
+                    }
+                }
+                scene.meshes.push_back(std::move(mesh));
+            }
+        }
+        auto basis = placement;
+        basis[3] = {};
+        for (const auto& atomic : asset.scene.atomics) {
+            auto world = asset.scene.frames.at(atomic.frame).world;
+            world[3] = rw::transform_point(placement, world[3]);
+            for (unsigned i = 0; i < 3; ++i) world[i] = rw::transform_point(basis, world[i]);
+            const auto frame = static_cast<std::uint32_t>(scene.frames.size());
+            scene.frames.push_back({world, world, -1});
+            scene.atomics.push_back({frame, base->second + atomic.mesh, atomic.flags});
+        }
+    }
+    return make_preview_scene(scene, std::move(textures));
 }
 }  // namespace aura

@@ -21,3 +21,9 @@ When device builds support a respective subsystem, install the Android ARM64 APK
 - Android: capture the on-screen error and note the device model, OS and asset filenames. After a crash, run `adb logcat -b crash -d > aura-android-crash.txt`. For a rendering error without a crash, start `adb logcat -v threadtime > aura-android-render.txt`, reproduce the issue, then stop capture with Ctrl+C.
 - iPhone or iPad: use **Settings → Privacy & Security → Analytics & Improvements → Analytics Data** and share the matching Runner/Aura MP `.ips` report. For a rendering error without a crash, capture the visible message and reproduction steps.
 - Share the earliest error and its nearby lines. Remove credentials, device identifiers and unrelated personal data.
+
+## World foundation checks
+
+- Host CTest and ASan/UBSan passed the synthetic world path. Android ARM64 compiled the native world library and GLES preview.
+- Hosted Linux/macOS tests and the iOS ARM64 compile verified the perspective/depth milestone at `a3a3dd2`. Later residency and LOD changes were checked locally. [Build run](https://github.com/mmkhyd48-png/Aura-mp/actions/runs/49113703912)
+- Updated mobile packages, on-device rendering, real map assets, and gameplay were not tested.
