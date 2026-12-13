@@ -1,6 +1,7 @@
 #pragma once
 #include "aura/world.hpp"
 #include <optional>
+#include <unordered_map>
 
 namespace aura {
 struct CollisionFace {
@@ -23,6 +24,10 @@ public:
     std::optional<GroundHit> trace(double x, double y, double top, double bottom) const;
 private:
     std::vector<CollisionFace> faces_;
+    mutable std::unordered_map<std::uint64_t,std::vector<std::size_t>> cells_;
+    mutable std::vector<std::size_t> broad_;
+    mutable bool index_dirty_=true;
+    void rebuild_index() const;
 };
 struct WalkerState {
     std::array<double, 3> feet;
