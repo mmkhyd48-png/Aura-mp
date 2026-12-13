@@ -6,8 +6,8 @@ public final class GameplayNative implements AutoCloseable {
     public static native float[] onFootLayout();
     public static native void resetContext();
     public GameplayNative(String ide, String ipl, String img, String[] cols,
-                          double x, double y, double z, int interior, String dff, String txd) {
-        handle = create(ide, ipl, img, cols, x, y, z, interior, dff, txd);
+                          double x, double y, double z, int interior, String dff, String txd, String ifp) {
+        handle = create(ide, ipl, img, cols, x, y, z, interior, dff, txd, ifp);
         if (handle == 0) throw new IllegalStateException("Gameplay creation failed");
     }
     private long requireHandle() {
@@ -29,7 +29,7 @@ public final class GameplayNative implements AutoCloseable {
         }
     }
     private static native long create(String ide, String ipl, String img, String[] cols,
-                                      double x, double y, double z, int interior, String dff, String txd);
+                                      double x, double y, double z, int interior, String dff, String txd, String ifp);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,
                                         double yaw, boolean jump, boolean sprint, boolean crouch);
