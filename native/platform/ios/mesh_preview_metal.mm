@@ -16,10 +16,14 @@
     UITouch* __weak _moveTouch;
     UITouch* __weak _lookTouch;
     UITouch* __weak _jumpTouch;
+    UITouch* __weak _sprintTouch;
+    UITouch* __weak _crouchTouch;
     CGPoint _moveOrigin;
     UIView* _stickBase;
     UIView* _stickKnob;
     UILabel* _jumpLabel;
+    UILabel* _sprintLabel;
+    UILabel* _crouchLabel;
     CGFloat _lookX;
 #endif
     std::chrono::steady_clock::time_point _last;
@@ -33,6 +37,9 @@
                        error:(NSError**)error;
 - (BOOL)replaceScene:(const aura::PreviewScene&)scene error:(NSError**)error;
 - (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game;
+#if TARGET_OS_IOS
+- (UILabel*)stanceLabel:(NSString*)title;
+#endif
 @end
 
 static void previewError(NSError** error, NSString* message) {
@@ -145,12 +152,20 @@ static void previewError(NSError** error, NSString* message) {
     _jumpLabel.clipsToBounds = YES;
     _jumpLabel.userInteractionEnabled = NO;
     [self addSubview:_jumpLabel];
+    _sprintLabel = [self stanceLabel:@"Run"];
+    _crouchLabel = [self stanceLabel:@"Duck"];
     [self setNeedsLayout];
 #endif
     self.paused = NO;
 }
 
 #if TARGET_OS_IOS
+- (UILabel*)stanceLabel:(NSString*)title {
+    UILabel* label=[[UILabel alloc] initWithFrame:CGRectMake(0,0,64,64)];
+    label.text=title; label.textColor=UIColor.whiteColor; label.textAlignment=NSTextAlignmentCenter;
+    label.backgroundColor=[UIColor colorWithWhite:0.15 alpha:0.55]; label.layer.cornerRadius=32;
+    label.clipsToBounds=YES; label.userInteractionEnabled=NO; [self addSubview:label]; return label;
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
@@ -160,13 +175,19 @@ static void previewError(NSError** error, NSString* message) {
         CGPoint center=CGPointMake(safe.origin.x+slot.x*safe.size.width,safe.origin.y+slot.y*safe.size.height);
         if(slot.action==aura::ControlAction::movement) _stickBase.center=center;
         if(slot.action==aura::ControlAction::jump) _jumpLabel.center=center;
+        if(slot.action==aura::ControlAction::sprint) _sprintLabel.center=center;
+        if(slot.action==aura::ControlAction::crouch) _crouchLabel.center=center;
     }
 }
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
     if (!_game) { [super touchesBegan:touches withEvent:event]; return; }
     for (UITouch* touch in touches) {
         CGPoint p = [touch locationInView:self];
-        if (hypot(p.x-_stickBase.center.x,p.y-_stickBase.center.y)<=70 && !_moveTouch) {
+        if (CGRectContainsPoint(_sprintLabel.frame,p) && !_sprintTouch) {
+            _sprintTouch=touch; _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
+        } else if (CGRectContainsPoint(_crouchLabel.frame,p) && !_crouchTouch) {
+            _crouchTouch=touch; _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
+        } else if (hypot(p.x-_stickBase.center.x,p.y-_stickBase.center.y)<=70 && !_moveTouch) {
             _moveTouch = touch; _moveOrigin = _stickBase.center;
         } else if (CGRectContainsPoint(_jumpLabel.frame,p) && !_jumpTouch) {
             _jumpTouch = touch; _game->input().jump(true);
@@ -195,6 +216,9 @@ static void previewError(NSError** error, NSString* message) {
     for (UITouch* touch in touches) {
         if (touch == _moveTouch) { _moveTouch=nil; _stickKnob.center=CGPointMake(52,52); _game->input().movement(0,0); }
         if (touch == _lookTouch) _lookTouch=nil;
+        if (touch == _sprintTouch) _sprintTouch=nil;
+        if (touch == _crouchTouch) _crouchTouch=nil;
+        _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
         if (touch == _jumpTouch) { _jumpTouch=nil; _game->input().jump(false); }
     }
 }
