@@ -13,8 +13,8 @@ public final class GameplayNative implements AutoCloseable {
         if (handle == 0) throw new IllegalStateException("Gameplay session closed");
         return handle;
     }
-    public synchronized void submit(double strafe, double forward, double yaw, boolean jump) {
-        controls(requireHandle(), strafe, forward, yaw, jump);
+    public synchronized void submit(double strafe, double forward, double yaw, boolean jump, boolean sprint, boolean crouch) {
+        controls(requireHandle(), strafe, forward, yaw, jump, sprint, crouch);
     }
     // Must be invoked on the GL thread with a current context.
     public synchronized void render(double elapsed, int width, int height) {
@@ -31,6 +31,6 @@ public final class GameplayNative implements AutoCloseable {
                                       double x, double y, double z, int interior);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,
-                                        double yaw, boolean jump);
+                                        double yaw, boolean jump, boolean sprint, boolean crouch);
     private static native void draw(long handle, double elapsed, int width, int height);
 }
