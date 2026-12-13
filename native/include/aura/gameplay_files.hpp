@@ -68,6 +68,25 @@ public:
         auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
         world_->set_character(std::move(mesh),std::move(textures));
     }
+    // Bind data is supplied explicitly until DFF skin/HAnim decoding is available.
+    void load_animated_character(rw::Mesh mesh,std::vector<rw::Frame> frames,
+        SkinBinding skin,const std::string& txd,const std::string& ifp,
+        const std::map<Locomotion,std::string>& names) {
+        const auto idle=names.find(Locomotion::idle);
+        if(idle==names.end()||idle->second.empty()||names.size()>6)
+            throw std::runtime_error("An idle animation and at most six clips are required");
+        const auto bytes=read(ifp,32*1024*1024);
+        const auto dictionary=read(txd,32*1024*1024);
+        AnimatedCharacter character(std::move(mesh),std::move(frames),std::move(skin),
+            AnimationClip::from_ifp(bytes,idle->second));
+        for(const auto& entry:names) {
+            if(entry.second.empty()||entry.second.size()>128)
+                throw std::runtime_error("Invalid animation name");
+            if(entry.first!=Locomotion::idle)
+                character.set_clip(entry.first,AnimationClip::from_ifp(bytes,entry.second));
+        }
+        world_->set_animated_character(std::move(character),rw::read_txd({dictionary.data(),dictionary.size()}));
+    }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
 private:
