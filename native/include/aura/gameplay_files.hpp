@@ -1,6 +1,7 @@
 #pragma once
 #include "aura/gameplay_world.hpp"
 #include <fstream>
+#include "aura/skin_decode.hpp"
 
 namespace aura {
 // Owns the archive backing the gameplay session. Explicit COL files are
@@ -67,6 +68,17 @@ public:
         }
         auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
         world_->set_character(std::move(mesh),std::move(textures));
+    }
+    void load_animated_dff(const std::string& dff,const std::string& txd,
+        const std::string& ifp,const std::map<Locomotion,std::string>& names) {
+        const auto data=read(dff,16*1024*1024);
+        const rw::Bytes bytes{data.data(),data.size()};
+        auto scene=rw::read_dff_scene(bytes);
+        if(scene.atomics.size()!=1)throw std::runtime_error("Expected single skinned atomic");
+        auto mesh=std::move(scene.meshes.at(scene.atomics.front().mesh));
+        auto skin=decode_skin_payload(rw::find_dff_skin(bytes,scene.atomics.front().mesh),
+            mesh.vertices.size(),std::move(scene.skin_frames));
+        load_animated_character(std::move(mesh),std::move(scene.frames),std::move(skin),txd,ifp,names);
     }
     // Bind data is supplied explicitly until DFF skin/HAnim decoding is available.
     void load_animated_character(rw::Mesh mesh,std::vector<rw::Frame> frames,
