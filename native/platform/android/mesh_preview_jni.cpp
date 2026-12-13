@@ -1,6 +1,7 @@
 #include "mesh_preview_gl.hpp"
 #include "aura/world.hpp"
 #include "aura/gameplay_session.hpp"
+#include "aura/control_layout.hpp"
 
 #include <jni.h>
 #include <memory>
@@ -106,4 +107,17 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
         game.tick(elapsed);
         aura::draw_gl_preview(game.frame(),width,height);
     }catch(const std::exception& e){gameplay_error(env,e);}
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_onFootLayout(JNIEnv* env,jclass) {
+    const auto layout=aura::default_controls(aura::ControlContext::on_foot);
+    jfloat values[6]={};
+    for(unsigned i=0;i<layout.count;++i) {
+        const auto& s=layout.slots[i];
+        int offset=s.action==aura::ControlAction::movement?0:s.action==aura::ControlAction::jump?3:-1;
+        if(offset>=0){values[offset]=s.x;values[offset+1]=s.y;values[offset+2]=s.radius;}
+    }
+    auto result=env->NewFloatArray(6);
+    if(result)env->SetFloatArrayRegion(result,0,6,values);
+    return result;
 }
