@@ -2,7 +2,7 @@
 
 ## Gameplay controller branch
 
-Added a portable camera-relative walker controller, edge-triggered jump input, follow camera and GameplayWorld session that refreshes existing world residency around the walker and prepares perspective frames. Collision snapshots and archive lifetimes are supplied by the host. Registered host regression tests in CTest; these new tests have not yet been executed. No mobile input, collision asset discovery, character mesh rendering, skinning or device gameplay is claimed. Existing preview renderers remain unchanged.
+Added a portable camera-relative walker controller, edge-triggered jump input, follow camera and GameplayWorld session that refreshes existing world residency around the walker and prepares perspective frames. GameplayFiles now owns one IMG stream/index, reads bounded IDE/IPL and explicitly supplied COL files, and validates a walkable spawn before creating the session. Automatic COL discovery, efficient collision indexing and multi-archive loading remain pending. Registered host regression tests in CTest; these new tests have not yet been executed. No mobile input, collision asset discovery, character mesh rendering, skinning or device gameplay is claimed. Existing preview renderers remain unchanged.
 
 ## Current phase
 
