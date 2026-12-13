@@ -27,6 +27,7 @@
     UILabel* _vehicleLabel;
     BOOL _driving;
     CGFloat _lookX;
+    UIButton* _settingsButton;
 #endif
     std::chrono::steady_clock::time_point _last;
     std::vector<aura::PreviewBatch> _batches;
@@ -42,6 +43,7 @@
 - (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game;
 #if TARGET_OS_IOS
 - (UILabel*)stanceLabel:(NSString*)title;
+- (void)showControlSettings;
 #endif
 @end
 
@@ -168,6 +170,16 @@ static void previewError(NSError** error, NSString* message) {
     _sprintLabel = [self stanceLabel:@"Run"];
     _crouchLabel = [self stanceLabel:@"Duck"];
     _vehicleLabel = [self stanceLabel:@"Enter"];
+    NSUserDefaults* prefs=NSUserDefaults.standardUserDefaults;
+    [prefs registerDefaults:@{@"AuraDeadzone":@0.0,@"AuraSensitivity":@1.0}];
+    _game->input().configure(std::clamp([prefs doubleForKey:@"AuraDeadzone"],0.0,0.5),
+                             std::clamp([prefs doubleForKey:@"AuraSensitivity"],0.1,2.0));
+    _settingsButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    [_settingsButton setTitle:@"Controls" forState:UIControlStateNormal];
+    [_settingsButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _settingsButton.backgroundColor=[UIColor colorWithWhite:0.15 alpha:0.65];
+    [_settingsButton addTarget:self action:@selector(showControlSettings) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_settingsButton];
     [self setNeedsLayout];
 #endif
     self.paused = NO;
@@ -180,9 +192,49 @@ static void previewError(NSError** error, NSString* message) {
     label.backgroundColor=[UIColor colorWithWhite:0.15 alpha:0.55]; label.layer.cornerRadius=32;
     label.clipsToBounds=YES; label.userInteractionEnabled=NO; [self addSubview:label]; return label;
 }
+- (void)showControlSettings {
+    if(!_game) return;
+    UIResponder* responder=self;
+    while(responder && ![responder isKindOfClass:UIViewController.class]) responder=responder.nextResponder;
+    UIViewController* host=(UIViewController*)responder;
+    if(!host || host.presentedViewController) return;
+    NSUserDefaults* prefs=NSUserDefaults.standardUserDefaults;
+    UIAlertController* dialog=[UIAlertController alertControllerWithTitle:@"Control settings"
+        message:@"Dead zone: 0–50%. Camera sensitivity: 0.1–2.0."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [dialog addTextFieldWithConfigurationHandler:^(UITextField* field){
+        field.keyboardType=UIKeyboardTypeDecimalPad;
+        field.text=[NSString stringWithFormat:@"%.0f",[prefs doubleForKey:@"AuraDeadzone"]*100];
+        field.placeholder=@"Dead zone (%)";
+    }];
+    [dialog addTextFieldWithConfigurationHandler:^(UITextField* field){
+        field.keyboardType=UIKeyboardTypeDecimalPad;
+        field.text=[NSString stringWithFormat:@"%.2f",[prefs doubleForKey:@"AuraSensitivity"]];
+        field.placeholder=@"Camera sensitivity";
+    }];
+    _game->input().reset();
+    _moveTouch=nil; _lookTouch=nil; _jumpTouch=nil; _sprintTouch=nil; _crouchTouch=nil;
+    _stickKnob.center=CGPointMake(52,52);
+    __weak AuraMeshPreviewView* weakSelf=self;
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        AuraMeshPreviewView* view=weakSelf;
+        if(!view || !view->_game) return;
+        double d=0,s=0;
+        NSScanner* ds=[NSScanner scannerWithString:dialog.textFields[0].text ?: @""];
+        NSScanner* ss=[NSScanner scannerWithString:dialog.textFields[1].text ?: @""];
+        if(![ds scanDouble:&d] || !ds.isAtEnd || ![ss scanDouble:&s] || !ss.isAtEnd ||
+           !std::isfinite(d)||!std::isfinite(s)||d<0||d>50||s<0.1||s>2) return;
+        view->_game->input().configure(d/100,s);
+        [prefs setDouble:d/100 forKey:@"AuraDeadzone"];
+        [prefs setDouble:s forKey:@"AuraSensitivity"];
+    }]];
+    [host presentViewController:dialog animated:YES completion:nil];
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
+    _settingsButton.frame=CGRectMake(safe.origin.x+8,safe.origin.y+8,88,36);
     const auto layout=aura::default_controls(_driving?aura::ControlContext::driving:aura::ControlContext::on_foot);
     for(unsigned i=0;i<layout.count;++i) {
         const auto& slot=layout.slots[i];
