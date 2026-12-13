@@ -1196,6 +1196,33 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
+      final withVehicle = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Test vehicle'),
+          content: const Text('Optionally spawn a local DFF/TXD vehicle near the player.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Skip')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Select')),
+          ],
+        ),
+      );
+      if (!mounted || withVehicle == null) return;
+      if (withVehicle) {
+        for (final format in ['dff', 'txd']) {
+          final file = (await FilePicker.platform.pickFiles(
+            dialogTitle: 'Select vehicle ${format.toUpperCase()}',
+            type: FileType.custom, allowedExtensions: [format],
+          ))?.files.single;
+          if (!mounted || file == null) return;
+          if (file.path == null || file.size <= 0 ||
+              file.size > (format == 'dff' ? 16 : 32) * 1024 * 1024) {
+            throw const FormatException('Invalid vehicle asset.');
+          }
+          args[format == 'dff' ? 'vehicleDff' : 'vehicleTxd'] = file.path!;
+        }
+      }
+      if (!mounted) return;
       final spawn = await showDialog<List<double>>(
         context: context,
         builder: (context) => const GameplaySpawnDialog(),
