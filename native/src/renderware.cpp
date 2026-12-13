@@ -375,6 +375,29 @@ std::vector<Mesh> read_dff(Bytes file) {
     return read_meshes(dff_clump(file).payload);
 }
 
+Bytes find_dff_skin(Bytes file,std::size_t mesh) {
+    const auto list=find_type(dff_clump(file).payload,0x1a);
+    Chunks children(list.payload);
+    Reader count(next_type(children,1).payload);
+    const auto total=count.number(4);
+    if(total>256||mesh>=total)throw std::runtime_error("Invalid skin mesh index");
+    Chunk entry;
+    for(std::size_t i=0;i<=mesh;++i)entry=next_type(children,0x0f);
+    Chunks members(entry.payload);
+    Chunk member,plugin;
+    Bytes result{};
+    while(members.next(member)) {
+        if(member.type!=3)continue;
+        Chunks plugins(member.payload);
+        while(plugins.next(plugin))if(plugin.type==0x116) {
+            if(result.data)throw std::runtime_error("Duplicate skin plugin");
+            result=plugin.payload;
+        }
+    }
+    if(!result.data)throw std::runtime_error("Missing DFF skin plugin");
+    return result;
+}
+
 Scene read_dff_scene(Bytes file) {
     const auto clump = dff_clump(file);
     Chunks top(clump.payload);
@@ -410,6 +433,7 @@ Scene read_dff_scene(Bytes file) {
         data.take(4);  // RenderWare frame flags.
     }
 
+    std::vector<std::uint32_t> palette_ids;
     Chunks extensions(frame_list.payload);
     next_type(extensions, 1);
     Chunk extension;
@@ -431,11 +455,31 @@ Scene read_dff_scene(Bytes file) {
             const auto nodes = record.number(4);
             if (nodes) record.take(8);  // Hierarchy flags and keyframe size.
             if (nodes > 65536) throw std::runtime_error("HAnim node count exceeds limit");
-            record.take(std::size_t(nodes) * 12);
+            if(nodes) {
+                if(!palette_ids.empty())throw std::runtime_error("Multiple HAnim hierarchies unsupported");
+                palette_ids.assign(nodes,0xffffffff);
+                for(std::uint32_t n=0;n<nodes;++n){
+                    const auto bone=record.number(4),index=record.number(4);
+                    record.take(4);
+                    if(bone>0x7fffffff||index>=nodes||palette_ids[index]!=0xffffffff)
+                        throw std::runtime_error("Invalid HAnim palette");
+                    palette_ids[index]=bone;
+                }
+            }
             require_end(record);
         }
     }
     if (extensions.next(extension)) throw std::runtime_error("Excess DFF frame extensions");
+    for(auto id:palette_ids){
+        std::size_t found=scene.frames.size();
+        for(std::size_t i=0;i<scene.frames.size();++i)
+            if(scene.frames[i].bone==static_cast<std::int32_t>(id)){
+                if(found!=scene.frames.size())throw std::runtime_error("Ambiguous HAnim bone");
+                found=i;
+            }
+        if(found==scene.frames.size())throw std::runtime_error("Missing HAnim bone");
+        scene.skin_frames.push_back(found);
+    }
     resolve_frame_worlds(scene.frames);
 
     scene.meshes = read_meshes(clump.payload);
