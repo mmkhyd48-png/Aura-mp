@@ -8,6 +8,7 @@
 #include <memory>
 #include <chrono>
 #include "aura/gameplay_session.hpp"
+#include "aura/control_layout.hpp"
 
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
     std::unique_ptr<aura::GameplaySession> _game;
@@ -152,8 +153,14 @@ static void previewError(NSError** error, NSString* message) {
 #if TARGET_OS_IOS
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _stickBase.center = CGPointMake(self.safeAreaInsets.left+76,self.bounds.size.height-self.safeAreaInsets.bottom-76);
-    _jumpLabel.center = CGPointMake(self.bounds.size.width-self.safeAreaInsets.right-56,self.bounds.size.height-self.safeAreaInsets.bottom-56);
+    CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
+    const auto layout=aura::default_controls(aura::ControlContext::on_foot);
+    for(unsigned i=0;i<layout.count;++i) {
+        const auto& slot=layout.slots[i];
+        CGPoint center=CGPointMake(safe.origin.x+slot.x*safe.size.width,safe.origin.y+slot.y*safe.size.height);
+        if(slot.action==aura::ControlAction::movement) _stickBase.center=center;
+        if(slot.action==aura::ControlAction::jump) _jumpLabel.center=center;
+    }
 }
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
     if (!_game) { [super touchesBegan:touches withEvent:event]; return; }
