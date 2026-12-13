@@ -20,26 +20,38 @@ GLuint shader(GLenum kind, const char* source) {
     return result;
 }
 
-struct FrameResources {
-    GLuint program = 0, vertex = 0, fragment = 0, vao = 0, buffer = 0;
+struct Pipeline {
+    GLuint program=0, vertex=0, fragment=0, vao=0, buffer=0;
+};
+thread_local Pipeline cached;
+struct FrameResources : Pipeline {
+    bool ownsPipeline=true;
     std::unordered_map<std::size_t, GLuint> textures;
     ~FrameResources() {
         glUseProgram(0);
+        if (ownsPipeline) {
         glDeleteProgram(program);
         glDeleteShader(vertex);
         glDeleteShader(fragment);
         glDeleteVertexArrays(1, &vao);
         glDeleteBuffers(1, &buffer);
+        }
         for (const auto& entry : textures) glDeleteTextures(1, &entry.second);
     }
 };
 }  // namespace
 
-void draw_gl_preview(const PreviewScene& scene, int width, int height) {
+void reset_gl_gameplay_context() { cached = {}; }
+
+void draw_gl_preview(const PreviewScene& scene, int width, int height, bool persistent) {
     if (!glGetString(GL_VERSION) || width <= 0 || height <= 0) {
         throw std::runtime_error("Preview requires a current GLES surface and RGBA8 texture");
     }
     FrameResources resources;
+    if (persistent && cached.program) {
+        static_cast<Pipeline&>(resources)=cached;
+        resources.ownsPipeline=false;
+    } else {
     resources.vertex = shader(GL_VERTEX_SHADER, R"(#version 300 es
 layout(location=0) in vec4 point;
 layout(location=1) in vec4 attributes;
@@ -73,6 +85,10 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, preview_vertex_floats * sizeof(float),
                           reinterpret_cast<const void*>(4 * sizeof(float)));
 
+    if (persistent) { cached=static_cast<Pipeline&>(resources); resources.ownsPipeline=false; }
+    }
+    glBindVertexArray(resources.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, resources.buffer);
     glActiveTexture(GL_TEXTURE0);
     glUseProgram(resources.program);
     glUniform1i(glGetUniformLocation(resources.program, "atlas"), 0);
