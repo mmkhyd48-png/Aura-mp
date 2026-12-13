@@ -75,6 +75,12 @@ int main() {
     rotated.update(ground,{0,1,1.5707963267948966,false},0.1);
     check(near(rotated.walker().feet[0],0));
     check(near(rotated.walker().feet[1],0.35));
+    check(near(rotated.heading(),1.2));
+    const auto heading=rotated.heading();
+    rotated.update(ground,{0,0,0.5,false},0.1);
+    check(near(rotated.heading(),heading));
+    check(rotated.locomotion()==Locomotion::airborne);
+    rotated.update(ground,{0,0,-0.5,false},0.1);
     const auto camera=rotated.camera();
     check(near(camera.target[1]-camera.eye[1],4));
     check(near(camera.target[2],rotated.walker().feet[2]+1.2));
