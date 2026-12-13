@@ -24,6 +24,8 @@
     UILabel* _jumpLabel;
     UILabel* _sprintLabel;
     UILabel* _crouchLabel;
+    UILabel* _vehicleLabel;
+    BOOL _driving;
     CGFloat _lookX;
 #endif
     std::chrono::steady_clock::time_point _last;
@@ -165,6 +167,7 @@ static void previewError(NSError** error, NSString* message) {
     [self addSubview:_jumpLabel];
     _sprintLabel = [self stanceLabel:@"Run"];
     _crouchLabel = [self stanceLabel:@"Duck"];
+    _vehicleLabel = [self stanceLabel:@"Enter"];
     [self setNeedsLayout];
 #endif
     self.paused = NO;
@@ -180,27 +183,29 @@ static void previewError(NSError** error, NSString* message) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
-    const auto layout=aura::default_controls(aura::ControlContext::on_foot);
+    const auto layout=aura::default_controls(_driving?aura::ControlContext::driving:aura::ControlContext::on_foot);
     for(unsigned i=0;i<layout.count;++i) {
         const auto& slot=layout.slots[i];
         CGPoint center=CGPointMake(safe.origin.x+slot.x*safe.size.width,safe.origin.y+slot.y*safe.size.height);
-        if(slot.action==aura::ControlAction::movement) _stickBase.center=center;
+        if(slot.action==aura::ControlAction::movement||slot.action==aura::ControlAction::steer) _stickBase.center=center;
         if(slot.action==aura::ControlAction::jump) _jumpLabel.center=center;
-        if(slot.action==aura::ControlAction::sprint) _sprintLabel.center=center;
-        if(slot.action==aura::ControlAction::crouch) _crouchLabel.center=center;
+        if(slot.action==aura::ControlAction::sprint||slot.action==aura::ControlAction::accelerate) _sprintLabel.center=center;
+        if(slot.action==aura::ControlAction::crouch||slot.action==aura::ControlAction::brake) _crouchLabel.center=center;
+        if(slot.action==aura::ControlAction::enter_exit) _vehicleLabel.center=center;
     }
 }
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
     if (!_game) { [super touchesBegan:touches withEvent:event]; return; }
     for (UITouch* touch in touches) {
         CGPoint p = [touch locationInView:self];
-        if (CGRectContainsPoint(_sprintLabel.frame,p) && !_sprintTouch) {
+        if (CGRectContainsPoint(_vehicleLabel.frame,p)) { _game->input().enter_exit(); }
+        else if (CGRectContainsPoint(_sprintLabel.frame,p) && !_sprintTouch) {
             _sprintTouch=touch; _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
         } else if (CGRectContainsPoint(_crouchLabel.frame,p) && !_crouchTouch) {
             _crouchTouch=touch; _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
         } else if (hypot(p.x-_stickBase.center.x,p.y-_stickBase.center.y)<=70 && !_moveTouch) {
             _moveTouch = touch; _moveOrigin = _stickBase.center;
-        } else if (CGRectContainsPoint(_jumpLabel.frame,p) && !_jumpTouch) {
+        } else if (!_driving && CGRectContainsPoint(_jumpLabel.frame,p) && !_jumpTouch) {
             _jumpTouch = touch; _game->input().jump(true);
         } else if (!_lookTouch) {
             _lookTouch = touch; _lookX = p.x;
@@ -215,7 +220,7 @@ static void previewError(NSError** error, NSString* message) {
             double x=(p.x-_moveOrigin.x)/52.0,y=(p.y-_moveOrigin.y)/52.0;
             double n=std::max(1.0,std::hypot(x,y));
             _stickKnob.center=CGPointMake(52+32*x/n,52+32*y/n);
-            _game->input().movement(x,-y);
+            _game->input().movement(x,_driving?0:-y);
         }
         else if (touch == _lookTouch) {
             _game->input().look((_lookX-p.x)*0.005); _lookX=p.x;
@@ -250,6 +255,16 @@ static void previewError(NSError** error, NSString* message) {
             auto now = std::chrono::steady_clock::now();
             _game->tick(std::chrono::duration<double>(now - _last).count());
             _last = now;
+#if TARGET_OS_IOS
+            if(_driving!=_game->driving()) {
+                _driving=_game->driving();
+                _moveTouch=nil; _jumpTouch=nil; _sprintTouch=nil; _crouchTouch=nil; _lookTouch=nil;
+                _game->input().reset(); _stickKnob.center=CGPointMake(52,52);
+                _jumpLabel.hidden=_driving; _sprintLabel.text=_driving?@"Gas":@"Run";
+                _crouchLabel.text=_driving?@"Brake":@"Duck"; _vehicleLabel.text=_driving?@"Exit":@"Enter";
+                [self setNeedsLayout];
+            }
+#endif
             NSError* error = nil;
             if (![self replaceScene:_game->frame() error:&error]) {
                 NSLog(@"Aura gameplay: %@", error);
