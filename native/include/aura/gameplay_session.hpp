@@ -33,6 +33,9 @@ public:
     void spawn_vehicle(VehiclePool::Id id,VehicleState state,rw::Mesh mesh,std::vector<rw::Texture> textures) {
         files_.world().spawn_vehicle(id,state,std::move(mesh),std::move(textures));
     }
+    void load_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
+        files_.load_vehicle(id,dff,txd);
+    }
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
     bool driving() const{return files_.world().driving();}
     void clear_character() { files_.world().clear_character(); }
