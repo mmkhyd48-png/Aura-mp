@@ -74,7 +74,7 @@ void gameplay_error(JNIEnv* env,const std::exception& error) {
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create(
     JNIEnv* env,jclass,jstring ide,jstring ipl,jstring img,jobjectArray cols,
-    jdouble x,jdouble y,jdouble z,jint interior,jstring dff,jstring txd,jstring ifp) {
+    jdouble x,jdouble y,jdouble z,jint interior,jstring dff,jstring txd,jstring ifp,jstring vehicleDff,jstring vehicleTxd) {
     try {
         if(!cols || interior<0 || interior>255 || env->GetArrayLength(cols)>32)
             throw std::runtime_error("Invalid gameplay inputs");
@@ -90,6 +90,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
         if(ifp&&!dff)throw std::runtime_error("Animation requires character files");
         if(ifp)result->load_animated_dff(asset_path(env,dff),asset_path(env,txd),asset_path(env,ifp));
         else if(dff)result->load_character(asset_path(env,dff),asset_path(env,txd));
+        if(bool(vehicleDff)!=bool(vehicleTxd))throw std::runtime_error("Select both vehicle files");
+        if(vehicleDff)result->load_vehicle(1,asset_path(env,vehicleDff),asset_path(env,vehicleTxd));
         return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
     } catch(const std::exception& e){gameplay_error(env,e);return 0;}
 }
@@ -127,3 +129,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetContext(JNIEnv*,jclass) { aura::reset_gl_gameplay_context(); }
+
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_enterExit(JNIEnv* env,jclass,jlong handle) {
+    try {session(handle).input().enter_exit();}catch(const std::exception& e){gameplay_error(env,e);}
+}
