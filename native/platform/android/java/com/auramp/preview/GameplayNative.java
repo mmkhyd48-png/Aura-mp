@@ -35,6 +35,10 @@ public final class GameplayNative implements AutoCloseable {
                                       double x, double y, double z, int interior, String dff, String txd, String ifp, String vehicleDff, String vehicleTxd);
     public synchronized void toggleVehicle() { enterExit(requireHandle()); }
     private static native void enterExit(long handle);
+    public synchronized void setInputSettings(double deadzone, double sensitivity) {
+        configureInput(requireHandle(), deadzone, sensitivity);
+    }
+    private static native void configureInput(long handle, double deadzone, double sensitivity);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,
                                         double yaw, boolean jump, boolean sprint, boolean crouch);
