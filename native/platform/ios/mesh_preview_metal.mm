@@ -1,12 +1,23 @@
 #import "mesh_preview_metal.hpp"
 #include "aura/mesh_preview.hpp"
 #include <exception>
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
+#import <UIKit/UIKit.h>
+#endif
 #include <memory>
 #include <chrono>
 #include "aura/gameplay_session.hpp"
 
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
     std::unique_ptr<aura::GameplaySession> _game;
+#if TARGET_OS_IOS
+    UITouch* __weak _moveTouch;
+    UITouch* __weak _lookTouch;
+    UITouch* __weak _jumpTouch;
+    CGPoint _moveOrigin;
+    CGFloat _lookX;
+#endif
     std::chrono::steady_clock::time_point _last;
     std::vector<aura::PreviewBatch> _batches;
     id<MTLCommandQueue> _queue;
@@ -110,8 +121,50 @@ static void previewError(NSError** error, NSString* message) {
     _last = std::chrono::steady_clock::now();
     self.enableSetNeedsDisplay = NO;
     self.preferredFramesPerSecond = 30;
+#if TARGET_OS_IOS
+    self.multipleTouchEnabled = YES;
+#endif
     self.paused = NO;
 }
+
+#if TARGET_OS_IOS
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (!_game) { [super touchesBegan:touches withEvent:event]; return; }
+    for (UITouch* touch in touches) {
+        CGPoint p = [touch locationInView:self];
+        if (p.x < self.bounds.size.width * 0.5 && !_moveTouch) {
+            _moveTouch = touch; _moveOrigin = p;
+        } else if (p.x >= self.bounds.size.width * 0.75 &&
+                   p.y >= self.bounds.size.height * 0.8 && !_jumpTouch) {
+            _jumpTouch = touch; _game->input().jump(true);
+        } else if (!_lookTouch) {
+            _lookTouch = touch; _lookX = p.x;
+        }
+    }
+}
+- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (!_game) { [super touchesMoved:touches withEvent:event]; return; }
+    for (UITouch* touch in touches) {
+        CGPoint p = [touch locationInView:self];
+        if (touch == _moveTouch)
+            _game->input().movement((p.x-_moveOrigin.x)/80.0, (_moveOrigin.y-p.y)/80.0);
+        else if (touch == _lookTouch) {
+            _game->input().look((_lookX-p.x)*0.005); _lookX=p.x;
+        }
+    }
+}
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (!_game) { [super touchesEnded:touches withEvent:event]; return; }
+    for (UITouch* touch in touches) {
+        if (touch == _moveTouch) { _moveTouch=nil; _game->input().movement(0,0); }
+        if (touch == _lookTouch) _lookTouch=nil;
+        if (touch == _jumpTouch) { _jumpTouch=nil; _game->input().jump(false); }
+    }
+}
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    [self touchesEnded:touches withEvent:event];
+}
+#endif
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
     (void)view;
