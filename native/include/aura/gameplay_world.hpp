@@ -39,17 +39,18 @@ public:
     }
 
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
-        (void)character_preview(mesh,textures,controller_.walker().feet,controller_.yaw(),controller_.camera());
+        (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
         character_=std::move(mesh); character_textures_=std::move(textures);
     }
     void clear_character() { character_.reset(); character_textures_.clear(); }
     PreviewScene frame() const {
         const auto camera = controller_.camera();
         auto result=window_.prepare_preview(objects_, &camera);
-        if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.yaw(),camera));
+        if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
+    Locomotion locomotion() const { return controller_.locomotion(); }
     std::size_t resident_count() const { return window_.residents().size(); }
 private:
     void refresh(const GameplayController& controller) {
