@@ -42,7 +42,9 @@ class MainActivity : FlutterActivity() {
                                 .putExtra("interior", interior)
                                 .putExtra("characterDff", call.argument<String>("characterDff"))
                                 .putExtra("characterTxd", call.argument<String>("characterTxd"))
-                                .putExtra("characterIfp", call.argument<String>("characterIfp")))
+                                .putExtra("characterIfp", call.argument<String>("characterIfp"))
+                                .putExtra("vehicleDff", call.argument<String>("vehicleDff"))
+                                .putExtra("vehicleTxd", call.argument<String>("vehicleTxd")))
                             result.success(null)
                         }
                     }
