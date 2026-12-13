@@ -80,7 +80,7 @@ public:
             mesh.vertices.size(),std::move(scene.skin_frames));
         load_animated_character(std::move(mesh),std::move(scene.frames),std::move(skin),txd,ifp,names);
     }
-    // Bind data is supplied explicitly until DFF skin/HAnim decoding is available.
+    // Explicit bind-data entry point, also used by the DFF skin decoder.
     void load_animated_character(rw::Mesh mesh,std::vector<rw::Frame> frames,
         SkinBinding skin,const std::string& txd,const std::string& ifp,
         const std::map<Locomotion,std::string>& names) {
@@ -118,7 +118,7 @@ public:
             for(auto v:mesh.vertices){
                 const auto p=rw::transform_point(transform,{v.position[0],v.position[1],v.position[2]});
                 for(unsigned k=0;k<3;++k){
-                    if(std::abs(p[k])>1000)throw std::runtime_error("Invalid vehicle geometry");
+                    if(!std::isfinite(p[k])||std::abs(p[k])>1000)throw std::runtime_error("Invalid vehicle geometry");
                     v.position[k]=static_cast<float>(p[k]);
                 }
                 merged.vertices.push_back(v);
