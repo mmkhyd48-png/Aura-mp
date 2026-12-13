@@ -19,6 +19,17 @@ public:
         const std::map<Locomotion,std::string>& names) {
         files_.load_animated_character(std::move(mesh),std::move(frames),std::move(skin),txd,ifp,names);
     }
+    void load_animated_dff(const std::string& dff,const std::string& txd,const std::string& ifp,
+        const std::map<Locomotion,std::string>& names) {
+        files_.load_animated_dff(dff,txd,ifp,names);
+    }
+    // Provisional ped.ifp names; custom packs can supply their own mapping.
+    void load_animated_dff(const std::string& dff,const std::string& txd,const std::string& ifp) {
+        load_animated_dff(dff,txd,ifp,{{Locomotion::idle,"IDLE_stance"},
+            {Locomotion::walk,"WALK_player"},{Locomotion::sprint,"SPRINT_civi"},
+            {Locomotion::crouch_idle,"WEAPON_crouch"},{Locomotion::crouch_walk,"Crouch_Roll_L"},
+            {Locomotion::airborne,"JUMP_glide"}});
+    }
     void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
     void tick(double elapsed) {
