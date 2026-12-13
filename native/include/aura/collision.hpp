@@ -33,5 +33,5 @@ struct WalkerState {
 // Offline ground contact and jump integration. Movement input is in world XY;
 // walls, rendered character, animation and networking are separate systems.
 void step_walker(WalkerState& state, const GroundCollision& ground,
-                 std::array<double, 2> move, bool jump_pressed, double seconds);
+                 std::array<double, 2> move, bool jump_pressed, double seconds, double speed = 3.5);
 }
