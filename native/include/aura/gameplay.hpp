@@ -8,6 +8,7 @@ namespace aura {
 struct GameplayInput {
     double strafe = 0, forward = 0, yaw_delta = 0;
     bool jump = false;
+    bool sprint = false, crouch = false;
 };
 
 // Platform-neutral controller. Collision ownership and frame scheduling remain
@@ -30,20 +31,22 @@ public:
         const double y = (s * input.forward - c * input.strafe) / scale;
         auto next = walker_;
         step_walker(next, ground, {std::clamp(x,-1.0,1.0), std::clamp(y,-1.0,1.0)},
-                    input.jump && !jump_held_, seconds);
+                    input.jump && !jump_held_ && !input.crouch, seconds,
+                    input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5);
         walker_ = next;
         yaw_ = yaw;
+        crouched_ = input.crouch;
         jump_held_ = input.jump;
     }
     const WalkerState& walker() const { return walker_; }
     PreviewCamera camera() const {
         const auto& p = walker_.feet;
-        return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+2.5},
-                {p[0], p[1], p[2]+1.2}};
+        return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+(crouched_?1.9:2.5)},
+                {p[0], p[1], p[2]+(crouched_?0.7:1.2)}};
     }
 private:
     WalkerState walker_;
     double yaw_ = 0;
-    bool jump_held_ = false;
+    bool jump_held_ = false, crouched_ = false;
 };
 }
