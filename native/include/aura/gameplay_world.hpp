@@ -2,6 +2,7 @@
 #include "aura/gameplay.hpp"
 #include "aura/character_render.hpp"
 #include "aura/animated_character.hpp"
+#include <optional>
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -35,26 +36,36 @@ public:
     void update(GameplayInput input, double seconds) {
         auto next = controller_;
         next.update(ground_, input, seconds);
+        const bool changed=next.locomotion()!=controller_.locomotion();
+        std::optional<rw::Mesh> outgoing;
+        if(changed&&animated_)outgoing=animated_mesh();
         refresh(next);
-        animation_time_=next.locomotion()==controller_.locomotion()?animation_time_+seconds:0;
+        if(changed){
+            transition_from_=std::move(outgoing);
+            animation_time_=0;
+        }else{
+            animation_time_+=seconds;
+            if(animation_time_>=transition_duration_)transition_from_.reset();
+        }
         controller_ = next;
     }
 
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
         (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
-        animated_.reset();
+        animated_.reset(); transition_from_.reset();
         character_=std::move(mesh); character_textures_=std::move(textures);
     }
     void set_animated_character(AnimatedCharacter character,std::vector<rw::Texture> textures) {
         (void)character_preview(character.sample_state(controller_.locomotion(),0),textures,controller_.walker().feet,controller_.heading(),controller_.camera());
+        transition_from_.reset();
         animated_=std::move(character); character_.reset();
         character_textures_=std::move(textures); animation_time_=0;
     }
-    void clear_character() { animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
+    void clear_character() { transition_from_.reset(); animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
     PreviewScene frame() const {
         const auto camera = controller_.camera();
         auto result=window_.prepare_preview(objects_, &camera);
-        if(animated_) append_character_preview(result,character_preview(animated_->sample_state(controller_.locomotion(),animation_time_),character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        if(animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
         else if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
         return result;
     }
@@ -62,6 +73,11 @@ public:
     Locomotion locomotion() const { return controller_.locomotion(); }
     std::size_t resident_count() const { return window_.residents().size(); }
 private:
+    rw::Mesh animated_mesh() const {
+        auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);
+        if(transition_from_)return AnimatedCharacter::blend(*transition_from_,std::move(mesh),animation_time_/transition_duration_);
+        return mesh;
+    }
     void refresh(const GameplayController& controller) {
         window_.update(objects_, controller.walker().feet, interior_, limits_.radius,
                        limits_.objects, limits_.loads, limits_.bytes);
@@ -75,6 +91,8 @@ private:
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
     double animation_time_=0;
+    static constexpr double transition_duration_=0.15;
+    std::optional<rw::Mesh> transition_from_;
     std::vector<rw::Texture> character_textures_;
 };
 }
