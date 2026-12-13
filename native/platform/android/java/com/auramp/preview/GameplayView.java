@@ -17,7 +17,16 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     private volatile boolean closed;
     private final Paint hudPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
-    private final float[] layout=GameplayNative.onFootLayout();
+    private final float[] footLayout=GameplayNative.onFootLayout(), driveLayout=GameplayNative.drivingLayout();
+    private float[] layout=footLayout;
+    private boolean driving;
+    private volatile boolean reportedDriving;
+    private void syncDriving(){
+        if(closed||driving==reportedDriving)return;
+        driving=reportedDriving;layout=driving?driveLayout:footLayout;
+        moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;
+        submit(0);invalidate();
+    }
     private float stickX(){return layout[0]*getWidth();}
     private float stickY(){return layout[1]*getHeight();}
     private float stickRadius(){return Math.max(1,layout[2]*Math.min(getWidth(),getHeight()));}
@@ -29,9 +38,11 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     private void action(Canvas c,int n,String label,boolean active){float x=layout[n]*getWidth(),y=layout[n+1]*getHeight(),r=layout[n+2]*Math.min(getWidth(),getHeight());hudPaint.setColor(active?0xaa777777:0x99151e30);c.drawCircle(x,y,r,hudPaint);hudPaint.setColor(0xffffffff);hudPaint.setTextAlign(Paint.Align.CENTER);hudPaint.setTextSize(r*.65f);c.drawText(label,x,y+r*.23f,hudPaint);}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
-        action(canvas,6,"Run",sprintId>=0);action(canvas,9,"Duck",crouchId>=0);
+        action(canvas,6,driving?"Gas":"Run",sprintId>=0);action(canvas,9,driving?"Brake":"Duck",crouchId>=0);
+        if(!driving){
         hudPaint.setColor(0x99151e30);canvas.drawCircle(jumpX(),jumpY(),jumpRadius(),hudPaint);
-        hudPaint.setColor(0xffffffff);hudPaint.setTextAlign(Paint.Align.CENTER);hudPaint.setTextSize(jumpRadius()*.65f);canvas.drawText("↑",jumpX(),jumpY()+jumpRadius()*.23f,hudPaint);
+        hudPaint.setColor(0xffffffff);hudPaint.setTextAlign(Paint.Align.CENTER);hudPaint.setTextSize(jumpRadius()*.65f);canvas.drawText("↑",jumpX(),jumpY()+jumpRadius()*.23f,hudPaint);}
+
         float x=stickX(),y=stickY();
         hudPaint.setColor(0x66333333);canvas.drawCircle(x,y,stickRadius(),hudPaint);
         hudPaint.setColor(0x99ffffff);
@@ -54,7 +65,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
                 long now=System.nanoTime();
                 double elapsed=last==0?0:Math.min(0.1,(now-last)*1e-9);
                 last=now;
-                try {game.render(elapsed,width,height);}
+                try {game.render(elapsed,width,height);boolean mode=game.driving();if(mode!=reportedDriving){reportedDriving=mode;post(()->syncDriving());}}
                 catch(IllegalStateException e){
                     closed=true;
                     game.close();
@@ -72,7 +83,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
             float x=event.getX(i),y=event.getY(i);
             if(hit(6,x,y)&&sprintId<0){sprintId=event.getPointerId(i);}
             else if(hit(9,x,y)&&crouchId<0){crouchId=event.getPointerId(i);}
-            else if(Math.hypot(x-jumpX(),y-jumpY())<=jumpRadius() && jumpId<0){
+            else if(!driving&&Math.hypot(x-jumpX(),y-jumpY())<=jumpRadius() && jumpId<0){
                 jumpId=event.getPointerId(i);jump=true;
             }else if(Math.hypot(x-stickX(),y-stickY())<=stickRadius()*1.35f && moveId<0){
                 moveId=event.getPointerId(i);originX=stickX();originY=stickY();
@@ -105,7 +116,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     }
     public void setJump(boolean pressed){jump=pressed;submit(0);}
     private void submit(double yaw){
-        if(!closed)try{game.submit(strafe,forward,yaw,jump,sprintId>=0,crouchId>=0);}
+        if(!closed)try{game.submit(strafe,driving?0:forward,yaw,!driving&&jump,sprintId>=0,crouchId>=0);}
         catch(IllegalStateException e){if(!closed)throw e;}
     }
     @Override public void onPause(){
