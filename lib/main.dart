@@ -1171,6 +1171,31 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
+      if (withCharacter) {
+        final animate = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Character animation'),
+            content: const Text('Select a compatible local ped.ifp animation pack, or use a static model.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Static')),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Select IFP')),
+            ],
+          ),
+        );
+        if (!mounted || animate == null) return;
+        if (animate) {
+          final file = (await FilePicker.platform.pickFiles(
+            type: FileType.custom, allowedExtensions: ['ifp'],
+          ))?.files.single;
+          if (!mounted || file == null) return;
+          if (file.path == null || file.size <= 0 || file.size > 32 * 1024 * 1024) {
+            throw const FormatException('Invalid IFP asset.');
+          }
+          args['characterIfp'] = file.path!;
+        }
+      }
+      if (!mounted) return;
       final spawn = await showDialog<List<double>>(
         context: context,
         builder: (context) => const GameplaySpawnDialog(),
