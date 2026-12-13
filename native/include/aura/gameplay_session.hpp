@@ -14,6 +14,11 @@ public:
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) { files_.world().set_character(std::move(mesh),std::move(textures)); }
     void load_character(const std::string& dff,const std::string& txd) { files_.load_character(dff,txd); }
     void set_animated_character(AnimatedCharacter character,std::vector<rw::Texture> textures) { files_.world().set_animated_character(std::move(character),std::move(textures)); }
+    void load_animated_character(rw::Mesh mesh,std::vector<rw::Frame> frames,
+        SkinBinding skin,const std::string& txd,const std::string& ifp,
+        const std::map<Locomotion,std::string>& names) {
+        files_.load_animated_character(std::move(mesh),std::move(frames),std::move(skin),txd,ifp,names);
+    }
     void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
     void tick(double elapsed) {
