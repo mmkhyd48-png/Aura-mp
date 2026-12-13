@@ -7,6 +7,36 @@
 #include <stdexcept>
 
 namespace aura {
+namespace {
+constexpr double cell_size=16;
+constexpr double cell_bound=1000000000;
+bool cell_coord(double x, std::int32_t& out) {
+    const auto c=std::floor(x/cell_size);
+    if(!std::isfinite(c)||std::abs(c)>cell_bound)return false;
+    out=static_cast<std::int32_t>(c);return true;
+}
+std::uint64_t cell_key(std::int32_t x,std::int32_t y) {
+    return (std::uint64_t(static_cast<std::uint32_t>(x))<<32)|static_cast<std::uint32_t>(y);
+}
+}
+void GroundCollision::rebuild_index() const {
+    if(!index_dirty_)return;
+    cells_.clear();broad_.clear();
+    std::size_t references=0;
+    for(std::size_t i=0;i<faces_.size();++i){
+        const auto& p=faces_[i].points;
+        std::int32_t x0,x1,y0,y1;
+        if(!cell_coord(std::min({p[0][0],p[1][0],p[2][0]}),x0)||
+           !cell_coord(std::max({p[0][0],p[1][0],p[2][0]}),x1)||
+           !cell_coord(std::min({p[0][1],p[1][1],p[2][1]}),y0)||
+           !cell_coord(std::max({p[0][1],p[1][1],p[2][1]}),y1)) {broad_.push_back(i);continue;}
+        const auto w=std::int64_t(x1)-x0+1,h=std::int64_t(y1)-y0+1;
+        if(w>64||h>64||w*h>64||references+static_cast<std::size_t>(w*h)>2000000){broad_.push_back(i);continue;}
+        for(auto x=x0;x<=x1;++x)for(auto y=y0;y<=y1;++y)cells_[cell_key(x,y)].push_back(i);
+        references+=static_cast<std::size_t>(w*h);
+    }
+    index_dirty_=false;
+}
 bool GroundCollision::append(rw::Bytes col, const WorldObject& object) {
     if (!col.data || !col.size || col.size > 32 * 1024 * 1024) {
         throw std::runtime_error("Invalid COL buffer size");
@@ -57,6 +87,7 @@ bool GroundCollision::append(rw::Bytes col, const WorldObject& object) {
         placed.push_back(face);
     }
     faces_.insert(faces_.end(), placed.begin(), placed.end());
+    index_dirty_=true;
     return true;
 }
 
@@ -64,24 +95,39 @@ std::optional<GroundHit> GroundCollision::trace(double x, double y, double top, 
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(top) ||
         !std::isfinite(bottom) || bottom > top) throw std::runtime_error("Invalid ground query");
     std::optional<GroundHit> hit;
-    for (const auto& face : faces_) {
+    rebuild_index();
+    auto test=[&](std::size_t index) {
+        const auto& face=faces_[index];
         const auto& a = face.points[0];
         const auto& b = face.points[1];
         const auto& c = face.points[2];
         const auto ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
         const auto vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
         const auto area = ux*vy-uy*vx;
-        if (std::abs(area) < 1e-12) continue;
+        if (std::abs(area) < 1e-12) return;
         const auto px = x-a[0], py = y-a[1];
         const auto u = (px*vy-py*vx)/area, v = (ux*py-uy*px)/area;
-        if (u < 0 || v < 0 || u+v > 1) continue;
+        if (u < 0 || v < 0 || u+v > 1) return;
         const auto height = a[2]+u*uz+v*vz;
-        if (height > top || height < bottom || (hit && height <= hit->height)) continue;
+        if (height > top || height < bottom || (hit && height <= hit->height)) return;
         std::array<double, 3> normal{uy*vz-uz*vy, uz*vx-ux*vz, area};
         const auto length = std::hypot(normal[0], normal[1], normal[2]);
-        if (!std::isfinite(length)) continue;
+        if (!std::isfinite(length)) return;
         for (auto& component : normal) component /= area < 0 ? -length : length;
         hit = GroundHit{height, normal, face.material};
+    };
+    std::int32_t cx,cy;
+    if(!cell_coord(x,cx)||!cell_coord(y,cy)){for(std::size_t i=0;i<faces_.size();++i)test(i);}
+    else {
+        const auto found=cells_.find(cell_key(cx,cy));
+        if(found==cells_.end()){for(auto i:broad_)test(i);}
+        else {
+            const auto& local=found->second;
+            auto a=local.begin(),b=broad_.cbegin();
+            while(a!=local.end()||b!=broad_.cend()){
+                if(b==broad_.cend()||(a!=local.end()&&*a<*b))test(*a++);else test(*b++);
+            }
+        }
     }
     return hit;
 }
