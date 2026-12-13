@@ -1,5 +1,6 @@
 #include "mesh_preview_gl.hpp"
 #include "aura/world.hpp"
+#include "aura/gameplay_session.hpp"
 
 #include <jni.h>
 #include <memory>
@@ -56,4 +57,53 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_MeshPreviewView_dra
         if (env->ExceptionCheck()) return nullptr;
         return env->NewStringUTF(error.what());
     }
+}
+
+namespace {
+using Session = aura::GameplaySession;
+Session& session(jlong handle) {
+    if (!handle) throw std::runtime_error("Missing gameplay session");
+    return *reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
+}
+void gameplay_error(JNIEnv* env,const std::exception& error) {
+    if(env->ExceptionCheck())return;
+    auto cls=env->FindClass("java/lang/IllegalStateException");
+    if(cls)env->ThrowNew(cls,error.what());
+}
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create(
+    JNIEnv* env,jclass,jstring ide,jstring ipl,jstring img,jobjectArray cols,
+    jdouble x,jdouble y,jdouble z,jint interior) {
+    try {
+        if(!cols || interior<0 || interior>255 || env->GetArrayLength(cols)>32)
+            throw std::runtime_error("Invalid gameplay inputs");
+        std::vector<std::string> paths;
+        for(jsize i=0;i<env->GetArrayLength(cols);++i) {
+            auto item=static_cast<jstring>(env->GetObjectArrayElement(cols,i));
+            paths.push_back(asset_path(env,item));
+            env->DeleteLocalRef(item);
+        }
+        auto result=std::make_unique<Session>(asset_path(env,ide),asset_path(env,ipl),
+            asset_path(env,img),paths,std::array<double,3>{x,y,z},static_cast<unsigned>(interior));
+        return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
+    } catch(const std::exception& e){gameplay_error(env,e);return 0;}
+}
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_destroy(
+    JNIEnv*,jclass,jlong handle) {
+    delete reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
+}
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_controls(
+    JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump) {
+    try {
+        auto& input=session(handle).input();
+        input.movement(strafe,forward);input.look(yaw);input.jump(jump==JNI_TRUE);
+    }catch(const std::exception& e){gameplay_error(env,e);}
+}
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
+    JNIEnv* env,jclass,jlong handle,jdouble elapsed,jint width,jint height) {
+    try {
+        auto& game=session(handle);
+        game.tick(elapsed);
+        aura::draw_gl_preview(game.frame(),width,height);
+    }catch(const std::exception& e){gameplay_error(env,e);}
 }
