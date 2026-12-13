@@ -105,7 +105,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
     try {
         auto& game=session(handle);
         game.tick(elapsed);
-        aura::draw_gl_preview(game.frame(),width,height);
+        aura::draw_gl_preview(game.frame(),width,height,true);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
 
@@ -121,3 +121,5 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
     if(result)env->SetFloatArrayRegion(result,0,12,values);
     return result;
 }
+
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetContext(JNIEnv*,jclass) { aura::reset_gl_gameplay_context(); }
