@@ -3,6 +3,7 @@
 
 #include <GLES3/gl3.h>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace aura {
 namespace {
@@ -20,7 +21,8 @@ GLuint shader(GLenum kind, const char* source) {
 }
 
 struct FrameResources {
-    GLuint program = 0, vertex = 0, fragment = 0, vao = 0, buffer = 0, texture = 0;
+    GLuint program = 0, vertex = 0, fragment = 0, vao = 0, buffer = 0;
+    std::unordered_map<std::size_t, GLuint> textures;
     ~FrameResources() {
         glUseProgram(0);
         glDeleteProgram(program);
@@ -28,7 +30,7 @@ struct FrameResources {
         glDeleteShader(fragment);
         glDeleteVertexArrays(1, &vao);
         glDeleteBuffers(1, &buffer);
-        glDeleteTextures(1, &texture);
+        for (const auto& entry : textures) glDeleteTextures(1, &entry.second);
     }
 };
 }  // namespace
@@ -72,10 +74,6 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
                           reinterpret_cast<const void*>(4 * sizeof(float)));
 
     glActiveTexture(GL_TEXTURE0);
-    glGenTextures(1, &resources.texture);
-    glBindTexture(GL_TEXTURE_2D, resources.texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glUseProgram(resources.program);
     glUniform1i(glGetUniformLocation(resources.program, "atlas"), 0);
     glViewport(0, 0, width, height);
@@ -90,8 +88,18 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
     for (const auto& batch : scene.batches) {
         const auto& texture = scene.textures.at(batch.texture);
         const auto vertices = fit_preview_batch(batch, double(width) / height);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, texture.width, texture.height, 0,
-                     GL_RGBA, GL_UNSIGNED_BYTE, texture.rgba.data());
+        auto entry = resources.textures.try_emplace(batch.texture, 0);
+        if (entry.second) {
+            glGenTextures(1, &entry.first->second);
+            if (!entry.first->second) throw std::runtime_error("Texture allocation failed");
+            glBindTexture(GL_TEXTURE_2D, entry.first->second);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, texture.width, texture.height, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, texture.rgba.data());
+        } else {
+            glBindTexture(GL_TEXTURE_2D, entry.first->second);
+        }
         glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / preview_vertex_floats));
     }
