@@ -1101,6 +1101,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               icon: const Icon(Icons.map_outlined),
               label: const Text('Preview map section'),
             ),
+          if (Platform.isAndroid)
+            OutlinedButton.icon(
+              onPressed: files.job == null && !picking ? openGameplay : null,
+              icon: const Icon(Icons.sports_esports_outlined),
+              label: const Text('Play map section (experimental)'),
+            ),
           IconButton(
             onPressed: files.job == null ? rescan : null,
             tooltip: 'Rescan game directory',
@@ -1110,6 +1116,48 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ),
       if (files.job != null) progress(files.job!),
     ];
+  }
+
+  Future<void> openGameplay() async {
+    setState(() => picking = true);
+    try {
+      final args = <String, Object>{};
+      for (final format in ['ide', 'ipl', 'img', 'col']) {
+        if (!mounted) return;
+        final selected = await FilePicker.platform.pickFiles(
+          dialogTitle: 'Select ${format.toUpperCase()} assets',
+          type: FileType.custom,
+          allowedExtensions: [format],
+          allowMultiple: format == 'col',
+        );
+        if (selected == null || !mounted) return;
+        final limit = format == 'col' ? 32 : 16;
+        if (selected.files.isEmpty || selected.files.length > 32 ||
+            selected.files.any((f) => f.path == null || f.size <= 0 ||
+                (format != 'img' && f.size > limit * 1024 * 1024))) {
+          throw const FormatException('Invalid gameplay assets.');
+        }
+        if (format == 'col') {
+          args['cols'] = selected.files.map((f) => f.path!).toList();
+        } else {
+          args[format] = selected.files.single.path!;
+        }
+      }
+      if (!mounted) return;
+      final spawn = await showDialog<List<double>>(
+        context: context,
+        builder: (context) => const GameplaySpawnDialog(),
+      );
+      if (spawn == null || !mounted) return;
+      args.addAll({'x': spawn[0], 'y': spawn[1], 'z': spawn[2],
+        'interior': spawn[3].toInt()});
+      await const MethodChannel('com.auramp.launcher/client')
+          .invokeMethod<void>('playWorld', args);
+    } catch (error) {
+      if (mounted) toast('Could not open gameplay. $error');
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
   }
 
   Future<void> openModelPreview({bool world = false}) async {
@@ -1718,4 +1766,49 @@ class AuraMark extends CustomPainter {
 
   @override
   bool shouldRepaint(AuraMark oldDelegate) => oldDelegate.color != color;
+}
+
+class GameplaySpawnDialog extends StatefulWidget {
+  const GameplaySpawnDialog({super.key});
+  @override
+  State<GameplaySpawnDialog> createState() => _GameplaySpawnDialogState();
+}
+
+class _GameplaySpawnDialogState extends State<GameplaySpawnDialog> {
+  final fields = List.generate(4, (i) => TextEditingController(text: i == 3 ? '0' : ''));
+  String? error;
+  @override
+  void dispose() {
+    for (final field in fields) { field.dispose(); }
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Gameplay spawn'),
+    content: SingleChildScrollView(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Enter a known walkable position in the selected map section.'),
+        for (var i = 0; i < 4; i++)
+          TextField(
+            controller: fields[i],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+            decoration: InputDecoration(labelText: ['X', 'Y', 'Z', 'Interior'][i]),
+          ),
+        if (error != null) Text(error!),
+      ]),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: () {
+        final values = fields.map((f) => double.tryParse(f.text.trim())).toList();
+        if (values.any((v) => v == null || !v.isFinite) ||
+            values[3]! < 0 || values[3]! > 255 ||
+            values[3] != values[3]!.truncateToDouble()) {
+          setState(() => error = 'Enter finite coordinates and an integer interior from 0 to 255.');
+          return;
+        }
+        Navigator.pop(context, values.cast<double>());
+      }, child: const Text('Play')),
+    ],
+  );
 }
