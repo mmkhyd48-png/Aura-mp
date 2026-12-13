@@ -35,6 +35,7 @@ public:
     }
 
     void update(GameplayInput input, double seconds) {
+        if(input.enter_exit)toggle_vehicle();
         if(vehicles_.driver()) {
             vehicles_.update(ground_,{input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
@@ -57,6 +58,16 @@ public:
         controller_ = next;
     }
 
+    VehicleState nearby_vehicle_spawn() const {
+        const auto& p=controller_.walker().feet;
+        for(double angle:{0.0,1.57079632679,3.14159265359,-1.57079632679}){
+            const double yaw=controller_.heading()+angle;
+            const double x=p[0]+2.5*std::cos(yaw),y=p[1]+2.5*std::sin(yaw);
+            const auto floor=ground_.trace(x,y,p[2]+1,p[2]-2);
+            if(floor&&floor->normal[2]>=0.65)return {{x,y,floor->height},yaw,0};
+        }
+        throw std::runtime_error("No nearby vehicle spawn ground");
+    }
     void spawn_vehicle(VehiclePool::Id id,VehicleState state,rw::Mesh mesh,std::vector<rw::Texture> textures) {
         (void)character_preview(mesh,textures,state.position,state.yaw,controller_.camera());
         vehicles_.spawn(id,state);
