@@ -1,6 +1,7 @@
 #pragma once
 #include "aura/gameplay.hpp"
 #include "aura/character_render.hpp"
+#include "aura/animated_character.hpp"
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -35,18 +36,26 @@ public:
         auto next = controller_;
         next.update(ground_, input, seconds);
         refresh(next);
+        animation_time_=next.locomotion()==controller_.locomotion()?animation_time_+seconds:0;
         controller_ = next;
     }
 
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
         (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
+        animated_.reset();
         character_=std::move(mesh); character_textures_=std::move(textures);
     }
-    void clear_character() { character_.reset(); character_textures_.clear(); }
+    void set_animated_character(AnimatedCharacter character,std::vector<rw::Texture> textures) {
+        (void)character_preview(character.sample_state(controller_.locomotion(),0),textures,controller_.walker().feet,controller_.heading(),controller_.camera());
+        animated_=std::move(character); character_.reset();
+        character_textures_=std::move(textures); animation_time_=0;
+    }
+    void clear_character() { animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
     PreviewScene frame() const {
         const auto camera = controller_.camera();
         auto result=window_.prepare_preview(objects_, &camera);
-        if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        if(animated_) append_character_preview(result,character_preview(animated_->sample_state(controller_.locomotion(),animation_time_),character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        else if(character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
@@ -64,6 +73,8 @@ private:
     unsigned interior_;
     GameplayWorldLimits limits_;
     std::optional<rw::Mesh> character_;
+    std::optional<AnimatedCharacter> animated_;
+    double animation_time_=0;
     std::vector<rw::Texture> character_textures_;
 };
 }
