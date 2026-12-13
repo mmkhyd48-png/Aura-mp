@@ -37,7 +37,7 @@ public:
     void update(GameplayInput input, double seconds) {
         if(input.enter_exit)toggle_vehicle();
         if(vehicles_.driver()) {
-            vehicles_.update(ground_,{input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
+            vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
             window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
             return;
