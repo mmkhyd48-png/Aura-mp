@@ -33,6 +33,7 @@ endif()
 
 add_library(aura_world STATIC src/world.cpp src/collision.cpp src/animation.cpp
     third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp)
+set_target_properties(aura_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(aura_world PRIVATE third_party/opensa)
 target_link_libraries(aura_world PUBLIC aura_resources)
 
@@ -52,6 +53,9 @@ endif()
 
 if(APPLE)
     target_link_libraries(aura_metal_preview PUBLIC aura_world)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        target_link_libraries(aura_metal_preview PUBLIC "-framework UIKit")
+    endif()
 endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
