@@ -21,11 +21,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_MeshPreviewView_dra
     try {
         const auto mesh_bytes = copy_asset(env, dff);
         const auto texture_bytes = copy_asset(env, txd);
-        const auto meshes = aura::rw::read_dff({mesh_bytes.data(), mesh_bytes.size()});
-        const auto textures = aura::rw::read_txd({texture_bytes.data(), texture_bytes.size()});
-        if (meshes.empty() || textures.empty()) throw std::runtime_error("Preview asset is empty");
-        // The standalone host inspects the first pair. Material binding is separate work.
-        aura::draw_gl_preview(meshes.front(), textures.front(), width, height);
+        const auto scene = aura::rw::read_dff_scene({mesh_bytes.data(), mesh_bytes.size()});
+        auto preview = aura::make_preview_scene(scene,
+            aura::rw::read_txd({texture_bytes.data(), texture_bytes.size()}));
+        aura::draw_gl_preview(preview, width, height);
         return nullptr;
     } catch (const std::exception& error) {
         if (env->ExceptionCheck()) return nullptr;

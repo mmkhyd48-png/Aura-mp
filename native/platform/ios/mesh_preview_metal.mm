@@ -3,16 +3,12 @@
 #include <exception>
 
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
-    aura::rw::Mesh _mesh;
+    std::vector<aura::PreviewBatch> _batches;
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
-    id<MTLTexture> _texture;
-    id<MTLBuffer> _vertices;
-    NSUInteger _count;
-    CGSize _vertexSize;
+    NSMutableArray<id<MTLTexture>>* _textures;
 }
-- (instancetype)initWithMesh:(const aura::rw::Mesh&)mesh
-                     texture:(const aura::rw::Texture&)texture
+- (instancetype)initWithScene:(const aura::PreviewScene&)scene
                        error:(NSError**)error;
 @end
 
@@ -23,18 +19,11 @@ static void previewError(NSError** error, NSString* message) {
 }
 
 @implementation AuraMeshPreviewView
-- (instancetype)initWithMesh:(const aura::rw::Mesh&)mesh
-                     texture:(const aura::rw::Texture&)texture
+- (instancetype)initWithScene:(const aura::PreviewScene&)scene
                        error:(NSError**)error {
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-    if (!device || !aura::valid_preview_texture(texture)) {
+    if (!device) {
         previewError(error, @"Preview requires Metal and a valid RGBA8 texture.");
-        return nil;
-    }
-    try {
-        (void)aura::preview_vertices(mesh, 1);
-    } catch (const std::exception&) {
-        previewError(error, @"Preview mesh is invalid.");
         return nil;
     }
     self = [super initWithFrame:CGRectZero device:device];
@@ -43,7 +32,7 @@ static void previewError(NSError** error, NSString* message) {
     self.clearColor = MTLClearColorMake(0.06, 0.04, 0.09, 1);
     self.paused = YES;
     self.enableSetNeedsDisplay = YES;
-    _mesh = mesh;
+    _batches = scene.batches;
     _queue = [device newCommandQueue];
     if (!_queue) {
         previewError(error, @"Metal command queue creation failed.");
@@ -69,17 +58,21 @@ static void previewError(NSError** error, NSString* message) {
     _pipeline = [device newRenderPipelineStateWithDescriptor:pipeline error:error];
     if (!_pipeline) return nil;
 
-    MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
-        texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-        width:texture.width height:texture.height mipmapped:NO];
-    descriptor.usage = MTLTextureUsageShaderRead;
-    _texture = [device newTextureWithDescriptor:descriptor];
-    if (!_texture) {
-        previewError(error, @"Metal texture allocation failed.");
-        return nil;
+    _textures = [NSMutableArray array];
+    for (const auto& texture : scene.textures) {
+        MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
+            texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+            width:texture.width height:texture.height mipmapped:NO];
+        descriptor.usage = MTLTextureUsageShaderRead;
+        id<MTLTexture> metalTexture = [device newTextureWithDescriptor:descriptor];
+        if (!metalTexture) {
+            previewError(error, @"Metal texture allocation failed.");
+            return nil;
+        }
+        [metalTexture replaceRegion:MTLRegionMake2D(0, 0, texture.width, texture.height) mipmapLevel:0
+                      withBytes:texture.rgba.data() bytesPerRow:NSUInteger(texture.width) * 4];
+        [_textures addObject:metalTexture];
     }
-    [_texture replaceRegion:MTLRegionMake2D(0, 0, texture.width, texture.height) mipmapLevel:0
-                  withBytes:texture.rgba.data() bytesPerRow:NSUInteger(texture.width) * 4];
     self.delegate = self;
     return self;
 }
@@ -87,24 +80,12 @@ static void previewError(NSError** error, NSString* message) {
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
     (void)view;
     (void)size;
-    _vertices = nil;
+
 }
 
 - (void)drawInMTKView:(MTKView*)view {
     const CGSize size = view.drawableSize;
     if (size.width <= 0 || size.height <= 0) return;
-    if (!_vertices || !CGSizeEqualToSize(_vertexSize, size)) {
-        try {
-            const auto vertices = aura::preview_vertices(_mesh, size.width / size.height);
-            _vertices = [view.device newBufferWithBytes:vertices.data()
-                length:vertices.size() * sizeof(float) options:MTLResourceStorageModeShared];
-            _count = vertices.size() / 4;
-            _vertexSize = size;
-        } catch (const std::exception&) {
-            return;
-        }
-    }
-    if (!_vertices) return;
     MTLRenderPassDescriptor* pass = view.currentRenderPassDescriptor;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!pass || !drawable) return;
@@ -112,15 +93,21 @@ static void previewError(NSError** error, NSString* message) {
     id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
     if (!encoder) return;
     [encoder setRenderPipelineState:_pipeline];
-    [encoder setVertexBuffer:_vertices offset:0 atIndex:0];
-    [encoder setFragmentTexture:_texture atIndex:0];
-    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:_count];
+    for (const auto& batch : _batches) {
+        const auto vertices = aura::fit_preview_batch(batch, size.width / size.height);
+        id<MTLBuffer> buffer = [view.device newBufferWithBytes:vertices.data()
+            length:vertices.size() * sizeof(float) options:MTLResourceStorageModeShared];
+        if (!buffer) continue;
+        [encoder setVertexBuffer:buffer offset:0 atIndex:0];
+        [encoder setFragmentTexture:_textures[batch.texture] atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.size() / 4];
+    }
     [encoder endEncoding];
     [commands presentDrawable:drawable];
     [commands commit];
 }
 @end
 
-MTKView* aura::make_metal_preview(const rw::Mesh& mesh, const rw::Texture& texture, NSError** error) {
-    return [[AuraMeshPreviewView alloc] initWithMesh:mesh texture:texture error:error];
+MTKView* aura::make_metal_preview(const PreviewScene& scene, NSError** error) {
+    return [[AuraMeshPreviewView alloc] initWithScene:scene error:error];
 }

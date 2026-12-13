@@ -40,9 +40,12 @@ struct Triangle {
     std::uint16_t material = 0;
 };
 
+struct Material { std::string texture; };
+
 struct Mesh {
     std::vector<Vertex> vertices;
     std::vector<Triangle> triangles;
+    std::vector<Material> materials;
     bool has_normals = false;
     bool has_uv = false;
 };

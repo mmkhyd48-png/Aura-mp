@@ -40,7 +40,7 @@ static void rejects(Test check_invalid) {
     throw std::logic_error("Accepted malformed RenderWare fixture");
 }
 
-static Buffer dff(std::uint16_t first_index = 0, bool nonfinite = false) {
+static Buffer dff(std::uint16_t first_index = 0, bool nonfinite = false, bool materials = false) {
     Buffer g;
     for (auto v : {12u, 1u, 3u, 1u}) put(g, v);
     for (unsigned i = 0; i < 3; ++i) append(g, {10, 20, 30, 40});
@@ -54,7 +54,23 @@ static Buffer dff(std::uint16_t first_index = 0, bool nonfinite = false) {
     for (auto v : {0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f}) scalar(g, v);
     for (unsigned i = 0; i < 3; ++i) for (auto v : {0.f, 0.f, 1.f}) scalar(g, v);
     auto list = chunk(1, {1, 0, 0, 0});
-    append(list, chunk(15, chunk(1, g)));
+    auto geometry = chunk(1, g);
+    if (materials) {
+        Buffer slots;
+        put(slots, 8);
+        put(slots, 0xffffffff);
+        for (int i = 1; i < 8; ++i) put(slots, 0);
+        Buffer fields(12);
+        put(fields, 1);
+        auto material = chunk(1, fields);
+        auto texture = chunk(1, {0,0,0,0});
+        append(texture, chunk(2, {'t',0}));
+        append(material, chunk(6, texture));
+        auto entries = chunk(1, slots);
+        append(entries, chunk(7, material));
+        append(geometry, chunk(8, entries));
+    }
+    append(list, chunk(15, geometry));
     return chunk(16, chunk(26, list));
 }
 
@@ -173,6 +189,25 @@ int main() {
     rejects([] { read_dff_scene(view(framed_dff(1, 0, 1))); });
     rejects([] { read_dff_scene(view(framed_dff(1, 0, 0, 1))); });
     rejects([] { read_dff_scene(view(framed_dff(1, 0, 0, 3))); });
+
+    auto materialScene = read_dff_scene(view(dff(0, false, true)));
+    check(materialScene.meshes[0].materials.size() == 8);
+    check(materialScene.meshes[0].materials[7].texture == "t");
+    auto dictionary = read_txd(view(txd()));
+    rejects([&] { aura::make_preview_scene(materialScene, {}); });
+    materialScene.meshes.push_back(materialScene.meshes[0]);
+    materialScene.meshes[1].materials[7].texture = "second";
+    auto translated = materialScene.frames[0];
+    translated.world[3][0] = 3;
+    materialScene.frames.push_back(translated);
+    materialScene.atomics.push_back({1, 1, 0});
+    auto second = dictionary.front();
+    second.name = "second";
+    dictionary.push_back(second);
+    const auto prepared = aura::make_preview_scene(materialScene, dictionary);
+    check(prepared.batches.size() == 2 && prepared.batches[0].texture == 0 &&
+        prepared.batches[1].texture == 1);
+    check(prepared.batches[0].vertices[0] < 0 && prepared.batches[1].vertices[0] > 0);
 
     const auto textures = read_txd(view(txd()));
     check(textures.size() == 1 && textures[0].name == "T" && textures[0].width == 2);

@@ -34,14 +34,12 @@ NSError* makeError(NSString* message) {
         try {
             const auto meshBytes = readAsset(dff);
             const auto textureBytes = readAsset(txd);
-            auto meshes = aura::rw::read_dff({meshBytes.data(), meshBytes.size()});
-            auto textures = aura::rw::read_txd({textureBytes.data(), textureBytes.size()});
-            if (meshes.empty() || textures.empty()) throw std::runtime_error("No mesh or texture found.");
-            const auto mesh = std::make_shared<aura::rw::Mesh>(std::move(meshes.front()));
-            const auto texture = std::make_shared<aura::rw::Texture>(std::move(textures.front()));
+            const auto scene = aura::rw::read_dff_scene({meshBytes.data(), meshBytes.size()});
+            const auto prepared = std::make_shared<aura::PreviewScene>(aura::make_preview_scene(scene,
+                aura::rw::read_txd({textureBytes.data(), textureBytes.size()})));
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSError* error = nil;
-                UIView* preview = aura::make_metal_preview(*mesh, *texture, &error);
+                UIView* preview = aura::make_metal_preview(*prepared, &error);
                 completion(preview, error);
             });
         } catch (const std::exception& error) {

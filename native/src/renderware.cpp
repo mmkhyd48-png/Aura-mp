@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 namespace aura::rw {
 namespace {
@@ -248,6 +249,54 @@ Chunk dff_clump(Bytes file) {
     return find_type(file, 0x10);
 }
 
+std::vector<Material> read_materials(Bytes payload) {
+    Chunks children(payload);
+    Chunk node;
+    bool found = false;
+    Chunk list;
+    while (children.next(node)) {
+        if (node.type != 8) continue;
+        if (found) throw std::runtime_error("Duplicate DFF material list");
+        found = true;
+        list = node;
+    }
+    if (!found) return {};
+    Chunks entries(list.payload);
+    Reader indices(next_type(entries, 1).payload);
+    const auto count = indices.number(4);
+    if (count > 65536 || indices.remaining().size != std::size_t(count) * 4) {
+        throw std::runtime_error("Invalid DFF material count");
+    }
+    std::vector<Material> result;
+    result.reserve(count);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto reuse = indices.number(4);
+        if (reuse != 0xffffffff) {
+            if (reuse >= i) throw std::runtime_error("Invalid DFF material reference");
+            result.push_back(result[reuse]);
+            continue;
+        }
+        const auto item = next_type(entries, 7);
+        Reader header(find_type(item.payload, 1).payload);
+        header.take(12);
+        const auto textured = header.number(4);
+        Material material;
+        if (textured) {
+            Chunks texture(find_type(item.payload, 6).payload);
+            next_type(texture, 1);
+            const auto name = next_type(texture, 2).payload;
+            if (name.size > 256) throw std::runtime_error("Invalid DFF texture name");
+            for (std::size_t n = 0; n < name.size && name.data[n]; ++n) {
+                material.texture += static_cast<char>(name.data[n]);
+            }
+            if (material.texture.empty()) throw std::runtime_error("Empty DFF texture name");
+        }
+        result.push_back(std::move(material));
+    }
+    if (entries.next(node)) throw std::runtime_error("Unexpected DFF material list member");
+    return result;
+}
+
 std::vector<Mesh> read_meshes(Bytes clump) {
     const auto geometry_list = find_type(clump, 0x1a);
     Chunks children(geometry_list.payload);
@@ -259,7 +308,14 @@ std::vector<Mesh> read_meshes(Bytes clump) {
     meshes.reserve(total);
     for (std::uint32_t i = 0; i < total; ++i) {
         const auto entry = next_type(children, 0x0f);
-        meshes.push_back(geometry(find_type(entry.payload, 1)));
+        auto mesh = geometry(find_type(entry.payload, 1));
+        mesh.materials = read_materials(entry.payload);
+        for (const auto& triangle : mesh.triangles) {
+            if (!mesh.materials.empty() && triangle.material >= mesh.materials.size()) {
+                throw std::runtime_error("Invalid DFF triangle material");
+            }
+        }
+        meshes.push_back(std::move(mesh));
     }
     Chunk extra;
     if (children.next(extra)) throw std::runtime_error("Unexpected DFF geometry list member");
@@ -291,6 +347,17 @@ std::vector<Mesh> read_dff(Bytes file) {
 
 Scene read_dff_scene(Bytes file) {
     const auto clump = dff_clump(file);
+    Chunks top(clump.payload);
+    Chunk first;
+    if (top.next(first) && first.type == 0x1a && !top.next(first)) {
+        // Preserve the original geometry-only synthetic fixture.
+        Scene scene;
+        scene.meshes = read_meshes(clump.payload);
+        const Transform identity{{{1,0,0}, {0,1,0}, {0,0,1}, {0,0,0}}};
+        scene.frames.push_back({identity, identity, -1});
+        for (std::uint32_t i = 0; i < scene.meshes.size(); ++i) scene.atomics.push_back({0, i, 0});
+        return scene;
+    }
     Reader header(find_type(clump.payload, 1).payload);
     const auto atomic_count = header.number(4);
     if (header.remaining().size == 8) header.take(8);  // Light and camera counts.

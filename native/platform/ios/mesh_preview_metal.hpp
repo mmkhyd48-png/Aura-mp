@@ -1,8 +1,8 @@
 #pragma once
 #import <MetalKit/MetalKit.h>
-#include "aura/renderware.hpp"
+#include "aura/mesh_preview.hpp"
 
 namespace aura {
-// Creates an on-demand MetalKit view for a mesh and caller-selected texture.
-MTKView* make_metal_preview(const rw::Mesh& mesh, const rw::Texture& texture, NSError** error);
+// Creates an on-demand MetalKit view for a prepared scene and its bound textures.
+MTKView* make_metal_preview(const PreviewScene& scene, NSError** error);
 }
