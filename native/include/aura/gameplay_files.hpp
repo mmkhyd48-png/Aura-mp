@@ -99,6 +99,41 @@ public:
         }
         world_->set_animated_character(std::move(character),rw::read_txd({dictionary.data(),dictionary.size()}));
     }
+    void load_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
+        const auto geometry=read(dff,16*1024*1024);
+        const auto dictionary=read(txd,32*1024*1024);
+        const auto scene=rw::read_dff_scene({geometry.data(),geometry.size()});
+        rw::Mesh merged;
+        merged.has_uv=true;merged.has_normals=true;
+        for(const auto& atomic:scene.atomics){
+            const auto& mesh=scene.meshes.at(atomic.mesh);
+            const auto& transform=scene.frames.at(atomic.frame).world;
+            if(merged.vertices.size()+mesh.vertices.size()>65536||
+               merged.materials.size()+mesh.materials.size()>65535||
+               merged.triangles.size()+mesh.triangles.size()>1000000)
+                throw std::runtime_error("Vehicle mesh exceeds limits");
+            const auto base=merged.vertices.size(),material=merged.materials.size();
+            merged.has_uv=merged.has_uv&&mesh.has_uv;
+            merged.has_normals=false;
+            for(auto v:mesh.vertices){
+                const auto p=rw::transform_point(transform,{v.position[0],v.position[1],v.position[2]});
+                for(unsigned k=0;k<3;++k){
+                    if(std::abs(p[k])>1000)throw std::runtime_error("Invalid vehicle geometry");
+                    v.position[k]=static_cast<float>(p[k]);
+                }
+                merged.vertices.push_back(v);
+            }
+            for(auto t:mesh.triangles){
+                for(auto& index:t.indices)index=static_cast<std::uint16_t>(index+base);
+                t.material=static_cast<std::uint16_t>(t.material+material);
+                merged.triangles.push_back(t);
+            }
+            merged.materials.insert(merged.materials.end(),mesh.materials.begin(),mesh.materials.end());
+        }
+        if(merged.vertices.empty()||merged.triangles.empty())throw std::runtime_error("Empty vehicle");
+        world_->spawn_vehicle(id,world_->nearby_vehicle_spawn(),std::move(merged),
+            rw::read_txd({dictionary.data(),dictionary.size()}));
+    }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
 private:
