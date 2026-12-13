@@ -1,6 +1,9 @@
 package com.auramp.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -31,6 +34,9 @@ class GameplayActivity : Activity() {
                 runOnUiThread {
                     if (isDestroyed || isFinishing) { game.close(); return@runOnUiThread }
                     try {
+                        val prefs = getSharedPreferences("gameplay_controls", MODE_PRIVATE)
+                        game.setInputSettings(prefs.getFloat("deadzone", 0f).toDouble(),
+                            prefs.getFloat("sensitivity", 1f).toDouble())
                         val view = GameplayView(this, game)
                         gameView = view
                         root.removeAllViews()
@@ -39,6 +45,36 @@ class GameplayActivity : Activity() {
                             text = "Exit"
                             setOnClickListener { finish() }
                         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                        root.addView(Button(this).apply {
+                            text = "Controls"
+                            setOnClickListener {
+                                val panel = LinearLayout(this@GameplayActivity).apply { orientation = LinearLayout.VERTICAL }
+                                val dead = SeekBar(this@GameplayActivity).apply {
+                                    max = 50
+                                    progress = (prefs.getFloat("deadzone", 0f) * 100).toInt()
+                                }
+                                val sensitivity = SeekBar(this@GameplayActivity).apply {
+                                    max = 190
+                                    progress = (prefs.getFloat("sensitivity", 1f) * 100).toInt() - 10
+                                }
+                                panel.addView(TextView(this@GameplayActivity).apply { text = "Joystick dead zone" })
+                                panel.addView(dead)
+                                panel.addView(TextView(this@GameplayActivity).apply { text = "Camera sensitivity" })
+                                panel.addView(sensitivity)
+                                AlertDialog.Builder(this@GameplayActivity).setTitle("Control settings")
+                                    .setView(panel).setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Save") { _, _ ->
+                                        val d = dead.progress / 100f
+                                        val s = (sensitivity.progress + 10) / 100f
+                                        try {
+                                            game.setInputSettings(d.toDouble(), s.toDouble())
+                                            prefs.edit().putFloat("deadzone", d).putFloat("sensitivity", s).apply()
+                                        } catch (e: RuntimeException) {
+                                            android.widget.Toast.makeText(this@GameplayActivity, "Controls unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }.show()
+                            }
+                        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
                         if (intent.hasExtra("vehicleDff") && intent.getStringExtra("vehicleDff") != null) {
                             root.addView(Button(this).apply {
                                 text = "Enter / Exit vehicle"
