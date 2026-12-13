@@ -86,15 +86,16 @@ std::optional<GroundHit> GroundCollision::trace(double x, double y, double top, 
     return hit;
 }
 void step_walker(WalkerState& state, const GroundCollision& ground,
-                 std::array<double, 2> move, bool jump_pressed, double seconds) {
-    if (!std::isfinite(seconds) || seconds < 0 || seconds > 0.1 ||
+                 std::array<double, 2> move, bool jump_pressed, double seconds, double speed) {
+    if (!std::isfinite(speed) || speed < 0 || speed > 8 ||
+        !std::isfinite(seconds) || seconds < 0 || seconds > 0.1 ||
         !std::isfinite(state.vertical_speed) ||
         !std::all_of(state.feet.begin(), state.feet.end(), [](double v){ return std::isfinite(v); }) ||
         !std::all_of(move.begin(), move.end(), [](double v){ return std::isfinite(v) && std::abs(v) <= 1; })) {
         throw std::runtime_error("Invalid walker step");
     }
     if (!seconds) return;
-    constexpr double speed = 3.5, gravity = 9.81, max_step = 0.3;
+    constexpr double gravity = 9.81, max_step = 0.3;
     const auto magnitude = std::max(1.0, std::hypot(move[0], move[1]));
     const auto steps = static_cast<unsigned>(std::ceil(seconds * 120));
     const auto dt = seconds / steps;
