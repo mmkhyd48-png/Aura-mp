@@ -1,8 +1,13 @@
 #import "mesh_preview_metal.hpp"
 #include "aura/mesh_preview.hpp"
 #include <exception>
+#include <memory>
+#include <chrono>
+#include "aura/gameplay_session.hpp"
 
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
+    std::unique_ptr<aura::GameplaySession> _game;
+    std::chrono::steady_clock::time_point _last;
     std::vector<aura::PreviewBatch> _batches;
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
@@ -11,6 +16,8 @@
 }
 - (instancetype)initWithScene:(const aura::PreviewScene&)scene
                        error:(NSError**)error;
+- (BOOL)replaceScene:(const aura::PreviewScene&)scene error:(NSError**)error;
+- (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game;
 @end
 
 static void previewError(NSError** error, NSString* message) {
@@ -71,7 +78,14 @@ static void previewError(NSError** error, NSString* message) {
         return nil;
     }
 
-    _textures = [NSMutableArray array];
+    if (![self replaceScene:scene error:error]) return nil;
+    self.delegate = self;
+    return self;
+}
+
+- (BOOL)replaceScene:(const aura::PreviewScene&)scene error:(NSError**)error {
+    id<MTLDevice> device = self.device;
+    NSMutableArray<id<MTLTexture>>* textures = [NSMutableArray array];
     for (const auto& texture : scene.textures) {
         MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
             texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
@@ -80,14 +94,23 @@ static void previewError(NSError** error, NSString* message) {
         id<MTLTexture> metalTexture = [device newTextureWithDescriptor:descriptor];
         if (!metalTexture) {
             previewError(error, @"Metal texture allocation failed.");
-            return nil;
+            return NO;
         }
         [metalTexture replaceRegion:MTLRegionMake2D(0, 0, texture.width, texture.height) mipmapLevel:0
                       withBytes:texture.rgba.data() bytesPerRow:NSUInteger(texture.width) * 4];
-        [_textures addObject:metalTexture];
+        [textures addObject:metalTexture];
     }
-    self.delegate = self;
-    return self;
+    _textures = textures;
+    _batches = scene.batches;
+    return YES;
+}
+
+- (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game {
+    _game = std::move(game);
+    _last = std::chrono::steady_clock::now();
+    self.enableSetNeedsDisplay = NO;
+    self.preferredFramesPerSecond = 30;
+    self.paused = NO;
 }
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
@@ -97,6 +120,23 @@ static void previewError(NSError** error, NSString* message) {
 }
 
 - (void)drawInMTKView:(MTKView*)view {
+    if (_game) {
+        try {
+            auto now = std::chrono::steady_clock::now();
+            _game->tick(std::chrono::duration<double>(now - _last).count());
+            _last = now;
+            NSError* error = nil;
+            if (![self replaceScene:_game->frame() error:&error]) {
+                NSLog(@"Aura gameplay: %@", error);
+                self.paused = YES;
+                return;
+            }
+        } catch (const std::exception& e) {
+            NSLog(@"Aura gameplay: %s", e.what());
+            self.paused = YES;
+            return;
+        }
+    }
     const CGSize size = view.drawableSize;
     if (size.width <= 0 || size.height <= 0) return;
     MTLRenderPassDescriptor* pass = view.currentRenderPassDescriptor;
@@ -124,4 +164,16 @@ static void previewError(NSError** error, NSString* message) {
 
 MTKView* aura::make_metal_preview(const PreviewScene& scene, NSError** error) {
     return [[AuraMeshPreviewView alloc] initWithScene:scene error:error];
+}
+
+MTKView* aura::make_metal_gameplay(std::unique_ptr<GameplaySession> game, NSError** error) {
+    try {
+        if (!game) { previewError(error, @"Missing gameplay session."); return nil; }
+        AuraMeshPreviewView* view = [[AuraMeshPreviewView alloc] initWithScene:game->frame() error:error];
+        if (view) [view attachGame:std::move(game)];
+        return view;
+    } catch (const std::exception& e) {
+        previewError(error, [NSString stringWithUTF8String:e.what()] ?: @"Gameplay initialization failed.");
+        return nil;
+    }
 }
