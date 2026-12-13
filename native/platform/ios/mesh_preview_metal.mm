@@ -16,6 +16,9 @@
     UITouch* __weak _lookTouch;
     UITouch* __weak _jumpTouch;
     CGPoint _moveOrigin;
+    UIView* _stickBase;
+    UIView* _stickKnob;
+    UILabel* _jumpLabel;
     CGFloat _lookX;
 #endif
     std::chrono::steady_clock::time_point _last;
@@ -123,19 +126,42 @@ static void previewError(NSError** error, NSString* message) {
     self.preferredFramesPerSecond = 30;
 #if TARGET_OS_IOS
     self.multipleTouchEnabled = YES;
+    _stickBase = [[UIView alloc] initWithFrame:CGRectMake(0,0,104,104)];
+    _stickBase.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.45];
+    _stickBase.layer.cornerRadius = 52;
+    _stickBase.userInteractionEnabled = NO;
+    [self addSubview:_stickBase];
+    _stickKnob = [[UIView alloc] initWithFrame:CGRectMake(33,33,38,38)];
+    _stickKnob.backgroundColor = [UIColor colorWithWhite:1 alpha:0.6];
+    _stickKnob.layer.cornerRadius = 19;
+    [_stickBase addSubview:_stickKnob];
+    _jumpLabel = [[UILabel alloc] initWithFrame:CGRectMake(0,0,64,64)];
+    _jumpLabel.text = @"Jump";
+    _jumpLabel.textColor = UIColor.whiteColor;
+    _jumpLabel.textAlignment = NSTextAlignmentCenter;
+    _jumpLabel.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.55];
+    _jumpLabel.layer.cornerRadius = 32;
+    _jumpLabel.clipsToBounds = YES;
+    _jumpLabel.userInteractionEnabled = NO;
+    [self addSubview:_jumpLabel];
+    [self setNeedsLayout];
 #endif
     self.paused = NO;
 }
 
 #if TARGET_OS_IOS
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _stickBase.center = CGPointMake(self.safeAreaInsets.left+76,self.bounds.size.height-self.safeAreaInsets.bottom-76);
+    _jumpLabel.center = CGPointMake(self.bounds.size.width-self.safeAreaInsets.right-56,self.bounds.size.height-self.safeAreaInsets.bottom-56);
+}
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
     if (!_game) { [super touchesBegan:touches withEvent:event]; return; }
     for (UITouch* touch in touches) {
         CGPoint p = [touch locationInView:self];
-        if (p.x < self.bounds.size.width * 0.5 && !_moveTouch) {
-            _moveTouch = touch; _moveOrigin = p;
-        } else if (p.x >= self.bounds.size.width * 0.75 &&
-                   p.y >= self.bounds.size.height * 0.8 && !_jumpTouch) {
+        if (hypot(p.x-_stickBase.center.x,p.y-_stickBase.center.y)<=70 && !_moveTouch) {
+            _moveTouch = touch; _moveOrigin = _stickBase.center;
+        } else if (CGRectContainsPoint(_jumpLabel.frame,p) && !_jumpTouch) {
             _jumpTouch = touch; _game->input().jump(true);
         } else if (!_lookTouch) {
             _lookTouch = touch; _lookX = p.x;
@@ -146,8 +172,12 @@ static void previewError(NSError** error, NSString* message) {
     if (!_game) { [super touchesMoved:touches withEvent:event]; return; }
     for (UITouch* touch in touches) {
         CGPoint p = [touch locationInView:self];
-        if (touch == _moveTouch)
-            _game->input().movement((p.x-_moveOrigin.x)/80.0, (_moveOrigin.y-p.y)/80.0);
+        if (touch == _moveTouch) {
+            double x=(p.x-_moveOrigin.x)/52.0,y=(p.y-_moveOrigin.y)/52.0;
+            double n=std::max(1.0,std::hypot(x,y));
+            _stickKnob.center=CGPointMake(52+32*x/n,52+32*y/n);
+            _game->input().movement(x,-y);
+        }
         else if (touch == _lookTouch) {
             _game->input().look((_lookX-p.x)*0.005); _lookX=p.x;
         }
@@ -156,7 +186,7 @@ static void previewError(NSError** error, NSString* message) {
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
     if (!_game) { [super touchesEnded:touches withEvent:event]; return; }
     for (UITouch* touch in touches) {
-        if (touch == _moveTouch) { _moveTouch=nil; _game->input().movement(0,0); }
+        if (touch == _moveTouch) { _moveTouch=nil; _stickKnob.center=CGPointMake(52,52); _game->input().movement(0,0); }
         if (touch == _lookTouch) _lookTouch=nil;
         if (touch == _jumpTouch) { _jumpTouch=nil; _game->input().jump(false); }
     }
