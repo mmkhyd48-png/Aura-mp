@@ -19,6 +19,8 @@ import UniformTypeIdentifiers
       switch call.method {
       case "folder":
         self.pickFolder(result)
+      case "playWorld":
+        self.openPreview(call.arguments, world: true, gameplay: true, result: result)
       case "preview", "previewWorld":
         self.openPreview(call.arguments, world: call.method == "previewWorld", result: result)
       default:
@@ -27,7 +29,7 @@ import UniformTypeIdentifiers
     }
   }
 
-  private func openPreview(_ arguments: Any?, world: Bool, result: @escaping FlutterResult) {
+  private func openPreview(_ arguments: Any?, world: Bool, gameplay: Bool = false, result: @escaping FlutterResult) {
     #if targetEnvironment(simulator)
     result(FlutterError(code: "DEVICE_REQUIRED", message: "Use an iPhone or iPad to test the Metal preview.", details: nil))
     #else
@@ -45,7 +47,7 @@ import UniformTypeIdentifiers
       }
       while let next = presenter.presentedViewController { presenter = next }
       let screen = UIViewController()
-      screen.title = world ? "Map section preview" : "DFF + TXD · Model preview"
+      screen.title = gameplay ? "Play map section" : world ? "Map section preview" : "DFF + TXD · Model preview"
       screen.view = view
       screen.navigationItem.rightBarButtonItem = UIBarButtonItem(
         systemItem: .close, primaryAction: UIAction { [weak screen] _ in screen?.dismiss(animated: true) }
@@ -55,7 +57,17 @@ import UniformTypeIdentifiers
       presenter.present(navigation, animated: true)
       result(nil)
     }
-    if world, let ide = paths["ide"], let ipl = paths["ipl"], let img = paths["img"] {
+    if gameplay {
+      guard let a = arguments as? [String: Any], let ide = a["ide"] as? String,
+        let ipl = a["ipl"] as? String, let img = a["img"] as? String,
+        let cols = a["cols"] as? [String], let x = a["x"] as? Double,
+        let y = a["y"] as? Double, let z = a["z"] as? Double,
+        let interior = a["interior"] as? Int, x.isFinite, y.isFinite, z.isFinite,
+        (0...255).contains(interior), !cols.isEmpty, cols.count <= 32 else {
+        result(FlutterError(code: "GAME_ASSETS", message: "Invalid gameplay assets or spawn.", details: nil)); return
+      }
+      ModelPreview.play(ide: ide, ipl: ipl, img: img, cols: cols, x: x, y: y, z: z, interior: interior, completion: presentPreview)
+    } else if world, let ide = paths["ide"], let ipl = paths["ipl"], let img = paths["img"] {
       ModelPreview.load(ide: ide, ipl: ipl, img: img, completion: presentPreview)
     } else if !world, let dff = paths["dff"], let txd = paths["txd"] {
       ModelPreview.load(dff: dff, txd: txd, completion: presentPreview)
