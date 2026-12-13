@@ -69,6 +69,7 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
 + (void)playIde:(NSString*)ide ipl:(NSString*)ipl img:(NSString*)img cols:(NSArray<NSString*>*)cols
               x:(double)x y:(double)y z:(double)z interior:(NSInteger)interior
               dff:(NSString*)dff txd:(NSString*)txd ifp:(NSString*)ifp
+              vehicleDff:(NSString*)vehicleDff vehicleTxd:(NSString*)vehicleTxd
      completion:(void (^)(UIView*, NSError*))completion {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         try {
@@ -83,6 +84,8 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
             if(ifp&&!dff)throw std::runtime_error("Animation requires character files");
             if(ifp)(*holder)->load_animated_dff(dff.fileSystemRepresentation,txd.fileSystemRepresentation,ifp.fileSystemRepresentation);
             else if(dff)(*holder)->load_character(dff.fileSystemRepresentation,txd.fileSystemRepresentation);
+            if(bool(vehicleDff)!=bool(vehicleTxd))throw std::runtime_error("Select both vehicle files");
+            if(vehicleDff)(*holder)->load_vehicle(1,vehicleDff.fileSystemRepresentation,vehicleTxd.fileSystemRepresentation);
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSError* error=nil;
                 UIView* view=aura::make_metal_gameplay(std::move(*holder),&error);
