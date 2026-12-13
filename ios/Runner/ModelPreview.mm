@@ -1,5 +1,6 @@
 #import "ModelPreview.h"
 #include "aura/world.hpp"
+#include "aura/gameplay_session.hpp"
 #include "../../native/platform/ios/mesh_preview_metal.hpp"
 
 #include <fstream>
@@ -64,5 +65,28 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
         return aura::preview_world_files(ide.fileSystemRepresentation,
                                          ipl.fileSystemRepresentation, img.fileSystemRepresentation);
     }, completion);
+}
++ (void)playIde:(NSString*)ide ipl:(NSString*)ipl img:(NSString*)img cols:(NSArray<NSString*>*)cols
+              x:(double)x y:(double)y z:(double)z interior:(NSInteger)interior
+     completion:(void (^)(UIView*, NSError*))completion {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        try {
+            if(cols.count==0 || cols.count>32 || interior<0 || interior>255)
+                throw std::runtime_error("Invalid gameplay assets");
+            std::vector<std::string> paths;
+            for(NSString* col in cols) paths.emplace_back(col.fileSystemRepresentation);
+            auto holder=std::make_shared<std::unique_ptr<aura::GameplaySession>>(
+                std::make_unique<aura::GameplaySession>(ide.fileSystemRepresentation,ipl.fileSystemRepresentation,
+                    img.fileSystemRepresentation,paths,std::array<double,3>{x,y,z},static_cast<unsigned>(interior)));
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSError* error=nil;
+                UIView* view=aura::make_metal_gameplay(std::move(*holder),&error);
+                completion(view,error);
+            });
+        } catch(const std::exception& e) {
+            NSString* message=[NSString stringWithUTF8String:e.what()] ?: @"Gameplay loading failed.";
+            dispatch_async(dispatch_get_main_queue(), ^{completion(nil,makeError(message));});
+        }
+    });
 }
 @end
