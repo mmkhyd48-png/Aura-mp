@@ -78,11 +78,14 @@ struct Scene {
     std::vector<Mesh> meshes;
     std::vector<Frame> frames;
     std::vector<Atomic> atomics;
+    std::vector<std::size_t> skin_frames;
 };
 
 std::array<double, 3> transform_point(const Transform& transform, const std::array<double, 3>& point);
 void resolve_frame_worlds(std::vector<Frame>& frames);
 std::vector<Mesh> read_dff(Bytes file);
 Scene read_dff_scene(Bytes file);
+// Borrowed payload; valid only while file storage remains alive.
+Bytes find_dff_skin(Bytes file,std::size_t mesh);
 std::vector<Texture> read_txd(Bytes file);
 }  // namespace aura::rw
