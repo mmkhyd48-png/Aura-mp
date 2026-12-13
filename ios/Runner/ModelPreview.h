@@ -11,7 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)playIde:(NSString*)ide ipl:(NSString*)ipl img:(NSString*)img cols:(NSArray<NSString*>*)cols
               x:(double)x y:(double)y z:(double)z interior:(NSInteger)interior
               dff:(NSString* _Nullable)dff txd:(NSString* _Nullable)txd ifp:(NSString* _Nullable)ifp
+              vehicleDff:(NSString* _Nullable)vehicleDff vehicleTxd:(NSString* _Nullable)vehicleTxd
      completion:(void (^)(UIView* _Nullable, NSError* _Nullable))completion
-    NS_SWIFT_NAME(play(ide:ipl:img:cols:x:y:z:interior:dff:txd:ifp:completion:));
+    NS_SWIFT_NAME(play(ide:ipl:img:cols:x:y:z:interior:dff:txd:ifp:vehicleDff:vehicleTxd:completion:));
 @end
 NS_ASSUME_NONNULL_END
