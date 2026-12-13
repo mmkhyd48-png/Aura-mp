@@ -3,7 +3,6 @@ package com.auramp.launcher
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
-import android.view.MotionEvent
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -35,17 +34,6 @@ class GameplayActivity : Activity() {
                         gameView = view
                         root.removeAllViews()
                         root.addView(view, FrameLayout.LayoutParams(-1, -1))
-                        val jump = Button(this).apply {
-                            text = "Jump"
-                            setOnTouchListener { _, event ->
-                                when (event.actionMasked) {
-                                    MotionEvent.ACTION_DOWN -> view.setJump(true)
-                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.setJump(false)
-                                }
-                                true
-                            }
-                        }
-                        root.addView(jump, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
                         root.addView(Button(this).apply {
                             text = "Exit"
                             setOnClickListener { finish() }
