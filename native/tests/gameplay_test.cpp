@@ -1,4 +1,4 @@
-#include "aura/gameplay.hpp"
+#include "aura/gameplay_world.hpp"
 #include <limits>
 #include <stdexcept>
 
@@ -7,6 +7,12 @@ static void check(bool ok) { if (!ok) throw std::runtime_error("Gameplay regress
 static bool near(double a, double b) { return std::abs(a-b)<1e-8; }
 int main() {
     GroundCollision ground;
+    WorldObject distant{};
+    distant.interior=1;
+    GameplayWorld world({distant},{},{},ground,{{0,0,0},0,false},0);
+    check(world.resident_count()==0);
+    world.update({0,1,0,false},0.1);
+    check(near(world.walker().feet[0],0.35));
     GameplayController forward({{0,0,0},0,false});
     forward.update(ground,{0,1,0,false},0.1);
     check(near(forward.walker().feet[0],0.35));
