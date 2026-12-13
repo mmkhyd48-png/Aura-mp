@@ -10,6 +10,7 @@ struct GameplayInput {
     bool jump = false;
     bool sprint = false, crouch = false;
     bool jump_edge = false;
+    bool enter_exit = false;
 };
 
 enum class Locomotion { idle, walk, sprint, crouch_idle, crouch_walk, airborne };
