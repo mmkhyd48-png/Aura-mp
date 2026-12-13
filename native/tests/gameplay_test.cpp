@@ -28,8 +28,12 @@ int main() {
     check(input.consume().jump_edge);
     input.stance(true,true);
     check(input.consume().crouch);
+    input.jump(false);
+    input.jump(true);
+    input.enter_exit();
     input.reset();
-    check(!input.consume().sprint && !input.consume().crouch && !input.consume().jump);
+    const auto reset = input.consume();
+    check(!reset.sprint && !reset.crouch && !reset.jump && !reset.jump_edge && !reset.enter_exit);
     check(near(input.consume().forward,0));
     input.configure(0.2,2);
     input.movement(0.1,0);
@@ -73,6 +77,7 @@ int main() {
     distant.interior=1;
     GameplayWorld world({distant},{},{},ground,{{0,0,0},0,false},0);
     check(world.resident_count()==0);
+    check(world.frame().batches.empty());
     world.update({0,1,0,false},0.1);
     check(near(world.walker().feet[0],0.35));
     GameplayController forward({{0,0,0},0,false});

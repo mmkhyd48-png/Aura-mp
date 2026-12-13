@@ -26,6 +26,8 @@
 		A0A240000000000000000007 = {isa = PBXBuildFile; fileRef = A0A230000000000000000007; };
 		A0A240000000000000000009 = {isa = PBXBuildFile; fileRef = A0A230000000000000000009; };
 		A0A240000000000000000008 = {isa = PBXBuildFile; fileRef = A0A230000000000000000008; };
+		A0A240000000000000000010 = {isa = PBXBuildFile; fileRef = A0A230000000000000000010; };
+		A0A240000000000000000011 = {isa = PBXBuildFile; fileRef = A0A230000000000000000011; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +81,8 @@
 		A0A230000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/BinaryIpl.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/ColBounds.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/collision.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/animation.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/IfpAnim.cpp"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -149,6 +153,8 @@
 				A0A230000000000000000006,
 				A0A230000000000000000007,
 				A0A230000000000000000009,
+				A0A230000000000000000010,
+				A0A230000000000000000011,
 				A0A230000000000000000008,
 				A0A230000000000000000003,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
@@ -319,6 +325,8 @@
 				A0A240000000000000000006,
 				A0A240000000000000000007,
 				A0A240000000000000000009,
+				A0A240000000000000000010,
+				A0A240000000000000000011,
 				A0A240000000000000000008,
 				A0A240000000000000000003,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,

@@ -6,6 +6,8 @@
 #import <UIKit/UIKit.h>
 #endif
 #include <memory>
+#include <algorithm>
+#include <cmath>
 #include <chrono>
 #include "aura/gameplay_session.hpp"
 #include "aura/control_layout.hpp"
@@ -26,6 +28,7 @@
     UILabel* _crouchLabel;
     UILabel* _vehicleLabel;
     BOOL _driving;
+    BOOL _resumeAfterInactive;
     CGFloat _lookX;
     UIButton* _settingsButton;
 #endif
@@ -149,6 +152,10 @@ static void previewError(NSError** error, NSString* message) {
     self.preferredFramesPerSecond = 30;
 #if TARGET_OS_IOS
     self.multipleTouchEnabled = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayInactive:)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayActive:)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
     _stickBase = [[UIView alloc] initWithFrame:CGRectMake(0,0,104,104)];
     _stickBase.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.45];
     _stickBase.layer.cornerRadius = 52;
@@ -186,6 +193,22 @@ static void previewError(NSError** error, NSString* message) {
 }
 
 #if TARGET_OS_IOS
+- (void)gameplayInactive:(NSNotification*)note {
+    (void)note;
+    if (!_game) return;
+    _resumeAfterInactive = !self.paused;
+    self.paused = YES;
+    _moveTouch=nil; _lookTouch=nil; _jumpTouch=nil; _sprintTouch=nil; _crouchTouch=nil;
+    _game->input().reset();
+    _stickKnob.center=CGPointMake(52,52);
+}
+- (void)gameplayActive:(NSNotification*)note {
+    (void)note;
+    if (!_resumeAfterInactive) return;
+    _resumeAfterInactive = NO;
+    _last = std::chrono::steady_clock::now();
+    self.paused = NO;
+}
 - (UILabel*)stanceLabel:(NSString*)title {
     UILabel* label=[[UILabel alloc] initWithFrame:CGRectMake(0,0,64,64)];
     label.text=title; label.textColor=UIColor.whiteColor; label.textAlignment=NSTextAlignmentCenter;

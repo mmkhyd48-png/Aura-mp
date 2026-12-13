@@ -25,7 +25,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         if(closed||driving==reportedDriving)return;
         driving=reportedDriving;layout=driving?driveLayout:footLayout;
         moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;
-        submit(0);invalidate();
+        game.resetInput();invalidate();
     }
     private float stickX(){return layout[0]*getWidth();}
     private float stickY(){return layout[1]*getHeight();}
@@ -109,10 +109,19 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
             if(id==jumpId){jumpId=-1;jump=false;}
         }else if(action==MotionEvent.ACTION_CANCEL){
             moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;
+            game.resetInput();
+            invalidate();
+            return true;
         }
         submit(yaw);
         invalidate();
         return true;
+    }
+    public void toggleVehicle() {
+        if (!closed) try { game.toggleVehicle(); }
+        catch (IllegalStateException error) {
+            if (!closed) android.util.Log.e("AuraGameplay", "Vehicle input failed", error);
+        }
     }
     public void setJump(boolean pressed){jump=pressed;submit(0);}
     private void submit(double yaw){
@@ -120,7 +129,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
         catch(IllegalStateException e){if(!closed)throw e;}
     }
     @Override public void onPause(){
-        moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;submit(0);invalidate();
+        moveId=lookId=jumpId=sprintId=crouchId=-1;strafe=forward=0;jump=false;game.resetInput();invalidate();
         super.onPause();
     }
     @Override public void close(){closed=true;game.close();}

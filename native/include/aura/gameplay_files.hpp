@@ -103,13 +103,14 @@ public:
         const auto geometry=read(dff,16*1024*1024);
         const auto dictionary=read(txd,32*1024*1024);
         const auto scene=rw::read_dff_scene({geometry.data(),geometry.size()});
+        auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
         rw::Mesh merged;
         merged.has_uv=true;merged.has_normals=true;
         for(const auto& atomic:scene.atomics){
             const auto& mesh=scene.meshes.at(atomic.mesh);
             const auto& transform=scene.frames.at(atomic.frame).world;
             if(merged.vertices.size()+mesh.vertices.size()>65536||
-               merged.materials.size()+mesh.materials.size()>65535||
+               merged.materials.size()+std::max<std::size_t>(1,mesh.materials.size())>65536||
                merged.triangles.size()+mesh.triangles.size()>1000000)
                 throw std::runtime_error("Vehicle mesh exceeds limits");
             const auto base=merged.vertices.size(),material=merged.materials.size();
@@ -125,14 +126,18 @@ public:
             }
             for(auto t:mesh.triangles){
                 for(auto& index:t.indices)index=static_cast<std::uint16_t>(index+base);
-                t.material=static_cast<std::uint16_t>(t.material+material);
+                t.material=static_cast<std::uint16_t>(material+(mesh.materials.empty()?0:t.material));
                 merged.triangles.push_back(t);
             }
-            merged.materials.insert(merged.materials.end(),mesh.materials.begin(),mesh.materials.end());
+            if(mesh.materials.empty()) {
+                merged.materials.push_back({textures.empty() ? "" : textures.front().name});
+            } else {
+                merged.materials.insert(merged.materials.end(),mesh.materials.begin(),mesh.materials.end());
+            }
         }
         if(merged.vertices.empty()||merged.triangles.empty())throw std::runtime_error("Empty vehicle");
         world_->spawn_vehicle(id,world_->nearby_vehicle_spawn(),std::move(merged),
-            rw::read_txd({dictionary.data(),dictionary.size()}));
+            std::move(textures));
     }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}

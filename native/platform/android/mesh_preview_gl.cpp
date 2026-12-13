@@ -91,14 +91,14 @@ void draw_gl_preview(const PreviewScene& scene, int width, int height, bool pers
     resources.vertex = shader(GL_VERTEX_SHADER, R"(#version 300 es
 layout(location=0) in vec4 point;
 layout(location=1) in vec4 attributes;
-out vec2 uv;
-out float light;
+out mediump vec2 uv;
+out mediump float light;
 void main() { uv = attributes.xy; light = attributes.z; gl_Position = point; }
 )");
     resources.fragment = shader(GL_FRAGMENT_SHADER, R"(#version 300 es
 precision mediump float;
-in vec2 uv;
-in float light;
+in mediump vec2 uv;
+in mediump float light;
 uniform sampler2D atlas;
 out vec4 color;
 void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }

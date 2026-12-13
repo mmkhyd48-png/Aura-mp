@@ -1,5 +1,14 @@
 # Aura MP project status
 
+## Gameplay branch verification
+
+- Baseline `eba63be` on `native/gameplay-controller`. Local Release and ASan/UBSan CTest passed all four suites. Flutter analysis and all five Flutter tests passed. Android ARM64 CMake linked the GLES/JNI library and its methods matched the javac-generated declarations.
+- A synthetic end-to-end session opened IDE/IPL/IMG/COL inputs, spawned on collision geometry, moved with ground contact, and emitted world, static actor and vehicle draw batches. Separate host tests exercised skinning, input, animation blend and control layout. This is CPU-side verification.
+- Repaired missing animation/IFP source membership in the iOS Runner, Android cancel/pause input resets and closed-session vehicle actions, iOS inactive input/timing reset, GLES shader varying precision, mixed vehicle materials and empty-residency frame handling.
+- No Apple SDK or device is available on this Linux machine. Runner source membership was checked, but Xcode compile/link and Metal execution remain unverified. Android gameplay rendering, actual assets, mobile lifecycle and touch overlays also need device testing.
+- Pending functionality includes wall collision, vehicle suspension and reverse, animation clip verification against real assets, multiple IMG archives, and a playable multiplayer backend. The existing collision importer scans each COL for every matching placement and is a known loading cost.
+
+
 ## Gameplay controller branch
 
 Added a portable camera-relative walker controller, edge-triggered jump input, follow camera and GameplayWorld session that refreshes existing world residency around the walker and prepares perspective frames. GameplayFiles now owns one IMG stream/index, reads bounded IDE/IPL and explicitly supplied COL files, and validates a walkable spawn before creating the session. Automatic COL discovery, efficient collision indexing and multi-archive loading remain pending. Registered host regression tests in CTest; these new tests have not yet been executed. No mobile input, collision asset discovery, character mesh rendering, skinning or device gameplay is claimed. Existing preview renderers remain unchanged.

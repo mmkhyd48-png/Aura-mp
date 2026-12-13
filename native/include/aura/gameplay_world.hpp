@@ -105,7 +105,8 @@ public:
     void clear_character() { transition_from_.reset(); animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
     PreviewScene frame() const {
         const auto camera = this->camera();
-        auto result=window_.prepare_preview(objects_, &camera);
+        auto result=window_.residents().empty() ? PreviewScene{} :
+            window_.prepare_preview(objects_, &camera);
         for(const auto& item:vehicles_.vehicles()) {
             const auto& v=item.second;
             if(std::hypot(v.position[0]-camera.eye[0],v.position[1]-camera.eye[1])>limits_.radius)continue;

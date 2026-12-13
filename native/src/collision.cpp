@@ -107,9 +107,9 @@ std::optional<GroundHit> GroundCollision::trace(double x, double y, double top, 
         if (std::abs(area) < 1e-12) return;
         const auto px = x-a[0], py = y-a[1];
         const auto u = (px*vy-py*vx)/area, v = (ux*py-uy*px)/area;
-        if (u < 0 || v < 0 || u+v > 1) return;
+        if (!(u >= 0 && v >= 0 && u+v <= 1)) return;
         const auto height = a[2]+u*uz+v*vz;
-        if (height > top || height < bottom || (hit && height <= hit->height)) return;
+        if (!(height >= bottom && height <= top) || (hit && height <= hit->height)) return;
         std::array<double, 3> normal{uy*vz-uz*vy, uz*vx-ux*vz, area};
         const auto length = std::hypot(normal[0], normal[1], normal[2]);
         if (!std::isfinite(length)) return;

@@ -17,6 +17,10 @@ public final class GameplayNative implements AutoCloseable {
         if (handle == 0) throw new IllegalStateException("Gameplay session closed");
         return handle;
     }
+    public synchronized void resetInput() {
+        if (handle != 0) resetControls(handle);
+    }
+    private static native void resetControls(long handle);
     public synchronized void submit(double strafe, double forward, double yaw, boolean jump, boolean sprint, boolean crouch) {
         controls(requireHandle(), strafe, forward, yaw, jump, sprint, crouch);
     }

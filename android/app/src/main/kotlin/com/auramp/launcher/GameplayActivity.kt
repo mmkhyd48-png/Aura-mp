@@ -78,7 +78,7 @@ class GameplayActivity : Activity() {
                         if (intent.hasExtra("vehicleDff") && intent.getStringExtra("vehicleDff") != null) {
                             root.addView(Button(this).apply {
                                 text = "Enter / Exit vehicle"
-                                setOnClickListener { game.toggleVehicle() }
+                                setOnClickListener { view.toggleVehicle() }
                             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
                         }
                         if (!resumed) view.onPause()
