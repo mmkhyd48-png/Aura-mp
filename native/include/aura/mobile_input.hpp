@@ -23,6 +23,10 @@ public:
         if(pressed&&!held_)pending_=true;
         held_=pressed;
     }
+    void stance(bool sprint,bool crouch) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        input_.sprint=sprint; input_.crouch=crouch;
+    }
     GameplayInput consume() {
         std::lock_guard<std::mutex> lock(mutex_);
         auto result=input_;
