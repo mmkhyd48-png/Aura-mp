@@ -23,7 +23,12 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 ## Multiplayer milestone — SA-MP transport foundation
 - Added `aura::SampConnection`, a portable POSIX UDP implementation of the RakNet offline handshake used by SA-MP/open.mp. It validates the magic, response IDs and negotiated MTU, exposes explicit disconnected/requesting/connected states, applies a bounded timeout, and closes sockets on every failure path.
 - Added a controlled loopback UDP peer in `native/tests/samp_connection_test.cpp`. All five native CTest suites pass locally, including the handshake lifecycle. The Android NDK ARM64 build also compiles and links the transport alongside the existing GLES preview.
-- This milestone establishes transport connectivity only. It does not claim SA-MP login, RPC decoding, player or vehicle synchronization, chat, dialogs, custom models, or production-server compatibility. Those layers remain next.
+- This first transport milestone did not claim SA-MP login, RPC decoding, player or vehicle synchronization, chat, dialogs, custom models, or production-server compatibility. The connected-session milestone below now covers tested fixture paths for login and RPC decoding.
+
+## Connected session milestone
+- Added `SampSessionCodec` for bounded connected RakNet frames, sequence de-duplication, reliable RPC envelopes, ACK/NACK classification and MTU checks. Added `SampClientSession` to send the SA-MP login RPC payload after the offline handshake and poll decoded events.
+- Added controlled local-server coverage for handshake, login transmission, RPC decoding and a synthetic player-spawn event. Remote spawn state can be applied through `GameplaySession::apply_remote_player` and is rendered with the existing character mesh when one is loaded.
+- All five native CTest suites pass, and the Android NDK ARM64 GLES target still compiles and links. The test login and spawn body are controlled fixtures. A real SA-MP/open.mp server has not been connected, so authentication, revision-specific RPC layouts and live synchronization remain unverified.
 
 ## Remaining major milestones
 - Actual playable world, collision and vehicle physics, mobile HUD/minimap, customization and asset discovery.

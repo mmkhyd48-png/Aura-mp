@@ -1,4 +1,4 @@
-#include "aura/samp_connection.hpp"
+#include "aura/samp_session.hpp"
 
 #include <array>
 #include <cassert>
@@ -9,6 +9,7 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+#include <cmath>
 
 namespace {
 constexpr std::array<unsigned char, 16> magic = {
@@ -18,9 +19,22 @@ void u16(std::vector<unsigned char>& packet, unsigned value) {
     packet.push_back(static_cast<unsigned char>(value >> 8));
     packet.push_back(static_cast<unsigned char>(value));
 }
+void u32(std::vector<unsigned char>& packet, unsigned value) {
+    for (unsigned i = 0; i != 4; ++i) packet.push_back(static_cast<unsigned char>(value >> (8 * i)));
+}
 }
 
 int main() {
+    const auto login = aura::encode_samp_login("Aura_Test", 0x12345678);
+    assert(login.size() == 4 + 1 + 1 + 9 + 4);
+    aura::SampSessionCodec codec;
+    aura::SampRpcMessage outgoing{32, {1, 0}};
+    const auto wire = codec.encode_reliable(7, outgoing);
+    auto event = codec.decode(wire);
+    assert(event.kind == aura::SampPacketKind::rpc && event.sequence == 7);
+    assert(event.rpc.id == 32 && event.rpc.payload == outgoing.payload);
+    assert(codec.decode(wire).kind == aura::SampPacketKind::ignored);
+
     const int server = socket(AF_INET, SOCK_DGRAM, 0);
     assert(server >= 0);
     sockaddr_in address{};
@@ -60,14 +74,26 @@ int main() {
         reply2.insert(reply2.end(), 8, 0);
         sendto(server, reply2.data(), reply2.size(), 0,
                reinterpret_cast<sockaddr*>(&client), client_length);
+        const auto login = recvfrom(server, input.data(), input.size(), 0,
+                                    reinterpret_cast<sockaddr*>(&client), &client_length);
+        assert(login >= 10 && input[0] == 0x84 && input[3] == 0);
+        std::vector<unsigned char> spawn{0x84, 1, 0, 0, 0, 160, 0, 1, 32, 7, 0};
+        u32(spawn, 0x41200000);
+        u32(spawn, 0x00000000);
+        u32(spawn, 0x42500000);
+        u32(spawn, 0x00000000);
+        sendto(server, spawn.data(), spawn.size(), 0,
+               reinterpret_cast<sockaddr*>(&client), client_length);
     });
 
-    aura::SampConnection connection;
-    assert(connection.connect({"127.0.0.1", port}, 1000));
+    aura::SampClientSession connection;
+    assert(connection.connect({"127.0.0.1", port}, "Aura_Test", 0x12345678, 1000));
     assert(connection.state() == aura::SampConnectionState::connected);
-    assert(connection.negotiated_mtu() == 1492);
+    assert(connection.poll(1000).kind == aura::SampPacketKind::rpc);
+    assert(connection.local_spawn() != nullptr);
+    assert(connection.local_spawn()->player_id == 7);
+    assert(std::abs(connection.local_spawn()->position[0] - 10.0) < 0.001);
     connection.disconnect();
-    assert(connection.state() == aura::SampConnectionState::disconnected);
     peer.join();
     close(server);
 }

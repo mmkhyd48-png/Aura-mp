@@ -102,7 +102,7 @@ bool SampConnection::connect(const SampEndpoint& endpoint, std::uint32_t timeout
     request1.insert(request1.end(), magic.begin(), magic.end());
     request1.push_back(protocol);
     request1.insert(request1.end(), max_mtu - request1.size(), 0);
-    if (send(socket_, request1.data(), request1.size(), 0) !=
+    if (::send(socket_, request1.data(), request1.size(), 0) !=
         static_cast<ssize_t>(request1.size())) {
         disconnect();
         return false;
@@ -129,7 +129,7 @@ bool SampConnection::connect(const SampEndpoint& endpoint, std::uint32_t timeout
     append_u64(request2, static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count()));
-    if (send(socket_, request2.data(), request2.size(), 0) !=
+    if (::send(socket_, request2.data(), request2.size(), 0) !=
         static_cast<ssize_t>(request2.size())) {
         disconnect();
         return false;
@@ -141,5 +141,14 @@ bool SampConnection::connect(const SampEndpoint& endpoint, std::uint32_t timeout
     }
     state_ = SampConnectionState::connected;
     return true;
+}
+
+bool SampConnection::send(const std::vector<std::uint8_t>& packet) const {
+    return socket_ >= 0 && !packet.empty() &&
+           ::send(socket_, packet.data(), packet.size(), 0) == static_cast<ssize_t>(packet.size());
+}
+
+bool SampConnection::receive(std::vector<std::uint8_t>& packet, std::uint32_t timeout_ms) const {
+    return socket_ >= 0 && receive_packet(socket_, packet, timeout_ms);
 }
 } // namespace aura

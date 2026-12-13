@@ -1,6 +1,7 @@
 #pragma once
 #include "aura/gameplay_files.hpp"
 #include "aura/mobile_input.hpp"
+#include "aura/samp_session.hpp"
 
 namespace aura {
 // Host owns this session. Only input methods may be called from the UI thread;
@@ -50,6 +51,10 @@ public:
     }
     PreviewScene frame() const {return files_.world().frame();}
     WalkerState player() const {return files_.world().walker();}
+    void apply_remote_player(const SampPlayerSpawn& spawn) {
+        files_.world().apply_remote_player(spawn.player_id, spawn.position, spawn.yaw);
+    }
+    void remove_remote_player(std::uint16_t id) { files_.world().remove_remote_player(id); }
 private:
     GameplayFiles files_;
     MobileInput input_;

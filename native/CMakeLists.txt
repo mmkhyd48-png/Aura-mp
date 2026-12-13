@@ -31,7 +31,7 @@ if(APPLE)
     target_link_libraries(aura_metal_preview PUBLIC aura_resources "-framework Metal" "-framework MetalKit")
 endif()
 
-add_library(aura_network STATIC src/samp_connection.cpp)
+add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp)
 target_compile_features(aura_network PUBLIC cxx_std_17)
 target_include_directories(aura_network PUBLIC include)
 set_target_properties(aura_network PROPERTIES POSITION_INDEPENDENT_CODE ON)

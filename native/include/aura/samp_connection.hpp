@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace aura {
 
@@ -28,6 +29,8 @@ public:
     SampConnection& operator=(const SampConnection&) = delete;
 
     bool connect(const SampEndpoint& endpoint, std::uint32_t timeout_ms = 2000);
+    bool send(const std::vector<std::uint8_t>& packet) const;
+    bool receive(std::vector<std::uint8_t>& packet, std::uint32_t timeout_ms) const;
     void disconnect() noexcept;
     SampConnectionState state() const noexcept { return state_; }
     std::uint16_t negotiated_mtu() const noexcept { return mtu_; }

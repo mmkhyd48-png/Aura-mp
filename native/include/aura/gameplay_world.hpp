@@ -17,6 +17,11 @@ struct GameplayWorldLimits {
 // must outlive the session. Call from a single host/render thread.
 class GameplayWorld {
 public:
+    struct RemotePlayer {
+        std::uint16_t id = 0;
+        std::array<double, 3> position{};
+        float yaw = 0;
+    };
     GameplayWorld(std::vector<WorldObject> objects,
                   std::vector<WorldArchiveSource> archives,
                   TextureParents parents, GroundCollision ground,
@@ -103,6 +108,18 @@ public:
         character_textures_=std::move(textures); animation_time_=0;
     }
     void clear_character() { transition_from_.reset(); animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
+    void apply_remote_player(std::uint16_t id, std::array<double,3> position, float yaw) {
+        if (!std::all_of(position.begin(), position.end(), [](double value){ return std::isfinite(value); }) ||
+            !std::isfinite(yaw)) throw std::runtime_error("Invalid remote player state");
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
+            [id](const RemotePlayer& player){ return player.id == id; });
+        if (found == remote_players_.end()) remote_players_.push_back({id,position,yaw});
+        else { found->position = position; found->yaw = yaw; }
+    }
+    void remove_remote_player(std::uint16_t id) {
+        remote_players_.erase(std::remove_if(remote_players_.begin(), remote_players_.end(),
+            [id](const RemotePlayer& player){ return player.id == id; }), remote_players_.end());
+    }
     PreviewScene frame() const {
         const auto camera = this->camera();
         auto result=window_.residents().empty() ? PreviewScene{} :
@@ -115,6 +132,10 @@ public:
         }
         if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
         else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        for(const auto& remote : remote_players_) {
+            if(std::hypot(remote.position[0]-camera.eye[0],remote.position[1]-camera.eye[1])>limits_.radius) continue;
+            if(character_) append_character_preview(result,character_preview(*character_,character_textures_,remote.position,remote.yaw,camera));
+        }
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
@@ -145,5 +166,6 @@ private:
     static constexpr double transition_duration_=0.15;
     std::optional<rw::Mesh> transition_from_;
     std::vector<rw::Texture> character_textures_;
+    std::vector<RemotePlayer> remote_players_;
 };
 }
