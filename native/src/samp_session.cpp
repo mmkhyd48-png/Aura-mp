@@ -446,6 +446,12 @@ bool SampClientSession::send_dialog_response(const SampDialogResponse& response)
     return send_rpc({62, std::move(body)});
 }
 
+bool SampClientSession::send_textdraw_selection(std::uint16_t id, bool player_textdraw) {
+    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing || id >= 2304) return false;
+    const auto wire_id = static_cast<std::uint16_t>(id + (player_textdraw ? 2304 : 0));
+    return send_rpc({83, {static_cast<std::uint8_t>(wire_id), static_cast<std::uint8_t>(wire_id >> 8)}});
+}
+
 std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::uint8_t max_attempts) {
     if (interval_ms == 0 || max_attempts == 0) return 0;
     const auto now = std::chrono::steady_clock::now();

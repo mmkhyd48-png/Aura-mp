@@ -112,6 +112,7 @@ public:
     std::optional<SampPlayerSpawn> take_spawn() { return std::exchange(approved_spawn_, {}); }
     bool send_chat(const char* message);
     bool send_dialog_response(const SampDialogResponse& response);
+    bool send_textdraw_selection(std::uint16_t id, bool player_textdraw = false);
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,
                                std::uint8_t max_attempts = 3);
     void disconnect() noexcept;

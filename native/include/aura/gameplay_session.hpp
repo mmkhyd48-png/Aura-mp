@@ -183,6 +183,9 @@ public:
     bool send_samp_dialog_response(const SampDialogResponse& response) {
         return network_->send_dialog_response(response);
     }
+    bool select_samp_textdraw(std::uint16_t id, bool player_textdraw = false) {
+        return network_->send_textdraw_selection(id, player_textdraw);
+    }
     std::optional<SampTextDraw> take_samp_textdraw() {
         if (textdraws_.empty()) return std::nullopt;
         auto result = std::move(textdraws_.front()); textdraws_.pop_front(); return result;
