@@ -234,3 +234,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added authoritative packet-211 passenger encoding and `SampClientSession::send_passenger_sync`, with a round-trip synthetic fixture covering IDs, seat/drive-by word, direct compressed health/armour bytes, keys and position. This provides the outgoing synchronization path; local seat selection and physical seat animations still require vehicle-model seat metadata.
 - Added an iOS `AVAudioSourceNode` bridge that pulls interleaved PCM from the existing shared `RadioStream` APIs into `AVAudioEngine`, with lifecycle cleanup. It is source-integrated but awaits Apple SDK/device compilation; Android playback remains unchanged.
 - Native suites pass 10/10, Flutter analyze/tests pass, and the rebuilt ARM64 debug APK SHA-256 is `07b7c73514bd87a0f6457b3262d1f7d8bb2e7f728dd36b5f1f3f41d4570bedba`.
+
+## Local passenger gameplay milestone
+- Added seat-aware passenger occupancy to `VehiclePool` (bounded seats 1–3), local passenger enter/exit state and shared world queries. Gameplay ticks now compute a side-seat position and send authoritative packet 211 through the existing legacy transport while preserving driver packet 200 behavior.
+- Added packet-211 encoder coverage and retained the existing passenger decoder fixture. Native suites pass 10/10; Flutter analyze/tests pass; ARM64 debug APK SHA-256 is `d32612f955bac0f15aa38183a06cd144a46af24d3f7e38d6644995df9d916aac`.
+- Seat transforms are conservative side offsets because stock vehicle DFF seat-frame conventions are not present in all lawful assets; detailed per-model seat bones and passenger animation remain device/asset dependent.

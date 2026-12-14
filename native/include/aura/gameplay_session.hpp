@@ -50,6 +50,7 @@ public:
         files_.load_vehicle(id,dff,txd);
     }
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
+    bool toggle_passenger(){return files_.world().toggle_passenger();}
     bool driving() const{return files_.world().driving();}
     bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
     bool open_radio_track(std::size_t track) { return radio_.openTrack(radio_table_, track); }
@@ -121,6 +122,18 @@ public:
                 const auto health = vehicle_health_.find(*driver);
                 if (health != vehicle_health_.end()) vehicle.vehicle_health = health->second;
                 network_->send_vehicle_sync(vehicle);
+            } else if (world.passenger_vehicle()) {
+                const auto& vehicle = world.vehicle(*world.passenger_vehicle());
+                const auto side = world.passenger_seat() % 2 ? 1.0 : -1.0;
+                SampPassengerSync passenger;
+                passenger.player_id = 0;
+                passenger.vehicle_id = static_cast<std::uint16_t>(*world.passenger_vehicle());
+                passenger.drive_by_seat_weapon = world.passenger_seat();
+                passenger.position = {static_cast<float>(vehicle.position[0] - side * std::sin(vehicle.yaw)),
+                                      static_cast<float>(vehicle.position[1] + side * std::cos(vehicle.yaw)),
+                                      static_cast<float>(vehicle.position[2] + 1.0)};
+                passenger.left_right = snapshot.left_right; passenger.up_down = snapshot.up_down; passenger.keys = snapshot.keys;
+                network_->send_passenger_sync(passenger);
             } else {
                 network_->send_foot_sync(snapshot);
             }

@@ -262,7 +262,7 @@ std::optional<SampPassengerSync> decode_samp_passenger_sync(const std::uint8_t* 
 }
 
 std::vector<std::uint8_t> encode_samp_passenger_sync(const SampPassengerSync& sync) {
-    if (!sync.player_id || !sync.vehicle_id || !valid_position(sync.position)) return {};
+    if (!sync.vehicle_id || !valid_position(sync.position)) return {};
     ClientWriter writer;
     writer.packet.reserve(27);
     writer.append(samp_passenger_sync_id, 1);

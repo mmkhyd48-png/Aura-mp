@@ -20,11 +20,26 @@ public:
     }
     void forget(Id id) {
         if (driver_ == id) driver_.reset();
+        forget_passenger(id);
         vehicles_.erase(id);
     }
     void select_driver(std::optional<Id> id) {
         if (!id || vehicles_.count(*id)) driver_ = id;
     }
+    bool enter_passenger(const std::array<double,3>& feet, std::uint8_t seat = 1) {
+        if (driver_ || passenger_) return false;
+        double nearest = 3; std::optional<Id> candidate;
+        for (const auto& item : vehicles_) {
+            const auto& p = item.second.position;
+            const auto distance = std::hypot(p[0]-feet[0], p[1]-feet[1], p[2]-feet[2]);
+            if (distance < nearest && std::abs(item.second.speed) < 1) { nearest = distance; candidate = item.first; }
+        }
+        if (!candidate) return false;
+        passenger_ = *candidate; passenger_seat_ = std::clamp<std::uint8_t>(seat, 1, 3); return true;
+    }
+    std::optional<Id> passenger() const { return passenger_; }
+    std::uint8_t passenger_seat() const { return passenger_seat_; }
+    void exit_passenger() { passenger_.reset(); passenger_seat_ = 0; }
     bool set_remote_pose(Id id, const std::array<double, 3>& position, double heading) {
         auto found = vehicles_.find(id);
         if (driver_ == id || found == vehicles_.end()) return false;
@@ -70,9 +85,12 @@ public:
         if(driver_)step_vehicle(vehicles_.at(*driver_),ground,input,seconds);
     }
     std::optional<Id> driver() const{return driver_;}
+    void forget_passenger(Id id) { if (passenger_ == id) exit_passenger(); }
     const std::map<Id,VehicleState>& vehicles() const{return vehicles_;}
 private:
     std::map<Id,VehicleState> vehicles_;
     std::optional<Id> driver_;
+    std::optional<Id> passenger_;
+    std::uint8_t passenger_seat_ = 0;
 };
 }

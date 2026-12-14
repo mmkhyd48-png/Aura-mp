@@ -155,6 +155,13 @@ public:
             });
     }
     bool driving() const {return vehicles_.driver().has_value();}
+    bool passenger() const { return vehicles_.passenger().has_value(); }
+    std::optional<VehiclePool::Id> passenger_vehicle() const { return vehicles_.passenger(); }
+    std::uint8_t passenger_seat() const { return vehicles_.passenger_seat(); }
+    bool toggle_passenger() {
+        if (vehicles_.passenger()) { vehicles_.exit_passenger(); return true; }
+        return controller_.walker().grounded && vehicles_.enter_passenger(controller_.walker().feet);
+    }
     PreviewCamera camera() const {
         if(!driving())return controller_.camera();
         const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
