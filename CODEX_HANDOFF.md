@@ -65,6 +65,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - The adapter is opt-in, so existing vehicles and multiplayer state interfaces remain source-compatible. `aura_world` links the MIT physics target for the gameplay runtime.
 - The focused adapter test initializes the upstream model through `aura::step_vehicle`, while the upstream regression still covers acceleration, wheel contact and braking. All six native CTest suites pass. Android ARM64 native linkage also passes.
 - Handling-data loading is available through the imported `HandlingCfg` parser, but no automatic vehicle-model-to-handling lookup has been introduced yet. Environmental imports remain deferred until this adapter is exercised with lawful handling data.
+- Imported openSA MIT `Timecyc` and `WaterDat` parsers as `aura_opensa_environment`, with a bounded synthetic test for weather-key sampling and water polygons. This is the first environmental reuse slice and remains data-only until the renderer consumes user-provided files.
 
 ## Updated upstream investigation
 - Almamu/gtasa-android-matching reports fully matching tracked Android code; investigate platform abstraction and licensing/provenance before selecting it as an engine backend. Do not assume iOS support or redistribution rights.

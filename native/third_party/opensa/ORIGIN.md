@@ -5,3 +5,5 @@ ColBounds was added from the same pinned revision. Aura uses the COL2/3/4 triang
 The ANP3 IFP reader also comes from the pinned openSA revision. Aura adds a size-bounded clip adapter and its own pose sampler. No animation data is bundled.
 
 `Handling.h/.cpp` and `VehiclePhysics.h/.cpp` are imported from the same MIT revision. The rigid-body implementation remains under the `vp` namespace and is compiled as an isolated library so Aura's existing vehicle controller remains unchanged until an adapter is validated against lawful handling data.
+
+`Timecyc.h/.cpp` and `WaterDat.h/.cpp` are imported from the same MIT revision as isolated environment-data components. They parse user-provided `timecyc.dat` and `water.dat`; no game assets are bundled.

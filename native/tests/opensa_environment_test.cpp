@@ -1,0 +1,26 @@
+#include "Timecyc.h"
+#include "WaterDat.h"
+#include <fstream>
+#include <stdexcept>
+
+int main() {
+    const auto timecyc = std::string("/tmp/aura-timecyc-fixture.txt");
+    const auto water = std::string("/tmp/aura-water-fixture.txt");
+    {
+        std::ofstream out(timecyc);
+        for (int key = 0; key < 8; ++key) {
+            for (int i = 0; i < 21; ++i) out << (20 + key + i) << ' ';
+            out << "1 2 3 10 20 30 1000 500 1 2 3 4 5 6 7 8 9 10 11\n";
+        }
+    }
+    {
+        std::ofstream out(water);
+        out << "0 0 0 1 0 0.5 0.25 10 0 0 0 1 0.5 0.25 10 10 0 0 1 0.5 0.25\n";
+    }
+    sa::Timecyc cycle;
+    if (!cycle.Load(timecyc) || cycle.NumWeathers() != 1 || !cycle.Sample(0, 6).ok)
+        throw std::runtime_error("openSA timecyc parser failed");
+    std::vector<sa::WaterPoly> polygons;
+    if (!sa::LoadWaterDat(water, polygons) || polygons.size() != 1 || polygons[0].n != 3)
+        throw std::runtime_error("openSA water parser failed");
+}
