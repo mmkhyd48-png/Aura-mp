@@ -4,6 +4,7 @@
 #include <TargetConditionals.h>
 #if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
+#import <AVFoundation/AVFoundation.h>
 #endif
 #include <memory>
 #include <algorithm>
@@ -38,6 +39,8 @@
     aura::SampEndpoint _endpoint;
     std::string _nickname;
     std::chrono::steady_clock::time_point _nextHudUpdate;
+    AVAudioEngine* _audioEngine;
+    AVAudioSourceNode* _audioSource;
 #endif
     std::chrono::steady_clock::time_point _last;
     std::vector<aura::PreviewBatch> _batches;
@@ -159,6 +162,21 @@ static void previewError(NSError** error, NSString* message) {
     self.enableSetNeedsDisplay = NO;
     self.preferredFramesPerSecond = 30;
 #if TARGET_OS_IOS
+    // The source node pulls PCM from the shared openSA decoder once a host has
+    // loaded/opened a radio track; no platform-specific decoder is duplicated.
+    _audioEngine = [[AVAudioEngine alloc] init];
+    __weak AuraMeshPreviewView* weakSelf = self;
+    _audioSource = [[AVAudioSourceNode alloc] initWithRenderBlock:^OSStatus(BOOL* isSilence, const AudioTimeStamp*, AVAudioFrameCount frames, AudioBufferList* list) {
+        AuraMeshPreviewView* strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf->_game || strongSelf->_game->radio_channels() <= 0) { *isSilence = YES; return noErr; }
+        const int channels = strongSelf->_game->radio_channels();
+        std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames) * channels);
+        const auto got = strongSelf->_game->read_radio_frames(pcm.data(), frames);
+        for (UInt32 i = 0; i < frames; ++i) for (int c = 0; c < channels; ++c)
+            static_cast<float*>(list->mBuffers[c].mData)[i] = i < got ? pcm[static_cast<std::size_t>(i) * channels + c] / 32768.0f : 0.0f;
+        *isSilence = got == 0; return noErr;
+    }];
+    if (_audioSource) { [_audioEngine attachNode:_audioSource]; [_audioEngine connect:_audioSource to:_audioEngine.mainMixerNode format:nil]; [_audioEngine startAndReturnError:nil]; }
     self.multipleTouchEnabled = YES;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayInactive:)
         name:UIApplicationWillResignActiveNotification object:nil];
@@ -532,6 +550,9 @@ static void previewError(NSError** error, NSString* message) {
     if (!_game || !label) return;
     const bool player = label.tag >= 2304;
     _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2304 : label.tag), player);
+}
+- (void)dealloc {
+    [_audioEngine stop];
 }
 @end
 

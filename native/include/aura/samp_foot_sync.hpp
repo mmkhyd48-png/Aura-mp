@@ -58,6 +58,7 @@ std::optional<SampVehicleSync> decode_samp_vehicle_sync(const std::uint8_t* body
                                                        std::size_t bit_count);
 std::optional<SampPassengerSync> decode_samp_passenger_sync(const std::uint8_t* body,
                                                             std::size_t bit_count);
+std::vector<std::uint8_t> encode_samp_passenger_sync(const SampPassengerSync& sync);
 
 // Both functions include the packet ID in the body.
 std::vector<std::uint8_t> encode_samp_foot_sync(const SampFootSync& sync);

@@ -420,6 +420,14 @@ bool SampClientSession::send_vehicle_sync(const SampVehicleSync& sync) {
     return true;
 }
 
+bool SampClientSession::send_passenger_sync(const SampPassengerSync& sync) {
+    if (!legacy_transport_ || state() != SampConnectionState::connected) return false;
+    const auto body = encode_samp_passenger_sync(sync);
+    if (body.empty() || !connection_.send(legacy::encode(send_sequence_, 6, body))) return false;
+    ++send_sequence_;
+    return true;
+}
+
 bool SampClientSession::send_foot_sync(const SampFootSync& sync) {
     if (state() != SampConnectionState::connected) return false;
     auto packet = legacy_transport_ ? encode_samp_foot_sync(sync)

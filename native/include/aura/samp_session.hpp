@@ -106,6 +106,7 @@ public:
                  std::uint32_t challenge, std::uint32_t timeout_ms = 2000);
     SampPacketEvent poll(std::uint32_t timeout_ms = 0);
     bool send_vehicle_sync(const SampVehicleSync& sync);
+    bool send_passenger_sync(const SampPassengerSync& sync);
     bool notify_vehicle(std::uint16_t id, bool entering);
     bool send_foot_sync(const SampFootSync& sync);
     SampPlayState play_state() const noexcept { return play_state_; }

@@ -175,6 +175,9 @@ public:
     bool send_samp_chat(const char* message) {
         return network_->play_state() == SampPlayState::playing && network_->send_chat(message);
     }
+    bool send_samp_passenger_sync(const SampPassengerSync& sync) {
+        return network_->send_passenger_sync(sync);
+    }
     std::string take_samp_chat() {
         if (chat_.empty()) return {};
         auto message = std::move(chat_.front());

@@ -249,8 +249,9 @@ std::optional<SampPassengerSync> decode_samp_passenger_sync(const std::uint8_t* 
     sync.player_id = reader.word();
     sync.vehicle_id = reader.word();
     sync.drive_by_seat_weapon = reader.word();
-    sync.health = static_cast<std::uint8_t>(percent(reader.byte() >> 4));
-    sync.armour = static_cast<std::uint8_t>(percent(reader.byte() & 15));
+    const auto health = reader.byte(); const auto armour = reader.byte();
+    if (health > 100 || armour > 100) return std::nullopt;
+    sync.health = health; sync.armour = armour;
     sync.left_right = reader.word();
     sync.up_down = reader.word();
     sync.keys = reader.word();
@@ -258,6 +259,23 @@ std::optional<SampPassengerSync> decode_samp_passenger_sync(const std::uint8_t* 
     if (!reader.complete() || !sync.player_id || !sync.vehicle_id ||
         !valid_position(sync.position) || !finite(sync.position)) return std::nullopt;
     return sync;
+}
+
+std::vector<std::uint8_t> encode_samp_passenger_sync(const SampPassengerSync& sync) {
+    if (!sync.player_id || !sync.vehicle_id || !valid_position(sync.position)) return {};
+    ClientWriter writer;
+    writer.packet.reserve(27);
+    writer.append(samp_passenger_sync_id, 1);
+    writer.append(sync.player_id, 2);
+    writer.append(sync.vehicle_id, 2);
+    writer.append(sync.drive_by_seat_weapon, 2);
+    writer.append(sync.health, 1);
+    writer.append(sync.armour, 1);
+    writer.append(sync.left_right, 2);
+    writer.append(sync.up_down, 2);
+    writer.append(sync.keys, 2);
+    writer.floats(sync.position);
+    return std::move(writer.packet);
 }
 
 } // namespace aura

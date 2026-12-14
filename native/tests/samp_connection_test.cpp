@@ -137,7 +137,7 @@ void check_legacy_loss_and_vehicle_sync() {
           outgoing[58] == 12 && outgoing[60] == 0x78 && outgoing.back() == 0x12);
 
     std::vector<std::uint8_t> passenger{211, 7, 0, 42, 0, 0x02, 0x01,
-                                        0xff, 0x0f, 0x34, 0x12, 0x78, 0x56,
+                                        100, 100, 0x34, 0x12, 0x78, 0x56,
                                         0xbc, 0x9a};
     const auto append_float = [&](float value) {
         std::uint32_t bits;
@@ -153,6 +153,11 @@ void check_legacy_loss_and_vehicle_sync() {
           rider->up_down == 0x5678 && rider->keys == 0x9abc &&
           rider->position == std::array<float, 3>{10, -20, 15});
     check(!aura::decode_samp_passenger_sync(passenger.data(), passenger.size() * 8 - 1));
+    aura::SampPassengerSync rider_out;
+    rider_out.player_id = 7; rider_out.vehicle_id = 42; rider_out.drive_by_seat_weapon = 0x0102;
+    rider_out.health = 100; rider_out.armour = 100; rider_out.left_right = 0x1234;
+    rider_out.up_down = 0x5678; rider_out.keys = 0x9abc; rider_out.position = {10, -20, 15};
+    check(aura::encode_samp_passenger_sync(rider_out) == passenger);
 
     aura::SampRpcMessage shown{61, {0x2a, 0x00, 2, 5, 'T', 'i', 't', 'l', 'e',
                                    2, 'O', 'K', 6, 'C', 'a', 'n', 'c', 'e', 'l',

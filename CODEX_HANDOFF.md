@@ -229,3 +229,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## iOS textdraw presentation milestone
 - Added iOS native textdraw overlays sourced from the shared `GameplaySession` queue. Textdraws are positioned in normalized view coordinates, honor selectable state, and send RPC 83 on tap; labels are bounded by a ten-second lifetime to prevent overlay leaks.
 - This Objective-C++ path is source-integrated but cannot be compiled here because no macOS/Xcode/iOS SDK is available. Android behavior remains unchanged and the ARM64 APK is still reproducibly built.
+
+## Passenger packet and iOS audio milestones
+- Added authoritative packet-211 passenger encoding and `SampClientSession::send_passenger_sync`, with a round-trip synthetic fixture covering IDs, seat/drive-by word, direct compressed health/armour bytes, keys and position. This provides the outgoing synchronization path; local seat selection and physical seat animations still require vehicle-model seat metadata.
+- Added an iOS `AVAudioSourceNode` bridge that pulls interleaved PCM from the existing shared `RadioStream` APIs into `AVAudioEngine`, with lifecycle cleanup. It is source-integrated but awaits Apple SDK/device compilation; Android playback remains unchanged.
+- Native suites pass 10/10, Flutter analyze/tests pass, and the rebuilt ARM64 debug APK SHA-256 is `07b7c73514bd87a0f6457b3262d1f7d8bb2e7f728dd36b5f1f3f41d4570bedba`.
