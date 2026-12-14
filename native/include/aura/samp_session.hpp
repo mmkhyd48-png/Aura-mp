@@ -1,6 +1,8 @@
 #pragma once
 
 #include "aura/samp_connection.hpp"
+#include "aura/samp_legacy.hpp"
+#include <deque>
 #include "aura/samp_foot_sync.hpp"
 
 #include <array>
@@ -65,6 +67,7 @@ private:
 
 class SampClientSession {
 public:
+    ~SampClientSession() { disconnect(); }
     bool connect(const SampEndpoint& endpoint, const char* nickname,
                  std::uint32_t challenge, std::uint32_t timeout_ms = 2000);
     SampPacketEvent poll(std::uint32_t timeout_ms = 0);
@@ -82,6 +85,10 @@ public:
 
 private:
     struct Pending { std::uint32_t sequence; std::vector<std::uint8_t> packet; std::uint8_t attempts; std::chrono::steady_clock::time_point sent; };
+    SampPacketEvent read_legacy(std::uint32_t timeout_ms);
+    std::deque<legacy::Message> incoming_;
+    std::deque<std::uint16_t> seen_;
+    bool legacy_transport_ = true;
     bool send_rpc(const SampRpcMessage& rpc);
     void handle_spawn_rpc(const SampRpcMessage& rpc);
     void set_play_state(SampPlayState state);

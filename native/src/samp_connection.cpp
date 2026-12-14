@@ -1,9 +1,13 @@
 #include "aura/samp_connection.hpp"
+#include "aura/samp_legacy.hpp"
+
+#include <algorithm>
 
 #include <array>
 #include <chrono>
 #include <cstring>
 #include <random>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -41,7 +45,8 @@ void append_u64(std::vector<std::uint8_t>& packet, std::uint64_t value) {
 bool receive_packet(int socket, std::vector<std::uint8_t>& packet,
                     std::uint32_t timeout_ms) {
     pollfd descriptor{socket, POLLIN, 0};
-    const int ready = poll(&descriptor, 1, static_cast<int>(timeout_ms));
+    const auto bounded = std::min<std::uint32_t>(timeout_ms, std::numeric_limits<int>::max());
+    const int ready = poll(&descriptor, 1, static_cast<int>(bounded));
     if (ready <= 0 || !(descriptor.revents & POLLIN)) return false;
     std::array<std::uint8_t, 2048> buffer{};
     const auto count = recv(socket, buffer.data(), buffer.size(), 0);
@@ -68,6 +73,9 @@ void SampConnection::disconnect() noexcept {
     if (socket_ >= 0) close(socket_);
     socket_ = -1;
     mtu_ = 0;
+    legacy_port_ = 0;
+    first_sequence_ = 0;
+    token_ = 0;
     state_ = SampConnectionState::disconnected;
 }
 
@@ -90,6 +98,11 @@ bool SampConnection::connect(const SampEndpoint& endpoint, std::uint32_t timeout
     }
     freeaddrinfo(result);
 
+    if (endpoint.transport == SampTransport::legacy) {
+        if (connect_legacy(endpoint, timeout_ms)) return true;
+        disconnect();
+        return false;
+    }
     const auto started = std::chrono::steady_clock::now();
     const auto remaining = [&]() -> std::uint32_t {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -143,9 +156,83 @@ bool SampConnection::connect(const SampEndpoint& endpoint, std::uint32_t timeout
     return true;
 }
 
+bool SampConnection::connect_legacy(const SampEndpoint& endpoint, std::uint32_t timeout_ms) {
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
+    const auto retry_interval = std::chrono::milliseconds(250);
+    legacy_port_ = endpoint.port;
+    mtu_ = 576; // Conservative local budget. The legacy exchange sends no MTU.
+    state_ = SampConnectionState::requesting_cookie;
+
+    std::vector<std::uint8_t> outbound{24, 0, 0};
+    std::vector<std::uint8_t> received;
+    auto retry = Clock::now();
+    while (Clock::now() < deadline) {
+        const auto now = Clock::now();
+        if (now >= retry) {
+            if (!send(outbound)) return false;
+            retry = now + retry_interval;
+        }
+        const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::min(deadline, retry) - now).count();
+        if (!receive(received, static_cast<std::uint32_t>(std::max<std::int64_t>(0, wait)))) continue;
+        if (state_ == SampConnectionState::requesting_cookie ||
+            state_ == SampConnectionState::requesting_connection) {
+            if (received.size() == 3 && received[0] == 26) {
+                outbound = {24, static_cast<std::uint8_t>(received[1] ^ 0x69),
+                                static_cast<std::uint8_t>(received[2] ^ 0x69)};
+                state_ = SampConnectionState::requesting_connection;
+            } else if (received.size() == 2 && received[0] == 25 && received[1] == 0) {
+                outbound = legacy::encode(first_sequence_++, 8, {11});
+                state_ = SampConnectionState::authenticating;
+            } else if (received.size() <= 2 && (received[0] == 31 || received[0] == 36)) {
+                return false;
+            } else {
+                continue;
+            }
+            retry = Clock::now();
+            continue;
+        }
+
+        const auto datagram = legacy::decode(received);
+        if (!datagram) continue;
+        if (first_sequence_ == 3 &&
+            std::any_of(datagram->acknowledgements.begin(), datagram->acknowledgements.end(),
+                        [](const auto& range) { return range.first <= 2 && range.second >= 2; })) {
+            state_ = SampConnectionState::connected;
+            return true;
+        }
+        for (const auto& message : datagram->messages) {
+            if (message.reliability >= 8 && !send(legacy::ack(message.sequence))) return false;
+            if (message.body.empty()) continue;
+            if (message.body[0] == 12 && first_sequence_ == 1) {
+                const auto response = legacy::respond_to_auth(message.body);
+                if (response.empty()) return false;
+                outbound = legacy::encode(first_sequence_++, 8, response);
+                retry = Clock::now();
+            }
+            if (message.body[0] != 34 || message.body.size() != 13 || first_sequence_ != 2) continue;
+
+            const auto& body = message.body;
+            for (unsigned i = 0; i < 4; ++i) token_ |= std::uint32_t(body[9 + i]) << (8 * i);
+            sockaddr_in remote{};
+            socklen_t length = sizeof(remote);
+            if (getpeername(socket_, reinterpret_cast<sockaddr*>(&remote), &length) != 0) return false;
+            const auto* ip = reinterpret_cast<const std::uint8_t*>(&remote.sin_addr.s_addr);
+            const std::vector<std::uint8_t> confirm{30, ip[0], ip[1], ip[2], ip[3],
+                static_cast<std::uint8_t>(endpoint.port), static_cast<std::uint8_t>(endpoint.port >> 8)};
+            outbound = legacy::encode(first_sequence_++, 8, confirm);
+            retry = Clock::now();
+        }
+    }
+    return false;
+}
+
 bool SampConnection::send(const std::vector<std::uint8_t>& packet) const {
-    return socket_ >= 0 && !packet.empty() &&
-           ::send(socket_, packet.data(), packet.size(), 0) == static_cast<ssize_t>(packet.size());
+    if (socket_ < 0 || packet.empty()) return false;
+    const auto wire = legacy_port_ ? legacy::wrap(packet, legacy_port_) : packet;
+    return !wire.empty() && ::send(socket_, wire.data(), wire.size(), 0) ==
+           static_cast<ssize_t>(wire.size());
 }
 
 bool SampConnection::receive(std::vector<std::uint8_t>& packet, std::uint32_t timeout_ms) const {

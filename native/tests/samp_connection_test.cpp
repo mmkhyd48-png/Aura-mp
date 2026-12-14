@@ -100,6 +100,21 @@ void u32(std::vector<unsigned char>& packet, unsigned value) {
 
 int main() {
     check_foot_sync();
+    using Bytes = std::vector<std::uint8_t>;
+    check(aura::legacy::wrap({24, 0, 0}, 27777) == Bytes({0x08, 0x1e, 0x6a, 0x27}));
+    check(aura::legacy::encode(0, 8, {11}) == Bytes({0, 0, 0x43, 0x80, 11}));
+    const Bytes challenge{0xe3, 0, 0, 0, 0, 0x85, 0x30, 0x0c, 0x11,
+                          '3','4','5','1','7','C','B','C','6','A','E','E','5','F','1','F',0};
+    const auto received = aura::legacy::decode(challenge);
+    check(received && received->messages.size() == 1 &&
+          received->acknowledgements.size() == 1);
+    const auto auth = aura::legacy::respond_to_auth(received->messages[0].body);
+    check(auth.size() == 42 && auth[0] == 12 && auth[1] == 40 &&
+          std::string(auth.begin() + 2, auth.end()) == "246E6FF71D6CA74ADD99363E464A8F30BEEC04AC");
+    auto truncated = challenge;
+    truncated.pop_back();
+    check(!aura::legacy::decode(truncated));
+
     const auto login = aura::encode_samp_login("Aura_Test", 0x12345678);
     check(login.size() == 4 + 1 + 1 + 9 + 4 + 1 + 1 + 5);
     aura::SampSessionCodec codec;
@@ -234,7 +249,7 @@ int main() {
 
     aura::SampClientSession connection;
     const auto play = [&] {
-        check(connection.connect({"127.0.0.1", port}, "Aura_Test", 0x12345678, 1000));
+        check(connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0x12345678, 1000));
         check(connection.state() == aura::SampConnectionState::connected);
         using State = aura::SampPlayState;
         using Kind = aura::SampPacketKind;
@@ -275,6 +290,6 @@ int main() {
         peer.join();
     }
     close(server);
-    check(!connection.connect({"127.0.0.1", port}, "Aura_Test", 0, 50));
+    check(!connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0, 50));
     check(connection.play_state() == aura::SampPlayState::disconnected);
 }
