@@ -1,6 +1,7 @@
 #pragma once
 
 #include "aura/samp_connection.hpp"
+#include "aura/samp_foot_sync.hpp"
 
 #include <array>
 #include <cstdint>
@@ -26,12 +27,13 @@ struct SampPlayerSpawn {
 };
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 
-enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed };
+enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync };
 
 struct SampPacketEvent {
     SampPacketKind kind = SampPacketKind::ignored;
     std::uint32_t sequence = 0;
     SampRpcMessage rpc;
+    std::optional<SampFootSync> movement;
 };
 
 // Bounded connected RakNet framing used after SampConnection completes. This
@@ -41,16 +43,21 @@ public:
     explicit SampSessionCodec(std::uint16_t mtu = 1492);
     std::vector<std::uint8_t> encode_reliable(std::uint32_t sequence,
                                                const SampRpcMessage& rpc) const;
+    std::vector<std::uint8_t> encode_foot_sync(std::uint32_t sequence,
+                                               const SampFootSync& sync) const;
     static std::vector<std::uint8_t> encode_ack(std::uint32_t sequence);
     SampPacketEvent decode(const std::vector<std::uint8_t>& packet);
     std::uint32_t next_sequence() const noexcept { return next_sequence_; }
     std::uint32_t highest_received() const noexcept { return highest_received_; }
 
 private:
+    std::vector<std::uint8_t> frame(std::uint32_t sequence,
+                                    const std::vector<std::uint8_t>& body) const;
     std::uint16_t mtu_;
     std::uint32_t next_sequence_ = 0;
     std::uint32_t highest_received_ = 0;
     bool received_any_ = false;
+    std::optional<std::uint32_t> last_movement_sequence_;
 };
 
 class SampClientSession {
@@ -58,6 +65,7 @@ public:
     bool connect(const SampEndpoint& endpoint, const char* nickname,
                  std::uint32_t challenge, std::uint32_t timeout_ms = 2000);
     SampPacketEvent poll(std::uint32_t timeout_ms = 0);
+    bool send_foot_sync(const SampFootSync& sync);
     bool send_chat(const char* message);
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,
                                std::uint8_t max_attempts = 3);

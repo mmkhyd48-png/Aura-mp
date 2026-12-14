@@ -51,7 +51,9 @@ public:
         for (auto& remote : remote_players_) {
             for (unsigned axis = 0; axis < 3; ++axis)
                 remote.position[axis] += (remote.target[axis] - remote.position[axis]) * blend;
-            remote.yaw = static_cast<float>(remote.yaw + (remote.target_yaw - remote.yaw) * blend);
+            constexpr double tau = 6.283185307179586;
+            const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);
+            remote.yaw = static_cast<float>(std::remainder(remote.yaw + heading_delta * blend, tau));
         }
         if(vehicles_.driver()) {
             vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
@@ -128,6 +130,15 @@ public:
         if (found == remote_players_.end()) remote_players_.push_back({id,position,position,yaw,yaw});
         else { found->target = position; found->target_yaw = yaw; }
     }
+    void move_remote_player(std::uint16_t id, std::array<double, 3> position, float yaw) {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
+            [id](const RemotePlayer& player) { return player.id == id; });
+        if (found != remote_players_.end()) {
+            found->target = position;
+            found->target_yaw = yaw;
+        }
+    }
+    void clear_remote_players() noexcept { remote_players_.clear(); }
     void remove_remote_player(std::uint16_t id) {
         remote_players_.erase(std::remove_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; }), remote_players_.end());
@@ -144,13 +155,19 @@ public:
         }
         if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
         else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        std::optional<rw::Mesh> remote_mesh;
         for(const auto& remote : remote_players_) {
             if(std::hypot(remote.position[0]-camera.eye[0],remote.position[1]-camera.eye[1])>limits_.radius) continue;
-            if(character_) append_character_preview(result,character_preview(*character_,character_textures_,remote.position,remote.yaw,camera));
+            if (!remote_mesh && animated_)
+                remote_mesh = animated_->sample_state(Locomotion::idle, 0);
+            const auto& mesh = character_ ? character_ : remote_mesh;
+            if (mesh) append_character_preview(result, character_preview(
+                *mesh, character_textures_, remote.position, remote.yaw, camera));
         }
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
+    double heading() const { return controller_.heading(); }
     Locomotion locomotion() const { return controller_.locomotion(); }
     std::size_t resident_count() const { return window_.residents().size(); }
     bool load_population(const std::string& paths, const std::string& popcycle,

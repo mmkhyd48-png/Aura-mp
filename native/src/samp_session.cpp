@@ -53,15 +53,27 @@ std::vector<std::uint8_t> SampSessionCodec::encode_reliable(
     std::uint32_t sequence, const SampRpcMessage& rpc) const {
     if (rpc.payload.size() > mtu_ - 12 || rpc.id == 0xff)
         throw std::invalid_argument("RPC exceeds negotiated MTU");
+    std::vector<std::uint8_t> body{rpc_marker, rpc.id};
+    body.insert(body.end(), rpc.payload.begin(), rpc.payload.end());
+    return frame(sequence, body);
+}
+
+std::vector<std::uint8_t> SampSessionCodec::encode_foot_sync(
+    std::uint32_t sequence, const SampFootSync& sync) const {
+    const auto body = encode_samp_foot_sync(sync);
+    if (body.empty() || body.size() + 7 > mtu_) return {};
+    return frame(sequence, body);
+}
+
+std::vector<std::uint8_t> SampSessionCodec::frame(
+    std::uint32_t sequence, const std::vector<std::uint8_t>& body) const {
     std::vector<std::uint8_t> packet{0x84};
     packet.push_back(static_cast<std::uint8_t>(sequence));
     packet.push_back(static_cast<std::uint8_t>(sequence >> 8));
     packet.push_back(static_cast<std::uint8_t>(sequence >> 16));
     packet.push_back(0x00); // reliability and split flags
-    put_u16(packet, static_cast<std::uint16_t>((rpc.payload.size() + 2) * 8));
-    packet.push_back(rpc_marker);
-    packet.push_back(rpc.id);
-    packet.insert(packet.end(), rpc.payload.begin(), rpc.payload.end());
+    put_u16(packet, static_cast<std::uint16_t>(body.size() * 8));
+    packet.insert(packet.end(), body.begin(), body.end());
     return packet;
 }
 
@@ -72,7 +84,7 @@ std::vector<std::uint8_t> SampSessionCodec::encode_ack(std::uint32_t sequence) {
 
 SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet) {
     SampPacketEvent event;
-    if (packet.empty()) { event.kind = SampPacketKind::malformed; return event; }
+    if (packet.empty() || packet.size() > mtu_) { event.kind = SampPacketKind::malformed; return event; }
     if (packet[0] == connection_accepted) {
         event.kind = packet.size() >= 26 ? SampPacketKind::connection_accepted
                                          : SampPacketKind::malformed;
@@ -94,10 +106,6 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         return event;
     }
     event.sequence = get_u24(packet);
-    if (received_any_ && event.sequence <= highest_received_) {
-        event.kind = SampPacketKind::ignored;
-        return event;
-    }
     if (packet[4] != 0x00) { event.kind = SampPacketKind::malformed; return event; }
     const auto bit_length = static_cast<std::uint16_t>(packet[5] | (packet[6] << 8));
     const auto body_size = (bit_length + 7) / 8;
@@ -105,12 +113,25 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         event.kind = SampPacketKind::malformed;
         return event;
     }
-    if (packet[7] != rpc_marker) { event.kind = SampPacketKind::ignored; return event; }
-    highest_received_ = event.sequence;
-    received_any_ = true;
-    event.kind = SampPacketKind::rpc;
-    event.rpc.id = packet[8];
-    event.rpc.payload.assign(packet.begin() + 9, packet.begin() + 7 + body_size);
+    const auto is_newer = [sequence = event.sequence](std::uint32_t previous) {
+        const auto delta = (sequence - previous) & 0xffffff;
+        return delta != 0 && delta < 0x800000;
+    };
+    if (packet[7] == samp_foot_sync_id) {
+        // Movement can arrive ahead of an RPC in a lower-numbered datagram.
+        if (last_movement_sequence_ && !is_newer(*last_movement_sequence_)) return event;
+        event.movement = decode_samp_foot_sync(packet.data() + 7, bit_length);
+        if (!event.movement) { event.kind = SampPacketKind::malformed; return event; }
+        event.kind = SampPacketKind::foot_sync;
+        last_movement_sequence_ = event.sequence;
+    } else if (packet[7] == rpc_marker && bit_length % 8 == 0) {
+        if (received_any_ && !is_newer(highest_received_)) return event;
+        event.kind = SampPacketKind::rpc;
+        event.rpc.id = packet[8];
+        event.rpc.payload.assign(packet.begin() + 9, packet.begin() + 7 + body_size);
+        highest_received_ = event.sequence;
+        received_any_ = true;
+    }
     return event;
 }
 
@@ -168,8 +189,10 @@ bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::
 
 bool SampClientSession::connect(const SampEndpoint& endpoint, const char* nickname,
                                 std::uint32_t challenge, std::uint32_t timeout_ms) {
-    if (!connection_.connect(endpoint, timeout_ms)) return false;
+    disconnect();
     const SampRpcMessage login{25, encode_samp_login(nickname, challenge)};
+    if (!connection_.connect(endpoint, timeout_ms)) return false;
+    codec_ = SampSessionCodec(connection_.negotiated_mtu());
     const auto sequence = send_sequence_++;
     auto packet = codec_.encode_reliable(sequence, login);
     if (!connection_.send(packet)) {
@@ -184,6 +207,15 @@ void SampClientSession::disconnect() noexcept {
     connection_.disconnect();
     pending_.clear();
     spawn_.reset();
+    send_sequence_ = 0;
+}
+
+bool SampClientSession::send_foot_sync(const SampFootSync& sync) {
+    if (state() != SampConnectionState::connected) return false;
+    const auto packet = codec_.encode_foot_sync(send_sequence_, sync);
+    if (packet.empty() || !connection_.send(packet)) return false;
+    ++send_sequence_;
+    return true;
 }
 
 bool SampClientSession::send_chat(const char* message) {

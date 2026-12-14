@@ -1,4 +1,4 @@
-#include "aura/gameplay_files.hpp"
+#include "aura/gameplay_session.hpp"
 #include "aura/mobile_input.hpp"
 #include "aura/vehicle.hpp"
 #include "aura/animated_character.hpp"
@@ -80,6 +80,30 @@ int main() {
     check(world.frame().batches.empty());
     world.update({0,1,0,false},0.1);
     check(near(world.walker().feet[0],0.35));
+    rw::Mesh triangle;
+    triangle.vertices.resize(3);
+    triangle.vertices[1].position = {0, 0.5f, 0};
+    triangle.vertices[2].position = {0, 0, 0.5f};
+    triangle.triangles.push_back({{0, 1, 2}, 0});
+    world.set_character(triangle, {});
+    world.apply_remote_player(7, {2, 0, 0}, 3.1f);
+    world.move_remote_player(7, {4, 0, 0}, -3.1f);
+    world.update({}, 0.05);
+    const auto frame = world.frame();
+    check(frame.batches.size() == 2);
+    const auto expected_yaw = std::remainder(
+        3.1f + std::remainder(-3.1f - 3.1f, 6.283185307179586) * 0.6,
+        6.283185307179586);
+    const auto expected_remote = character_preview(triangle, {}, {3.2, 0, 0},
+                                                   expected_yaw, world.camera());
+    const auto& actual_vertices = frame.batches[1].vertices;
+    const auto& expected_vertices = expected_remote.batches[0].vertices;
+    check(actual_vertices.size() == expected_vertices.size());
+    for (std::size_t i = 0; i < actual_vertices.size(); ++i)
+        check(std::abs(actual_vertices[i] - expected_vertices[i]) < 1e-6);
+    world.remove_remote_player(7);
+    world.move_remote_player(7, {5, 0, 0}, 0);
+    check(world.frame().batches.size() == 1);
     GameplayController forward({{0,0,0},0,false});
     forward.update(ground,{0,1,0,false},0.1);
     check(near(forward.walker().feet[0],0.35));

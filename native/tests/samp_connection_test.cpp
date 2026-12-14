@@ -1,7 +1,8 @@
 #include "aura/samp_session.hpp"
 
+#include <algorithm>
 #include <array>
-#include <cassert>
+#include <stdexcept>
 #include <chrono>
 #include <cstring>
 #include <netinet/in.h>
@@ -10,11 +11,84 @@
 #include <unistd.h>
 #include <vector>
 #include <cmath>
+#include <limits>
 
 namespace {
+void check(bool ok) { if (!ok) throw std::runtime_error("SA-MP connection regression"); }
+
+
 constexpr std::array<unsigned char, 16> magic = {
     0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe,
     0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78};
+// Wire fixtures describe opposite directions of packet 207. The broadcast
+// exercises all option flags and an unaligned negative quaternion component.
+const std::vector<std::uint8_t> broadcast{
+    0xcf, 0x07, 0x00, 0xc0, 0x7f, 0xdf, 0xc0, 0x0d, 0x04, 0x80, 0x00, 0x08,
+    0x10, 0x40, 0x00, 0x28, 0x30, 0x40, 0x00, 0x14, 0x10, 0x84, 0x00, 0x00,
+    0x00, 0x00, 0x12, 0xd7, 0xde, 0x14, 0x0c, 0x00, 0x00, 0x01, 0x03, 0xff,
+    0xff, 0xfd, 0xff, 0xfd, 0xfe, 0x06, 0x00, 0x00, 0x01, 0x00, 0x7e, 0x00,
+    0x00, 0x01, 0x80, 0x00, 0x00, 0x80, 0x81, 0x23, 0x01, 0x56, 0x04};
+const std::vector<std::uint8_t> idle_broadcast{
+    0xcf, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x10, 0x40, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x14, 0x10, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
+    0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+const std::vector<std::uint8_t> client_body{
+    0xcf, 0x80, 0xff, 0x7f, 0x00, 0x34, 0x12, 0x00, 0x00, 0x20, 0x41, 0x00,
+    0x00, 0xa0, 0xc1, 0x00, 0x00, 0x50, 0x42, 0x00, 0x00, 0x40, 0x3f, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xbf, 0x64,
+    0x31, 0x85, 0x03, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0xc0, 0x00,
+    0x00, 0x40, 0x40, 0x03, 0x00, 0x23, 0x01, 0x56, 0x04};
+
+aura::SampFootSync local_snapshot() {
+    aura::SampFootSync sync;
+    sync.left_right = 0xff80;
+    sync.up_down = 0x007f;
+    sync.keys = 0x1234;
+    sync.position = {10, -20, 52};
+    sync.rotation = {0, 0, -0.5f, 0.75f};
+    sync.armour = 49;
+    sync.weapon_and_key = 0x85;
+    sync.special_action = 3;
+    sync.velocity = {2, 0, 0};
+    sync.surfing_id = 3;
+    sync.surfing_offset = {1, -2, 3};
+    sync.animation_id = 0x0123;
+    sync.animation_flags = 0x0456;
+    return sync;
+}
+
+void check_foot_sync() {
+    auto local = local_snapshot();
+    check(aura::encode_samp_foot_sync(local) == client_body);
+    local.position[0] = std::numeric_limits<float>::quiet_NaN();
+    check(aura::encode_samp_foot_sync(local).empty());
+
+    const auto decoded = aura::decode_samp_foot_sync(broadcast.data(), broadcast.size() * 8);
+    check(decoded && decoded->player_id == 7);
+    const auto expected = local_snapshot();
+    check(decoded->position == expected.position);
+    check(decoded->keys == expected.keys && decoded->left_right == expected.left_right &&
+           decoded->up_down == expected.up_down);
+    check(decoded->health == 100 && decoded->armour == 49 &&
+           decoded->weapon_and_key == expected.weapon_and_key &&
+           decoded->special_action == expected.special_action);
+    check(std::abs(decoded->rotation[2] + 0.7071f) < 0.0001f &&
+           std::abs(decoded->rotation[3] - 0.7071f) < 0.0001f);
+    check(decoded->velocity[0] == 2 && std::abs(decoded->velocity[1]) < 0.0001f);
+    check(decoded->surfing_id == expected.surfing_id &&
+           decoded->surfing_offset == expected.surfing_offset &&
+           decoded->animation_id == expected.animation_id &&
+           decoded->animation_flags == expected.animation_flags);
+    for (std::size_t bits = 0; bits < broadcast.size() * 8; ++bits)
+        check(!aura::decode_samp_foot_sync(broadcast.data(), bits));
+
+    const auto idle = aura::decode_samp_foot_sync(idle_broadcast.data(), idle_broadcast.size() * 8);
+    check(idle && idle->rotation[3] == 1 && idle->velocity[0] == 0 &&
+           idle->left_right == 0 && idle->up_down == 0 &&
+           idle->surfing_id == 0 && idle->animation_id == 0);
+}
+
 void u16(std::vector<unsigned char>& packet, unsigned value) {
     packet.push_back(static_cast<unsigned char>(value >> 8));
     packet.push_back(static_cast<unsigned char>(value));
@@ -25,34 +99,38 @@ void u32(std::vector<unsigned char>& packet, unsigned value) {
 }
 
 int main() {
+    check_foot_sync();
     const auto login = aura::encode_samp_login("Aura_Test", 0x12345678);
-    assert(login.size() == 4 + 1 + 1 + 9 + 4 + 1 + 1 + 5);
+    check(login.size() == 4 + 1 + 1 + 9 + 4 + 1 + 1 + 5);
     aura::SampSessionCodec codec;
     aura::SampRpcMessage outgoing{32, {1, 0}};
     const auto wire = codec.encode_reliable(7, outgoing);
     auto event = codec.decode(wire);
-    assert(event.kind == aura::SampPacketKind::rpc && event.sequence == 7);
-    assert(event.rpc.id == 32 && event.rpc.payload == outgoing.payload);
-    assert(codec.decode(wire).kind == aura::SampPacketKind::ignored);
+    check(event.kind == aura::SampPacketKind::rpc && event.sequence == 7);
+    check(event.rpc.id == 32 && event.rpc.payload == outgoing.payload);
+    check(codec.decode(wire).kind == aura::SampPacketKind::ignored);
     const auto ack = codec.decode(aura::SampSessionCodec::encode_ack(7));
-    assert(ack.kind == aura::SampPacketKind::ack && ack.sequence == 7);
+    check(ack.kind == aura::SampPacketKind::ack && ack.sequence == 7);
     aura::SampChatMessage chat;
-    assert(aura::decode_samp_chat({93, {2, 'h', 'i', 0xff, 0, 0, 0}}, chat));
-    assert(chat.text == "hi" && chat.colour == 0xff);
+    check(aura::decode_samp_chat({93, {2, 'h', 'i', 0xff, 0, 0, 0}}, chat));
+    check(chat.text == "hi" && chat.colour == 0xff);
     std::uint16_t quit_id = 0;
     std::uint8_t quit_reason = 0;
-    assert(aura::decode_samp_quit({138, {7, 0, 2}}, quit_id, quit_reason));
-    assert(quit_id == 7 && quit_reason == 2);
+    check(aura::decode_samp_quit({138, {7, 0, 2}}, quit_id, quit_reason));
+    check(quit_id == 7 && quit_reason == 2);
 
     const int server = socket(AF_INET, SOCK_DGRAM, 0);
-    assert(server >= 0);
+    check(server >= 0);
+    const timeval receive_timeout{2, 0};
+    check(setsockopt(server, SOL_SOCKET, SO_RCVTIMEO, &receive_timeout,
+                     sizeof(receive_timeout)) == 0);
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = 0;
-    assert(bind(server, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+    check(bind(server, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
     socklen_t length = sizeof(address);
-    assert(getsockname(server, reinterpret_cast<sockaddr*>(&address), &length) == 0);
+    check(getsockname(server, reinterpret_cast<sockaddr*>(&address), &length) == 0);
     const auto port = ntohs(address.sin_port);
 
     std::thread peer([&] {
@@ -61,7 +139,7 @@ int main() {
         socklen_t client_length = sizeof(client);
         const auto first = recvfrom(server, input.data(), input.size(), 0,
                                      reinterpret_cast<sockaddr*>(&client), &client_length);
-        assert(first >= 18 && input[0] == 0x05);
+        check(first >= 18 && input[0] == 0x05);
         std::vector<unsigned char> reply1{0x06};
         reply1.insert(reply1.end(), magic.begin(), magic.end());
         for (int i = 0; i < 8; ++i) reply1.push_back(static_cast<unsigned char>(i));
@@ -71,7 +149,7 @@ int main() {
                reinterpret_cast<sockaddr*>(&client), client_length);
         const auto second = recvfrom(server, input.data(), input.size(), 0,
                                       reinterpret_cast<sockaddr*>(&client), &client_length);
-        assert(second >= 43 && input[0] == 0x07);
+        check(second >= 43 && input[0] == 0x07);
         std::vector<unsigned char> reply2{0x08};
         reply2.insert(reply2.end(), magic.begin(), magic.end());
         reply2.insert(reply2.end(), 6, 0);
@@ -85,7 +163,7 @@ int main() {
                reinterpret_cast<sockaddr*>(&client), client_length);
         const auto login = recvfrom(server, input.data(), input.size(), 0,
                                     reinterpret_cast<sockaddr*>(&client), &client_length);
-        assert(login >= 10 && input[0] == 0x84 && input[3] == 0);
+        check(login >= 10 && input[0] == 0x84 && input[3] == 0);
         std::vector<unsigned char> spawn{0x84, 1, 0, 0, 0, 0xa0, 0x01, 1, 32,
                                          7, 0, 0, 0, 0, 0, 0};
         u32(spawn, 0x41200000); // x = 10
@@ -99,25 +177,42 @@ int main() {
                reinterpret_cast<sockaddr*>(&client), client_length);
         const auto spawn_ack = recvfrom(server, input.data(), input.size(), 0,
                                         reinterpret_cast<sockaddr*>(&client), &client_length);
-        assert(spawn_ack >= 7 && input[0] == 0xc0);
+        check(spawn_ack >= 7 && input[0] == 0xc0);
         const auto chat = recvfrom(server, input.data(), input.size(), 0,
                                    reinterpret_cast<sockaddr*>(&client), &client_length);
-        assert(chat >= 11 && input[0] == 0x84 && input[1] == 1);
+        check(chat >= 11 && input[0] == 0x84 && input[1] == 1);
         const std::vector<unsigned char> ack{0xc0, 1, 0, 1, 1, 0, 0};
         sendto(server, ack.data(), ack.size(), 0,
                reinterpret_cast<sockaddr*>(&client), client_length);
+        const auto foot = recvfrom(server, input.data(), input.size(), 0,
+                                   reinterpret_cast<sockaddr*>(&client), &client_length);
+        const auto expected_foot = aura::SampSessionCodec().encode_foot_sync(2, local_snapshot());
+        check(foot == static_cast<ssize_t>(7 + client_body.size()));
+        check(std::equal(expected_foot.begin(), expected_foot.end(), input.begin()));
+        check(std::equal(client_body.begin(), client_body.end(), input.begin() + 7));
+
+        std::vector<unsigned char> movement{0x84, 2, 0, 0, 0, 0xd8, 0x01};
+        movement.insert(movement.end(), broadcast.begin(), broadcast.end());
+        for (int duplicate = 0; duplicate < 2; ++duplicate)
+            sendto(server, movement.data(), movement.size(), 0,
+                   reinterpret_cast<sockaddr*>(&client), client_length);
     });
 
     aura::SampClientSession connection;
-    assert(connection.connect({"127.0.0.1", port}, "Aura_Test", 0x12345678, 1000));
-    assert(connection.state() == aura::SampConnectionState::connected);
-    assert(connection.poll(1000).kind == aura::SampPacketKind::rpc);
-    assert(connection.local_spawn() != nullptr);
-    assert(connection.local_spawn()->player_id == 7);
-    assert(std::abs(connection.local_spawn()->position[0] - 10.0) < 0.001);
-    assert(connection.send_chat("hello"));
-    assert(connection.poll(1000).kind == aura::SampPacketKind::ack);
-    assert(connection.retransmit_due() == 0);
+    check(connection.connect({"127.0.0.1", port}, "Aura_Test", 0x12345678, 1000));
+    check(connection.state() == aura::SampConnectionState::connected);
+    check(connection.poll(1000).kind == aura::SampPacketKind::rpc);
+    check(connection.local_spawn() != nullptr);
+    check(connection.local_spawn()->player_id == 7);
+    check(std::abs(connection.local_spawn()->position[0] - 10.0) < 0.001);
+    check(connection.send_chat("hello"));
+    check(connection.poll(1000).kind == aura::SampPacketKind::ack);
+    check(connection.retransmit_due() == 0);
+    check(connection.send_foot_sync(local_snapshot()));
+    const auto movement = connection.poll(1000);
+    check(movement.kind == aura::SampPacketKind::foot_sync && movement.movement);
+    check(movement.movement->player_id == 7 && movement.movement->position[1] == -20);
+    check(connection.poll(1000).kind == aura::SampPacketKind::ignored);
     connection.disconnect();
     peer.join();
     close(server);

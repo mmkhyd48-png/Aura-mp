@@ -59,33 +59,88 @@ public:
         if(elapsed==0)return;
         // Drop excessive elapsed time after suspension rather than simulating
         // a large backlog on the render thread.
-        files_.world().update(input_.consume(),std::min(elapsed,0.1));
+        auto& world = files_.world();
+        const auto input = input_.consume();
+        const double step = std::min(elapsed, 0.1);
+        const auto previous = world.walker().feet;
+        const bool was_driving = world.driving();
+
+        if (network_.state() == SampConnectionState::connected) {
+            // Keep receive work bounded and avoid blocking the render thread.
+            for (unsigned i = 0; i < 8; ++i)
+                if (poll_samp() == SampPacketKind::ignored) break;
+            network_.retransmit_due();
+        }
+        world.update(input, step);
+        if (network_.state() != SampConnectionState::connected || world.driving()) return;
+
+        const auto& position = world.walker().feet;
+        const auto velocity_scale = was_driving ? 0.0 : 1.0 / (step * 50.0);
+        SampFootSync snapshot;
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            snapshot.position[axis] = static_cast<float>(position[axis]);
+            snapshot.velocity[axis] = static_cast<float>((position[axis] - previous[axis]) * velocity_scale);
+        }
+        const auto half_heading = world.heading() * -0.5;
+        snapshot.rotation[2] = static_cast<float>(std::sin(half_heading));
+        snapshot.rotation[3] = static_cast<float>(std::cos(half_heading));
+        snapshot.left_right = static_cast<std::uint16_t>(std::lround(input.strafe * 128));
+        snapshot.up_down = static_cast<std::uint16_t>(std::lround(-input.forward * 128));
+        constexpr std::uint16_t crouch_key = 2, sprint_key = 8, jump_key = 32;
+        if (input.crouch) snapshot.keys |= crouch_key;
+        if (input.sprint) snapshot.keys |= sprint_key;
+        if (input.jump || input.jump_edge) snapshot.keys |= jump_key;
+
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_foot_sync_) {
+            network_.send_foot_sync(snapshot);
+            next_foot_sync_ = now + std::chrono::milliseconds(33);
+        }
     }
     PreviewScene frame() const {return files_.world().frame();}
     WalkerState player() const {return files_.world().walker();}
     void apply_remote_player(const SampPlayerSpawn& spawn) {
-        files_.world().apply_remote_player(spawn.player_id, spawn.position, spawn.yaw);
+        constexpr float radians_per_degree = 0.017453292519943295f;
+        files_.world().apply_remote_player(spawn.player_id, spawn.position,
+                                          spawn.yaw * radians_per_degree);
     }
     void remove_remote_player(std::uint16_t id) { files_.world().remove_remote_player(id); }
     bool connect_samp(const SampEndpoint& endpoint, const char* nickname,
                      std::uint32_t challenge, std::uint32_t timeout_ms = 2000) {
+        disconnect_samp();
         return network_.connect(endpoint, nickname, challenge, timeout_ms);
     }
     SampPacketKind poll_samp(std::uint32_t timeout_ms = 0) {
         const auto event = network_.poll(timeout_ms);
         if (event.kind == SampPacketKind::rpc) {
-            if (const auto* spawn = network_.local_spawn()) apply_remote_player(*spawn);
+            SampPlayerSpawn spawn;
+            if (decode_samp_player_spawn(event.rpc, spawn)) apply_remote_player(spawn);
             std::uint16_t player_id = 0;
             std::uint8_t reason = 0;
             if (decode_samp_quit(event.rpc, player_id, reason)) remove_remote_player(player_id);
+            if (event.rpc.id == 163 && event.rpc.payload.size() == 2)
+                remove_remote_player(event.rpc.payload[0] | (event.rpc.payload[1] << 8));
+        }
+        if (event.movement) {
+            const auto& sync = *event.movement;
+            const auto& p = sync.position;
+            const auto& q = sync.rotation;
+            const auto heading = -std::atan2(2 * (q[3] * q[2] + q[0] * q[1]),
+                                            1 - 2 * (q[1] * q[1] + q[2] * q[2]));
+            files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, heading);
         }
         return event.kind;
     }
-    void disconnect_samp() noexcept { network_.disconnect(); }
+    void disconnect_samp() noexcept {
+        network_.disconnect();
+        files_.world().clear_remote_players();
+        next_foot_sync_ = {};
+    }
 private:
     GameplayFiles files_;
     MobileInput input_;
     SampClientSession network_;
+    std::chrono::steady_clock::time_point next_foot_sync_{};
     SfxBanks sfx_;
     TrackTable radio_table_;
     RadioStream radio_;

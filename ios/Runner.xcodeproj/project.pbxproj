@@ -28,6 +28,19 @@
 		A0A240000000000000000008 = {isa = PBXBuildFile; fileRef = A0A230000000000000000008; };
 		A0A240000000000000000010 = {isa = PBXBuildFile; fileRef = A0A230000000000000000010; };
 		A0A240000000000000000011 = {isa = PBXBuildFile; fileRef = A0A230000000000000000011; };
+		A0A240000000000000000012 = {isa = PBXBuildFile; fileRef = A0A230000000000000000012; };
+		A0A240000000000000000013 = {isa = PBXBuildFile; fileRef = A0A230000000000000000013; };
+		A0A240000000000000000014 = {isa = PBXBuildFile; fileRef = A0A230000000000000000014; };
+		A0A240000000000000000015 = {isa = PBXBuildFile; fileRef = A0A230000000000000000015; };
+		A0A240000000000000000016 = {isa = PBXBuildFile; fileRef = A0A230000000000000000016; };
+		A0A240000000000000000017 = {isa = PBXBuildFile; fileRef = A0A230000000000000000017; };
+		A0A240000000000000000018 = {isa = PBXBuildFile; fileRef = A0A230000000000000000018; };
+		A0A240000000000000000019 = {isa = PBXBuildFile; fileRef = A0A230000000000000000019; };
+		A0A240000000000000000020 = {isa = PBXBuildFile; fileRef = A0A230000000000000000020; };
+		A0A240000000000000000021 = {isa = PBXBuildFile; fileRef = A0A230000000000000000021; };
+		A0A240000000000000000022 = {isa = PBXBuildFile; fileRef = A0A230000000000000000022; };
+		A0A240000000000000000023 = {isa = PBXBuildFile; fileRef = A0A230000000000000000023; };
+		A0A240000000000000000024 = {isa = PBXBuildFile; fileRef = A0A230000000000000000024; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -83,6 +96,19 @@
 		A0A230000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/collision.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/animation.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/IfpAnim.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_connection.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_session.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_foot_sync.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/asset_discovery.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000016 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/environment.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000017 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/Handling.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000018 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/VehiclePhysics.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000019 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/Timecyc.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000020 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/WaterDat.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000021 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/PathNodes.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000022 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/PopCycle.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/RadioStream.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000024 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/AudioBank.cpp"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -155,6 +181,19 @@
 				A0A230000000000000000009,
 				A0A230000000000000000010,
 				A0A230000000000000000011,
+				A0A230000000000000000012,
+				A0A230000000000000000013,
+				A0A230000000000000000014,
+				A0A230000000000000000015,
+				A0A230000000000000000016,
+				A0A230000000000000000017,
+				A0A230000000000000000018,
+				A0A230000000000000000019,
+				A0A230000000000000000020,
+				A0A230000000000000000021,
+				A0A230000000000000000022,
+				A0A230000000000000000023,
+				A0A230000000000000000024,
 				A0A230000000000000000008,
 				A0A230000000000000000003,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
@@ -327,6 +366,19 @@
 				A0A240000000000000000009,
 				A0A240000000000000000010,
 				A0A240000000000000000011,
+				A0A240000000000000000012,
+				A0A240000000000000000013,
+				A0A240000000000000000014,
+				A0A240000000000000000015,
+				A0A240000000000000000016,
+				A0A240000000000000000017,
+				A0A240000000000000000018,
+				A0A240000000000000000019,
+				A0A240000000000000000020,
+				A0A240000000000000000021,
+				A0A240000000000000000022,
+				A0A240000000000000000023,
+				A0A240000000000000000024,
 				A0A240000000000000000008,
 				A0A240000000000000000003,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
