@@ -205,3 +205,4 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Remote animation application
 - Remote packet 207 snapshots now retain animation ID/flags in `GameplayWorld::RemotePlayer`. The shared animated renderer selects an airborne or walking clip for remote snapshots when the verified animation flags indicate it, while preserving idle fallback for servers that omit animation data. This is deliberately data-driven and does not invent SA-MP animation IDs.
 - Native regression suites remain 10/10 passing. MTA Blue remains GPL-3.0 and no Aura license change was made or approved.
+- ARM64 debug APK rebuilt after this native gameplay change: SHA-256 `4c368e8aa3aec3ea935046757412c5267ce3410b758cee9c505d268788e1f7cd`.
