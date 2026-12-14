@@ -98,3 +98,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Re-ran the preserved Make-generated tree with GCC 14.2 and all eight native test executables passed again.
 - The available checkout contains only the already-vendored openSA data/physics/environment slices; AudioBank, RadioStream, PathNodes and PopCycle remain outside the repository screening cache and are not yet integrated into Aura's runtime. Importing them now would require adding and wiring new sources without CMake regeneration, so no untested code was accumulated.
 - Next safe milestone after CMake is restored: vendor the MIT PathNodes/PopCycle sources first, add bounded runtime loaders and focused fixtures, then integrate AudioBank/RadioStream behind an audio capability boundary.
+
+## Path and population integration
+- Retrieved `PathNodes.h/.cpp` and `PopCycle.h/.cpp` from the pinned MIT openSA revision `4ec5242c8cbdb628566ea6459d2658b4b40c0d3f`, preserving attribution in `native/third_party/opensa/ORIGIN.md`.
+- Added both sources to `aura_world`, added `opensa_population_test`, and added `native/Makefile` as a reproducible GCC/Make path independent of CMake regeneration.
+- The new focused test passes with GCC 14.2 and the existing eight native test executables still pass. AudioBank/RadioStream remain next; they require an audio decode boundary and will not be imported without a similarly verifiable dependency path.

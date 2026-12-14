@@ -51,7 +51,8 @@ target_include_directories(aura_opensa_environment PUBLIC include third_party/op
 set_target_properties(aura_opensa_environment PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aura_world STATIC src/world.cpp src/collision.cpp src/animation.cpp
-    third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp)
+    third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp
+    third_party/opensa/PathNodes.cpp third_party/opensa/PopCycle.cpp)
 set_target_properties(aura_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(aura_world PUBLIC third_party/opensa)
 target_link_libraries(aura_world PUBLIC aura_resources aura_asset_discovery aura_opensa_physics aura_opensa_environment)
@@ -74,6 +75,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(asset_discovery_test tests/asset_discovery_test.cpp)
     target_link_libraries(asset_discovery_test PRIVATE aura_asset_discovery)
     add_test(NAME asset_discovery COMMAND asset_discovery_test)
+    add_executable(opensa_population_test tests/opensa_population_test.cpp)
+    target_link_libraries(opensa_population_test PRIVATE aura_world)
+    add_test(NAME opensa_population COMMAND opensa_population_test)
 
     add_executable(samp_connection_test tests/samp_connection_test.cpp)
     target_link_libraries(samp_connection_test PRIVATE aura_network)
