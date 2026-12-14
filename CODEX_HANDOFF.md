@@ -69,6 +69,11 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added `EnvironmentData` to connect openSA timecyc samples to preview lighting and water polygons to bounded surface-height queries. `GameplayFiles` and `GameplaySession` accept optional user-provided `timecyc.dat` and `water.dat` paths, and `WorldWindow` applies the sampled ambient/directional lighting to scene batches. No game files are bundled.
 - The seven native CTest suites pass after the runtime wiring, and Android ARM64 native linkage passes. Full sky gradients, animated water waves, automatic handling.cfg discovery and multi-IMG archive discovery remain next integration tasks.
 
+## Game-data discovery milestone
+- Added bounded recursive game-directory discovery for IDE, IPL, COL, multiple IMG, `timecyc.dat`, `water.dat` and `handling.cfg` files. `GameplayFiles::discover` now opens up to 16 IMG archives and keeps their streams and indexes alive for the existing multi-source `WorldWindow` lookup.
+- Vehicle loading now reads discovered `handling.cfg`, matches the DFF stem against upstream `HandlingCfg`, and enables the imported openSA physics profile automatically when a valid row exists.
+- Added an eight-test native regression including multi-IMG discovery. Android ARM64 native linkage still passes. Automatic selection of the correct stock IDE/IPL section among large installations and collision broad-phase optimization remain follow-up work.
+
 ## Updated upstream investigation
 - Almamu/gtasa-android-matching reports fully matching tracked Android code; investigate platform abstraction and licensing/provenance before selecting it as an engine backend. Do not assume iOS support or redistribution rights.
 - kuzia15/SAMP-Mobile GTA-2.11 revision 0a805d4c3d1adbc0baccd02125901f9987cb1ab1: TouchInterface uses libGTASA hooks; inspected camera and adjustable-button implementation files are effectively empty. Project-wide reuse license not established.

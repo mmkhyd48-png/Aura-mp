@@ -1,8 +1,11 @@
 #pragma once
 #include "aura/gameplay_world.hpp"
 #include <fstream>
+#include <cctype>
+#include <filesystem>
 #include "aura/skin_decode.hpp"
 #include "aura/environment.hpp"
+#include "aura/asset_discovery.hpp"
 
 namespace aura {
 // Owns the archive backing the gameplay session. Explicit COL files are
@@ -13,11 +16,33 @@ public:
                   const std::string& img, const std::vector<std::string>& cols,
                   std::array<double,3> spawn, unsigned interior,
                   GameplayWorldLimits limits = {},
-                  const std::string& timecyc = {}, const std::string& water = {})
-        : stream_(img, std::ios::binary), index_(ImgArchive::parse(stream_)) {
+                  const std::string& timecyc = {}, const std::string& water = {},
+                  const std::string& handling = {})
+        : GameplayFiles(ide, ipl, std::vector<std::string>{img}, cols, spawn, interior,
+                        limits, timecyc, water, handling) {}
+
+    GameplayFiles(const std::string& ide, const std::string& ipl,
+                  const std::vector<std::string>& imgs, const std::vector<std::string>& cols,
+                  std::array<double,3> spawn, unsigned interior,
+                  GameplayWorldLimits limits = {},
+                  const std::string& timecyc = {}, const std::string& water = {},
+                  const std::string& handling = {})
+        : streams_(), indexes_() {
+        if (imgs.empty() || imgs.size() > 16) throw std::runtime_error("Invalid IMG archive list");
+        std::vector<WorldArchiveSource> archives;
+        for (const auto& path : imgs) {
+            auto stream = std::make_unique<std::ifstream>(path, std::ios::binary);
+            if (!*stream) throw std::runtime_error("Cannot open IMG archive");
+            auto index = std::make_unique<ImgArchive>(ImgArchive::parse(*stream));
+            archives.push_back({*stream, *index});
+            streams_.push_back(std::move(stream));
+            indexes_.push_back(std::move(index));
+        }
         if (cols.empty() || cols.size()>32 || interior>255 ||
             !std::all_of(spawn.begin(),spawn.end(),[](double v){return std::isfinite(v);}))
             throw std::runtime_error("Invalid gameplay spawn or collision inputs");
+        if (!handling.empty() && !handling_cfg_.load(handling))
+            throw std::runtime_error("Malformed handling.cfg");
         const auto definitions=read(ide,16*1024*1024);
         const auto placements=read(ipl,16*1024*1024);
         auto doc=read_world_document(
@@ -49,7 +74,7 @@ public:
             lighting = environment_.lighting();
         }
         world_=std::make_unique<GameplayWorld>(std::move(doc.objects),
-            std::vector<WorldArchiveSource>{{stream_,index_}},
+            std::move(archives),
             std::move(doc.texture_parents),std::move(ground),
             WalkerState{spawn,0,true},interior,limits,lighting);
     }
@@ -144,11 +169,21 @@ public:
             }
         }
         if(merged.vertices.empty()||merged.triangles.empty())throw std::runtime_error("Empty vehicle");
-        world_->spawn_vehicle(id,world_->nearby_vehicle_spawn(),std::move(merged),
-            std::move(textures));
+        auto state = world_->nearby_vehicle_spawn();
+        auto model = std::filesystem::path(dff).stem().string();
+        for (auto& c : model) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const auto handling_it = handling_cfg_.cars.find(model);
+        if (handling_it != handling_cfg_.cars.end()) state.handling.use_open_sa(handling_it->second);
+        world_->spawn_vehicle(id,state,std::move(merged),std::move(textures));
     }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
+    static std::unique_ptr<GameplayFiles> discover(const std::string& root,
+        std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
+        const auto paths = discover_game_assets(root);
+        return std::make_unique<GameplayFiles>(paths.ide, paths.ipl, paths.imgs, paths.cols,
+            spawn, interior, limits, paths.timecyc, paths.water, paths.handling);
+    }
 private:
     static std::vector<std::uint8_t> read(const std::string& path,std::size_t cap) {
         std::ifstream file(path,std::ios::binary|std::ios::ate);
@@ -162,8 +197,9 @@ private:
             throw std::runtime_error("Gameplay asset changed while reading");
         return bytes;
     }
-    std::ifstream stream_;
-    ImgArchive index_;
+    std::vector<std::unique_ptr<std::ifstream>> streams_;
+    std::vector<std::unique_ptr<ImgArchive>> indexes_;
+    HandlingCfg handling_cfg_;
     std::unique_ptr<GameplayWorld> world_;
     EnvironmentData environment_;
 };
