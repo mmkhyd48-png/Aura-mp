@@ -21,10 +21,13 @@ struct TrafficAgent {
 // nearest node and wrap through the bounded node set.
 class TrafficSimulation {
 public:
+    enum class Authority { ambient, server_managed, disabled };
     explicit TrafficSimulation(const PathData* paths = nullptr) : paths_(paths) {}
     void set_paths(const PathData* paths) { paths_ = paths; agents_.clear(); }
+    void set_authority(Authority authority) { authority_ = authority; if (authority_ != Authority::ambient) agents_.clear(); }
+    Authority authority() const { return authority_; }
     bool spawn(std::array<double,3> near, bool vehicle, float speed) {
-        if (!paths_ || !std::isfinite(speed) || speed < 0 || speed > 30 || agents_.size() >= 256) return false;
+        if (authority_ != Authority::ambient || !paths_ || !std::isfinite(speed) || speed < 0 || speed > 30 || agents_.size() >= 256) return false;
         const auto node = nearest(near, vehicle);
         if (!node) return false;
         agents_.push_back({{paths_->areas[0].nodes[*node].x, paths_->areas[0].nodes[*node].y,
@@ -32,7 +35,7 @@ public:
         return true;
     }
     void update(double seconds) {
-        if (!std::isfinite(seconds) || seconds < 0 || seconds > .25 || !paths_) return;
+        if (authority_ != Authority::ambient || !std::isfinite(seconds) || seconds < 0 || seconds > .25 || !paths_) return;
         auto& nodes = paths_->areas[0].nodes;
         if (nodes.empty()) return;
         for (auto& agent : agents_) {
@@ -59,5 +62,6 @@ private:
     }
     const PathData* paths_ = nullptr;
     std::vector<TrafficAgent> agents_;
+    Authority authority_ = Authority::ambient;
 };
 }

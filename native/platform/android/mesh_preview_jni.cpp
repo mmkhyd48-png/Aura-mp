@@ -302,3 +302,13 @@ extern "C" JNIEXPORT jshortArray JNICALL Java_com_auramp_preview_GameplayNative_
         return result;
     } catch (...) { return nullptr; }
 }
+extern "C" JNIEXPORT jshortArray JNICALL Java_com_auramp_preview_GameplayNative_readMixedFrames(JNIEnv* env, jclass, jlong handle, jint frames) {
+    try {
+        if (frames <= 0 || frames > 4096) return nullptr;
+        std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames));
+        const auto got = session(handle).read_mixed_frames(pcm.data(), frames);
+        auto result = env->NewShortArray(static_cast<jsize>(got));
+        if (result) env->SetShortArrayRegion(result, 0, static_cast<jsize>(got), reinterpret_cast<const jshort*>(pcm.data()));
+        return result;
+    } catch (...) { return nullptr; }
+}

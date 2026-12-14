@@ -4,6 +4,7 @@
 #include "aura/samp_session.hpp"
 #include "AudioBank.h"
 #include "RadioStream.h"
+#include "aura/audio_mixer.hpp"
 #include <deque>
 #include <future>
 #include <thread>
@@ -53,6 +54,13 @@ public:
     bool toggle_passenger(){return files_.world().toggle_passenger();}
     bool driving() const{return files_.world().driving();}
     bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
+    bool play_sfx(int bank, int sound, float gain = 1.0f) {
+        if (bank < 0 || sound < 0) return false;
+        SfxBank loaded; if (!sfx_.loadBank(bank, loaded) || static_cast<std::size_t>(sound) >= loaded.sounds.size()) return false;
+        sfx_cache_.push_back(std::move(loaded));
+        return mixer_.play(sfx_cache_.back().sounds[static_cast<std::size_t>(sound)], gain);
+    }
+    std::size_t read_mixed_frames(std::int16_t* output, std::size_t frames) { return mixer_.read(output, frames); }
     bool open_radio_track(std::size_t track) { return radio_.openTrack(radio_table_, track); }
     std::size_t read_radio_frames(std::int16_t* output, std::size_t frames) {
         if (!output || !frames) return 0;
@@ -371,5 +379,7 @@ private:
     SfxBanks sfx_;
     TrackTable radio_table_;
     RadioStream radio_;
+    AudioMixer mixer_;
+    std::vector<SfxBank> sfx_cache_;
 };
 }

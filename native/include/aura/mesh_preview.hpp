@@ -10,7 +10,12 @@ struct PreviewBatch {
     std::size_t texture;
     std::vector<float> vertices;
 };
-struct PreviewLighting { float ambient = 0.35f; float directional = 0.65f; };
+struct PreviewLighting {
+    float ambient = 0.35f, directional = 0.65f;
+    std::array<float,3> sky_top{0.18f,0.32f,0.62f};
+    std::array<float,3> sky_bottom{0.62f,0.72f,0.88f};
+    float water_phase = 0;
+};
 struct PreviewScene {
     std::vector<rw::Texture> textures;
     std::vector<PreviewBatch> batches;

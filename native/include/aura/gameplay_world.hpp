@@ -261,6 +261,8 @@ public:
     bool spawn_traffic(std::array<double,3> near, bool vehicle, float speed) {
         return traffic_.spawn(near, vehicle, speed);
     }
+    void set_traffic_authority(TrafficSimulation::Authority authority) { traffic_.set_authority(authority); }
+    TrafficSimulation::Authority traffic_authority() const { return traffic_.authority(); }
     const std::vector<TrafficAgent>& traffic_agents() const { return traffic_.agents(); }
 private:
     rw::Mesh animated_mesh() const {

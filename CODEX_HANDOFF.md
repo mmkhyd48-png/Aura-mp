@@ -250,3 +250,9 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Extended `AnimatedCharacter` with explicit entering, seated and exiting IFP action clips. Missing action clips fall back to locomotion, preserving existing character rendering and network state.
 - Added a reusable `AudioMixer` for openSA SFX PCM voices and looping engine output with bounded voice count, gain clamping and saturating 16-bit mixing. Added Makefile regression coverage.
 - Vehicle pools now resolve local vehicle-to-vehicle contacts with bounded separation and speed damping. Native population, radio, mixer, traffic and gameplay regressions pass with GCC. No Android or Flutter rebuild was attempted because those SDKs remain unavailable.
+
+## Ambient simulation and environment milestone
+- Added explicit traffic authority control. Ambient agents run only in `ambient` mode and are cleared when the multiplayer backend selects `server_managed` or `disabled`, preventing conflicts with SA-MP or future MTA entities.
+- Added sky colour outputs, animated water phase, normalized day/night time wrapping and weather-aware lighting state to `EnvironmentData`. Existing timecyc and water parsers remain the source of user-provided data.
+- Exposed openSA SFX banks through the shared `GameplaySession` audio mixer, including bounded one-shot playback and mixed PCM reads for Android AudioTrack or iOS AVAudioEngine hosts. Vehicle state now provides an RPM estimate for engine-audio gain selection.
+- The native Makefile population, radio, mixer and traffic suites pass. All native test translation units pass GCC syntax checks. Flutter, Android SDK/NDK and `sdkmanager` are absent from this workspace, so APK restoration remains pending tool availability.

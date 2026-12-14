@@ -13,12 +13,19 @@ bool EnvironmentData::load(const std::string& timecyc_path, const std::string& w
 }
 
 void EnvironmentData::set_time(float hour, int weather) {
-    const auto key = timecyc_.Sample(weather, hour);
+    if (!std::isfinite(hour)) return;
+    hour_ = std::fmod(std::fmod(hour, 24.0f) + 24.0f, 24.0f); weather_ = weather;
+    const auto key = timecyc_.Sample(weather_, hour_);
     if (!key.ok) return;
     const auto ambient = (key.ambient[0] + key.ambient[1] + key.ambient[2]) / (3.0f * 255.0f);
     const auto directional = (key.directional[0] + key.directional[1] + key.directional[2]) / (3.0f * 255.0f);
     lighting_.ambient = std::clamp(ambient, 0.05f, 1.0f);
     lighting_.directional = std::clamp(directional, 0.0f, 1.0f - lighting_.ambient);
+    for (unsigned i=0;i<3;++i) {
+        lighting_.sky_top[i] = std::clamp(key.skyTop[i] / 255.0f, 0.0f, 1.0f);
+        lighting_.sky_bottom[i] = std::clamp(key.skyBottom[i] / 255.0f, 0.0f, 1.0f);
+    }
+    lighting_.water_phase = std::fmod(hour_ * 0.35f, 6.2831853f);
 }
 
 float EnvironmentData::water_height(float x, float y) const {

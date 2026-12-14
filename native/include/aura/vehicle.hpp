@@ -40,6 +40,9 @@ struct VehicleState {
     std::array<VehicleSeat,3> seats = {VehicleSeat{{-0.65,0.35,0.55},false},
                                        VehicleSeat{{0.65,0.35,0.55},false},
                                        VehicleSeat{{0.65,-0.35,0.55},false}};
+    double engine_rpm(double throttle = 0) const {
+        return std::clamp(900.0 + std::abs(speed) * 180.0 + std::clamp(throttle,0.0,1.0) * 2200.0, 700.0, 7000.0);
+    }
     void set_seat(std::size_t index, std::array<double,3> offset) {
         if(index>=seats.size()||!std::all_of(offset.begin(),offset.end(),[](double v){return std::isfinite(v)&&std::abs(v)<10;}))
             throw std::runtime_error("Invalid vehicle seat");
