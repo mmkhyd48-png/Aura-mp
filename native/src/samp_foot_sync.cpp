@@ -236,4 +236,28 @@ std::optional<SampVehicleSync> decode_samp_vehicle_sync(const std::uint8_t* body
     return sync;
 }
 
+std::optional<SampPassengerSync> decode_samp_passenger_sync(const std::uint8_t* body,
+                                                            std::size_t bit_count) {
+    // Packet 211 is byte-aligned and consists of the packet/player/vehicle
+    // identifiers, the packed drive-by/seat/weapon field, two compressed
+    // vitals bytes, three key words and a VEC3 (see open.mp vehicle.hpp).
+    constexpr std::size_t minimum_bits = (1 + 2 + 2 + 2 + 1 + 1 + 2 + 2 + 2 + 12) * 8;
+    if (!body || bit_count != minimum_bits) return std::nullopt;
+    BroadcastReader reader(body, bit_count);
+    if (reader.byte() != samp_passenger_sync_id) return std::nullopt;
+    SampPassengerSync sync;
+    sync.player_id = reader.word();
+    sync.vehicle_id = reader.word();
+    sync.drive_by_seat_weapon = reader.word();
+    sync.health = static_cast<std::uint8_t>(percent(reader.byte() >> 4));
+    sync.armour = static_cast<std::uint8_t>(percent(reader.byte() & 15));
+    sync.left_right = reader.word();
+    sync.up_down = reader.word();
+    sync.keys = reader.word();
+    sync.position = reader.vector();
+    if (!reader.complete() || !sync.player_id || !sync.vehicle_id ||
+        !valid_position(sync.position) || !finite(sync.position)) return std::nullopt;
+    return sync;
+}
+
 } // namespace aura

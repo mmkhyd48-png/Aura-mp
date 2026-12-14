@@ -419,6 +419,12 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
             event.kind = SampPacketKind::vehicle_sync;
             return event;
         }
+        if (item.body[0] == samp_passenger_sync_id) {
+            event.passenger_movement = decode_samp_passenger_sync(item.body.data(), item.bits);
+            if (!event.passenger_movement) continue;
+            event.kind = SampPacketKind::passenger_sync;
+            return event;
+        }
         if (item.body[0] == samp_foot_sync_id) {
             event.movement = decode_samp_foot_sync(item.body.data(), item.bits);
             if (!event.movement) continue;

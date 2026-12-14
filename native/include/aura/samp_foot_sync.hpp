@@ -29,6 +29,7 @@ struct SampFootSync {
 };
 
 inline constexpr std::uint8_t samp_vehicle_sync_id = 200;
+inline constexpr std::uint8_t samp_passenger_sync_id = 211;
 
 struct SampVehicleSync {
     SampFootSync driver;
@@ -39,9 +40,24 @@ struct SampVehicleSync {
     std::uint32_t hydra_thrust = 0;
 };
 
+// open.mp/SA-MP PlayerPassengerSync (packet 211). The wire order is the
+// authoritative vehicle.hpp order: vehicle, drive-by/seat/weapon, vitals,
+// keys and an uncompressed position vector.
+struct SampPassengerSync {
+    std::uint16_t player_id = 0;
+    std::uint16_t vehicle_id = 0;
+    std::uint16_t drive_by_seat_weapon = 0;
+    std::uint8_t health = 100;
+    std::uint8_t armour = 0;
+    std::uint16_t left_right = 0, up_down = 0, keys = 0;
+    std::array<float, 3> position{};
+};
+
 std::vector<std::uint8_t> encode_samp_vehicle_sync(const SampVehicleSync& sync);
 std::optional<SampVehicleSync> decode_samp_vehicle_sync(const std::uint8_t* body,
                                                        std::size_t bit_count);
+std::optional<SampPassengerSync> decode_samp_passenger_sync(const std::uint8_t* body,
+                                                            std::size_t bit_count);
 
 // Both functions include the packet ID in the body.
 std::vector<std::uint8_t> encode_samp_foot_sync(const SampFootSync& sync);

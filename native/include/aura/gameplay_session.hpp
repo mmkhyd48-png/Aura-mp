@@ -222,6 +222,12 @@ public:
             if (auto found = vehicle_health_.find(sync.vehicle_id); found != vehicle_health_.end())
                 found->second = sync.vehicle_health;
         }
+        if (event.passenger_movement) {
+            const auto& sync = *event.passenger_movement;
+            const auto& p = sync.position;
+            files_.world().set_remote_vehicle(sync.player_id, sync.vehicle_id);
+            files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, 0.0f);
+        }
         return event.kind;
     }
     void disconnect_samp() noexcept {

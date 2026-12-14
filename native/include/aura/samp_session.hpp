@@ -41,7 +41,7 @@ struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 
 enum class SampPlayState { disconnected, authenticating, selecting_class, requesting_spawn, playing, failed };
 
-enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync, vehicle_sync };
+enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync, vehicle_sync, passenger_sync };
 
 struct SampPacketEvent {
     SampPacketKind kind = SampPacketKind::ignored;
@@ -49,6 +49,7 @@ struct SampPacketEvent {
     SampRpcMessage rpc;
     std::optional<SampFootSync> movement;
     std::optional<SampVehicleSync> vehicle_movement;
+    std::optional<SampPassengerSync> passenger_movement;
 };
 
 // Bounded connected RakNet framing used after SampConnection completes. This
