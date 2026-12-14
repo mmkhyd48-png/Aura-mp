@@ -44,8 +44,8 @@ set_target_properties(aura_opensa_physics PROPERTIES POSITION_INDEPENDENT_CODE O
 add_library(aura_world STATIC src/world.cpp src/collision.cpp src/animation.cpp
     third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp)
 set_target_properties(aura_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(aura_world PRIVATE third_party/opensa)
-target_link_libraries(aura_world PUBLIC aura_resources)
+target_include_directories(aura_world PUBLIC third_party/opensa)
+target_link_libraries(aura_world PUBLIC aura_resources aura_opensa_physics)
 
 if(TARGET renderware_test)
     target_link_libraries(renderware_test PRIVATE aura_world)
@@ -57,7 +57,7 @@ endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(opensa_physics_test tests/opensa_physics_test.cpp)
-    target_link_libraries(opensa_physics_test PRIVATE aura_opensa_physics)
+    target_link_libraries(opensa_physics_test PRIVATE aura_world)
     add_test(NAME opensa_physics COMMAND opensa_physics_test)
 
     add_executable(samp_connection_test tests/samp_connection_test.cpp)

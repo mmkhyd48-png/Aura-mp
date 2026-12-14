@@ -1,4 +1,5 @@
 #include "VehiclePhysics.h"
+#include "aura/vehicle.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -47,4 +48,11 @@ int main() {
     gas.brake = 1;
     for (int i = 0; i < 250; ++i) car.step(1, gas, ground);
     if (!(car.forwardSpeed() < speed)) throw std::runtime_error("openSA braking did not reduce speed");
+
+    aura::VehicleState aura_state;
+    aura_state.position = {0, 0, 0.5};
+    aura_state.handling.use_open_sa(handling);
+    aura::GroundCollision empty_ground;
+    aura::step_vehicle(aura_state, empty_ground, {}, 0.02);
+    if (!aura_state.open_sa_physics) throw std::runtime_error("Aura adapter did not initialize openSA physics");
 }

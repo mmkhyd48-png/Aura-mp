@@ -1,13 +1,25 @@
 #pragma once
 #include "aura/collision.hpp"
+#include "VehiclePhysics.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
+#include <utility>
 #include <stdexcept>
 
 namespace aura {
 struct VehicleHandling {
     double acceleration=5, braking=12, forward_limit=25, reverse_limit=8;
     double wheelbase=2.6, steering_angle=0.5, rolling_drag=0.3, speed_drag=0.04;
+    std::optional<HandlingData> open_sa;
+    std::array<vp::V3,4> open_sa_wheels{{{-0.85f,1.4f,-0.45f},{-0.85f,-1.4f,-0.45f},{0.85f,1.4f,-0.45f},{0.85f,-1.4f,-0.45f}}};
+    float open_sa_wheel_size=0.7f;
+    void use_open_sa(HandlingData data, std::array<vp::V3,4> wheels,
+                     float wheel_size = 0.7f) {
+        open_sa=std::move(data); open_sa_wheels=wheels; open_sa_wheel_size=wheel_size;
+    }
+    void use_open_sa(HandlingData data) { use_open_sa(std::move(data), open_sa_wheels, open_sa_wheel_size); }
     void validate() const {
         for(double v:{acceleration,braking,forward_limit,reverse_limit,wheelbase,steering_angle,rolling_drag,speed_drag})
             if(!std::isfinite(v)||v<0||v>1000)throw std::runtime_error("Invalid vehicle handling");
@@ -19,6 +31,7 @@ struct VehicleState {
     std::array<double,3> position{};
     double yaw=0, speed=0;
     VehicleHandling handling{};
+    std::optional<vp::CarPhysics> open_sa_physics;
 };
 struct VehicleInput {
     double throttle=0, brake=0, steering=0;
@@ -35,6 +48,32 @@ inline void step_vehicle(VehicleState& state,const GroundCollision& ground,
                     [](double v){return std::isfinite(v);}))
         throw std::runtime_error("Invalid vehicle step");
     state.handling.validate();
+    if (state.handling.open_sa) {
+        if (!state.open_sa_physics) {
+            state.open_sa_physics.emplace();
+            state.open_sa_physics->init(*state.handling.open_sa, state.handling.open_sa_wheels.data(),
+                                        state.handling.open_sa_wheel_size);
+            state.open_sa_physics->place({static_cast<float>(state.position[0]),
+                                          static_cast<float>(state.position[1]),
+                                          static_cast<float>(state.position[2])},
+                                         static_cast<float>(state.yaw));
+        }
+        vp::Input upstream{static_cast<float>(input.throttle), static_cast<float>(input.brake),
+                           static_cast<float>(input.steering), false};
+        const vp::GroundFn surface = [&ground](float x, float y, float from, float to, vp::GroundHit& hit) {
+            const auto floor=ground.trace(x,y,from,to);
+            if(!floor)return false;
+            hit.z=static_cast<float>(floor->height);
+            hit.normal={static_cast<float>(floor->normal[0]),static_cast<float>(floor->normal[1]),static_cast<float>(floor->normal[2])};
+            hit.adhesion=4.5f;
+            return true;
+        };
+        state.open_sa_physics->step(static_cast<float>(seconds*50.0), upstream, surface);
+        state.position={state.open_sa_physics->pos.x,state.open_sa_physics->pos.y,state.open_sa_physics->pos.z};
+        state.yaw=std::atan2(-state.open_sa_physics->fwd.x,state.open_sa_physics->fwd.y);
+        state.speed=state.open_sa_physics->forwardSpeed()*50.0;
+        return;
+    }
     const auto& h=state.handling;
     if(seconds==0)return;
     auto next=state;

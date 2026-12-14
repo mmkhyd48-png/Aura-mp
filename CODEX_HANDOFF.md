@@ -60,6 +60,12 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added a focused rigid-body regression with synthetic handling and flat-ground data. It verifies forward acceleration, wheel contact and braking using the upstream implementation. All six native CTest suites pass.
 - This is source reuse of an implemented upstream vehicle subsystem, not a claim that the full openSA runtime is mobile-ready. Weather, water, population, audio and full streaming remain candidates for the same provenance-checked component approach.
 
+## openSA vehicle runtime adapter
+- Aura `VehicleState` now accepts an optional upstream `HandlingData` profile and initializes a retained `vp::CarPhysics` instance on first controlled update. Existing mobile throttle, brake and steering values map into openSA gas, brake and steering inputs. Position, heading and forward speed are copied back into Aura state, while wheel contact and suspension remain owned by the upstream model.
+- The adapter is opt-in, so existing vehicles and multiplayer state interfaces remain source-compatible. `aura_world` links the MIT physics target for the gameplay runtime.
+- The focused adapter test initializes the upstream model through `aura::step_vehicle`, while the upstream regression still covers acceleration, wheel contact and braking. All six native CTest suites pass. Android ARM64 native linkage also passes.
+- Handling-data loading is available through the imported `HandlingCfg` parser, but no automatic vehicle-model-to-handling lookup has been introduced yet. Environmental imports remain deferred until this adapter is exercised with lawful handling data.
+
 ## Updated upstream investigation
 - Almamu/gtasa-android-matching reports fully matching tracked Android code; investigate platform abstraction and licensing/provenance before selecting it as an engine backend. Do not assume iOS support or redistribution rights.
 - kuzia15/SAMP-Mobile GTA-2.11 revision 0a805d4c3d1adbc0baccd02125901f9987cb1ab1: TouchInterface uses libGTASA hooks; inspected camera and adjustable-button implementation files are effectively empty. Project-wide reuse license not established.
