@@ -6,6 +6,7 @@
 #include "aura/skin_decode.hpp"
 #include "aura/environment.hpp"
 #include "aura/asset_discovery.hpp"
+#include "TextData.h"
 
 namespace aura {
 // Owns archive streams and the world built from explicit or discovered assets.
@@ -14,7 +15,10 @@ public:
     GameplayFiles(const GameAssetPaths& assets, std::array<double,3> spawn,
                   unsigned interior, GameplayWorldLimits limits = {}, bool require_ground = true)
         : GameplayFiles(assets.ide, assets.ipl, assets.imgs, assets.cols, spawn, interior,
-                        limits, assets.timecyc, assets.water, assets.handling, require_ground) {}
+                        limits, assets.timecyc, assets.water, assets.handling, require_ground) {
+        if (!assets.vehicle_definitions.empty())
+            vehicle_definitions_.LoadFile(assets.vehicle_definitions);
+    }
 
     GameplayFiles(const std::string& ide, const std::string& ipl,
                   const std::string& img, const std::vector<std::string>& cols,
@@ -148,6 +152,47 @@ public:
         const auto dictionary=read(txd,32*1024*1024);
         const auto scene=rw::read_dff_scene({geometry.data(),geometry.size()});
         auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
+        auto state = world_->nearby_vehicle_spawn();
+        apply_vehicle_handling(state, std::filesystem::path(dff).stem().string());
+        auto mesh = merge_vehicle(scene, textures);
+        world_->spawn_vehicle(id, state, std::move(mesh), std::move(textures));
+    }
+    void stream_vehicle(VehiclePool::Id id, int model, VehicleState state) {
+        world_->remove_network_vehicle(id);
+        if (const auto* def = vehicle_definitions_.FindVehicle(model)) {
+            apply_vehicle_handling(state, def->handling);
+            for (std::size_t i = 0; i < indexes_.size(); ++i) {
+                if (!indexes_[i]->find(def->model + ".dff") || !indexes_[i]->find(def->txd + ".txd")) continue;
+                try {
+                    const WorldObject object{model, 0, -1, def->model, def->txd, 0,
+                        {{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
+                    auto asset = read_world_asset(*streams_[i], *indexes_[i], object);
+                    auto mesh = merge_vehicle(asset.scene, asset.textures);
+                    world_->spawn_vehicle(id, state, std::move(mesh), std::move(asset.textures), true);
+                    return;
+                } catch (const std::runtime_error&) {
+                    streams_[i]->clear();
+                }
+            }
+        }
+        world_->spawn_vehicle(id, state, {}, {}, true);
+    }
+    GameplayWorld& world() {return *world_;}
+    const GameplayWorld& world() const {return *world_;}
+    static std::unique_ptr<GameplayFiles> discover(const std::string& root,
+        std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
+        const auto paths = discover_game_assets(root);
+        return std::make_unique<GameplayFiles>(paths.ide, paths.ipl, paths.imgs, paths.cols,
+            spawn, interior, limits, paths.timecyc, paths.water, paths.handling);
+    }
+private:
+    void apply_vehicle_handling(VehicleState& state, std::string model) const {
+        for (auto& c : model) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const auto found = handling_cfg_.cars.find(model);
+        if (found != handling_cfg_.cars.end()) state.handling.use_open_sa(found->second);
+    }
+
+    static rw::Mesh merge_vehicle(const rw::Scene& scene, const std::vector<rw::Texture>& textures) {
         rw::Mesh merged;
         merged.has_uv=true;merged.has_normals=true;
         for(const auto& atomic:scene.atomics){
@@ -180,22 +225,9 @@ public:
             }
         }
         if(merged.vertices.empty()||merged.triangles.empty())throw std::runtime_error("Empty vehicle");
-        auto state = world_->nearby_vehicle_spawn();
-        auto model = std::filesystem::path(dff).stem().string();
-        for (auto& c : model) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        const auto handling_it = handling_cfg_.cars.find(model);
-        if (handling_it != handling_cfg_.cars.end()) state.handling.use_open_sa(handling_it->second);
-        world_->spawn_vehicle(id,state,std::move(merged),std::move(textures));
+        return merged;
     }
-    GameplayWorld& world() {return *world_;}
-    const GameplayWorld& world() const {return *world_;}
-    static std::unique_ptr<GameplayFiles> discover(const std::string& root,
-        std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
-        const auto paths = discover_game_assets(root);
-        return std::make_unique<GameplayFiles>(paths.ide, paths.ipl, paths.imgs, paths.cols,
-            spawn, interior, limits, paths.timecyc, paths.water, paths.handling);
-    }
-private:
+
     void install_character(rw::Scene scene, std::vector<rw::Texture> textures) {
         if (scene.atomics.size() != 1) throw std::runtime_error("Character requires one renderable atomic");
         const auto atomic = scene.atomics.front();
@@ -228,6 +260,7 @@ private:
     std::vector<std::unique_ptr<std::ifstream>> streams_;
     std::vector<std::unique_ptr<ImgArchive>> indexes_;
     HandlingCfg handling_cfg_;
+    sa::IdeDb vehicle_definitions_;
     std::unique_ptr<GameplayWorld> world_;
     EnvironmentData environment_;
 };

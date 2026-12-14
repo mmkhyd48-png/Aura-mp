@@ -18,14 +18,33 @@ public:
         if(driver_==id)return false;
         return vehicles_.erase(id)!=0;
     }
+    void forget(Id id) {
+        if (driver_ == id) driver_.reset();
+        vehicles_.erase(id);
+    }
+    void select_driver(std::optional<Id> id) {
+        if (!id || vehicles_.count(*id)) driver_ = id;
+    }
+    bool set_remote_pose(Id id, const std::array<double, 3>& position, double heading) {
+        auto found = vehicles_.find(id);
+        if (driver_ == id || found == vehicles_.end()) return false;
+        found->second.position = position;
+        found->second.yaw = heading;
+        found->second.open_sa_physics.reset();
+        return true;
+    }
     bool enter(const std::array<double,3>& feet) {
+        return enter(feet, [](Id) { return true; });
+    }
+    template <class Available>
+    bool enter(const std::array<double,3>& feet, Available available) {
         if(driver_)return false;
         double nearest=3;
         std::optional<Id> candidate;
         for(const auto& item:vehicles_){
             const auto& p=item.second.position;
             const double distance=std::hypot(p[0]-feet[0],p[1]-feet[1],p[2]-feet[2]);
-            if(distance<nearest&&std::abs(item.second.speed)<1){
+            if(distance<nearest&&std::abs(item.second.speed)<1&&available(item.first)){
                 nearest=distance;candidate=item.first;
             }
         }

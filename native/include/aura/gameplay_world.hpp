@@ -26,6 +26,7 @@ public:
         std::array<double, 3> target{};
         float yaw = 0;
         float target_yaw = 0;
+        std::optional<VehiclePool::Id> vehicle;
     };
     GameplayWorld(std::vector<WorldObject> objects,
                   std::vector<WorldArchiveSource> archives,
@@ -99,11 +100,38 @@ public:
         }
         throw std::runtime_error("No nearby vehicle spawn ground");
     }
-    void spawn_vehicle(VehiclePool::Id id,VehicleState state,rw::Mesh mesh,std::vector<rw::Texture> textures) {
-        (void)character_preview(mesh,textures,state.position,state.yaw,controller_.camera());
+    void spawn_vehicle(VehiclePool::Id id,VehicleState state,rw::Mesh mesh,std::vector<rw::Texture> textures,
+                       bool network = false) {
+        if (!mesh.triangles.empty())
+            (void)character_preview(mesh,textures,state.position,state.yaw,controller_.camera());
         vehicles_.spawn(id,state);
-        try { vehicle_models_.emplace(id,VehicleModel{std::move(mesh),std::move(textures)}); }
+        try { vehicle_models_.emplace(id,VehicleModel{std::move(mesh),std::move(textures),network}); }
         catch(...) { vehicles_.remove(id); throw; }
+    }
+    void remove_network_vehicle(VehiclePool::Id id) {
+        const auto found = vehicle_models_.find(id);
+        if (found == vehicle_models_.end() || !found->second.network) return;
+        vehicles_.forget(id);
+        vehicle_models_.erase(found);
+        for (auto& player : remote_players_)
+            if (player.vehicle == id) player.vehicle.reset();
+    }
+    void clear_network_vehicles() {
+        for (auto it = vehicle_models_.begin(); it != vehicle_models_.end();) {
+            if (!it->second.network) { ++it; continue; }
+            vehicles_.forget(it->first);
+            it = vehicle_models_.erase(it);
+        }
+    }
+    void move_network_vehicle(VehiclePool::Id id, std::array<double, 3> position, double heading) {
+        const auto found = vehicle_models_.find(id);
+        if (found != vehicle_models_.end() && found->second.network)
+            vehicles_.set_remote_pose(id, position, heading);
+    }
+    std::optional<VehiclePool::Id> driver_vehicle() const { return vehicles_.driver(); }
+    const VehicleState& vehicle(VehiclePool::Id id) const { return vehicles_.vehicles().at(id); }
+    void set_driver_vehicle(std::optional<VehiclePool::Id> id) {
+        vehicles_.select_driver(id);
     }
     bool toggle_vehicle() {
         if(vehicles_.driver()){
@@ -113,7 +141,11 @@ public:
             animation_time_=0;transition_from_.reset();
             return true;
         }
-        return controller_.walker().grounded&&vehicles_.enter(controller_.walker().feet);
+        return controller_.walker().grounded && vehicles_.enter(controller_.walker().feet,
+            [this](VehiclePool::Id id) {
+                return std::none_of(remote_players_.begin(), remote_players_.end(),
+                                    [id](const RemotePlayer& player) { return player.vehicle == id; });
+            });
     }
     bool driving() const {return vehicles_.driver().has_value();}
     PreviewCamera camera() const {
@@ -150,6 +182,11 @@ public:
             found->target_yaw = yaw;
         }
     }
+    void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle) {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
+                                  [id](const RemotePlayer& player) { return player.id == id; });
+        if (found != remote_players_.end()) found->vehicle = vehicle;
+    }
     void clear_remote_players() noexcept { remote_players_.clear(); }
     void remove_remote_player(std::uint16_t id) {
         remote_players_.erase(std::remove_if(remote_players_.begin(), remote_players_.end(),
@@ -163,12 +200,14 @@ public:
             const auto& v=item.second;
             if(std::hypot(v.position[0]-camera.eye[0],v.position[1]-camera.eye[1])>limits_.radius)continue;
             const auto& model=vehicle_models_.at(item.first);
+            if (model.mesh.triangles.empty()) continue;
             append_character_preview(result,character_preview(model.mesh,model.textures,v.position,v.yaw,camera));
         }
         if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
         else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
         std::optional<rw::Mesh> remote_mesh;
         for(const auto& remote : remote_players_) {
+            if (remote.vehicle) continue;
             if(std::hypot(remote.position[0]-camera.eye[0],remote.position[1]-camera.eye[1])>limits_.radius) continue;
             if (!remote_mesh && animated_)
                 remote_mesh = animated_->sample_state(Locomotion::idle, 0);
@@ -206,7 +245,7 @@ private:
         window_.update(objects_, controller.walker().feet, interior_, limits_.radius,
                        limits_.objects, limits_.loads, limits_.bytes);
     }
-    struct VehicleModel {rw::Mesh mesh;std::vector<rw::Texture> textures;};
+    struct VehicleModel {rw::Mesh mesh;std::vector<rw::Texture> textures;bool network;};
     VehiclePool vehicles_;
     std::map<VehiclePool::Id,VehicleModel> vehicle_models_;
     std::vector<WorldObject> objects_;

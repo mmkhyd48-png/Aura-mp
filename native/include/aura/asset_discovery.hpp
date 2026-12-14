@@ -12,6 +12,7 @@ struct GameAssetPaths {
     std::string timecyc;
     std::string water;
     std::string handling;
+    std::string vehicle_definitions;
 };
 
 GameAssetPaths discover_game_assets(const std::string& root);

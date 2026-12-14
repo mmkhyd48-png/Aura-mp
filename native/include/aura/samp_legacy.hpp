@@ -1,7 +1,9 @@
 #pragma once
 
-#include <cstddef>
+#include <array>
 #include <chrono>
+#include <cstddef>
+#include <deque>
 #include <map>
 #include <cstdint>
 #include <optional>
@@ -10,28 +12,39 @@
 
 namespace aura::legacy {
 
+struct Fragment {
+    std::uint16_t id = 0;
+    std::uint32_t index = 0, count = 0;
+};
+
 struct Message {
     std::uint16_t sequence = 0;
     std::uint8_t reliability = 8;
     std::vector<std::uint8_t> body;
     unsigned bits = 0;
-    std::optional<std::uint16_t> split_id;
-    std::uint32_t split_index = 0, split_count = 0;
+    std::uint8_t channel = 0;
+    std::uint16_t order = 0;
+    std::optional<Fragment> fragment;
 };
 
-// Receive-only bounded fragment assembly. Non-final fragments must be byte aligned.
-class FragmentAssembler {
+// Accepts one parsed record. A true return allows acknowledging it.
+class Receiver {
 public:
-    std::optional<Message> accept(Message message);
-    void clear() noexcept { groups_.clear(); }
+    bool accept(Message message, std::deque<Message>& ready);
 private:
-    struct Group {
-        std::chrono::steady_clock::time_point created;
+    using Clock = std::chrono::steady_clock;
+    struct Assembly {
+        Clock::time_point created;
         std::vector<std::optional<Message>> parts;
         std::size_t bytes = 0, received = 0;
-        std::uint8_t reliability = 0;
     };
-    std::map<std::uint16_t, Group> groups_;
+    bool deliver(Message& message, std::deque<Message>& ready);
+    std::map<std::uint16_t, Assembly> fragments_;
+    std::array<std::uint16_t, 32> expected_{};
+    std::array<std::optional<std::uint16_t>, 32> latest_{};
+    std::array<std::map<std::uint16_t, Message>, 32> waiting_;
+    std::deque<std::uint16_t> seen_;
+    std::size_t waiting_bytes_ = 0;
 };
 
 struct Datagram {

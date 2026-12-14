@@ -98,31 +98,76 @@ void u32(std::vector<unsigned char>& packet, unsigned value) {
 }
 }
 
+void check_legacy_loss_and_vehicle_sync() {
+    using aura::legacy::Message;
+    using aura::legacy::Fragment;
+    std::deque<Message> ready;
+    aura::legacy::Receiver receiver;
+    // The first datagram is lost. The later ordered message and repeated final
+    // fragment must wait until the original first fragment arrives.
+    check(receiver.accept(Message{12, 9, {0x55}, 8, 2, 1, {}}, ready));
+    check(receiver.accept(Message{11, 9, {0xa0}, 3, 2, 0, Fragment{17, 1, 2}}, ready));
+    check(receiver.accept(Message{11, 9, {0xa0}, 3, 2, 0, Fragment{17, 1, 2}}, ready));
+    check(ready.empty());
+    check(!receiver.accept(Message{99, 9, {0xff}, 8, 2, 0, Fragment{18, 2, 2}}, ready));
+    check(receiver.accept(Message{10, 9, {0xfa}, 8, 2, 0, Fragment{17, 0, 2}}, ready));
+    check(ready.size() == 2 && ready.front().bits == 11 &&
+          ready.front().body == std::vector<std::uint8_t>({0xfa, 0xa0}) &&
+          ready.back().body[0] == 0x55);
+    ready.clear();
+    check(receiver.accept(Message{13, 7, {0xfe}, 8, 1, 0, {}}, ready));
+    check(receiver.accept(Message{14, 7, {0xfd}, 8, 1, 65535, {}}, ready));
+    check(ready.size() == 1 && ready.front().body[0] == 0xfe);
+
+    const std::vector<std::uint8_t> broadcast{
+        0xc8,0x07,0x00,0x2a,0x00,0x08,0x00,0x10,0x00,0x04,0x00,0x00,
+        0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x02,0x04,0x10,0x00,0x0a,
+        0x0c,0x10,0x00,0x07,0x04,0x10,0x00,0x00,0x00,0x0e,0xe0,0x2f,
+        0x30,0x2a,0xf0,0xac,0x68,0x25,0x0c,0x00};
+    const auto car = aura::decode_samp_vehicle_sync(broadcast.data(), 352);
+    check(car && car->vehicle_id == 42 && car->driver.player_id == 7 &&
+          car->driver.position == std::array<float, 3>{10, -20, 15} &&
+          car->driver.health == 100 && car->driver.armour == 21 &&
+          car->vehicle_health == 750 && car->siren && !car->landing_gear &&
+          car->hydra_thrust == 0x12345678 && car->has_trailer && car->trailer_id == 12);
+    check(!aura::decode_samp_vehicle_sync(broadcast.data(), 351));
+    const auto outgoing = aura::encode_samp_vehicle_sync(*car);
+    check(outgoing.size() == 64 && outgoing[0] == 200 && outgoing[1] == 42 &&
+          outgoing[9] == 0 && outgoing[12] == 0x3f &&
+          outgoing[58] == 12 && outgoing[60] == 0x78 && outgoing.back() == 0x12);
+}
+
 int main() {
     {
-        aura::legacy::FragmentAssembler fragments;
+        aura::legacy::Receiver fragments;
+        std::deque<aura::legacy::Message> ready;
         aura::legacy::Message first, last;
-        first.sequence = 10; first.split_id = 42; first.split_count = 2;
+        first.sequence = 10;
+        first.fragment = aura::legacy::Fragment{42, 0, 2};
         first.body = {20, 93}; first.bits = 16;
-        last.sequence = 11; last.split_id = 42; last.split_count = 2;
-        last.split_index = 1; last.body = {0xa0}; last.bits = 3;
-        check(!fragments.accept(last));
-        check(!fragments.accept(last));
-        auto complete = fragments.accept(first);
-        check(complete && !complete->split_id && complete->bits == 19 &&
-              complete->body == std::vector<std::uint8_t>({20, 93, 0xa0}));
-        first.split_count = 257;
-        check(!fragments.accept(first));
-        first.split_count = 2;
+        last.sequence = 11;
+        last.fragment = aura::legacy::Fragment{42, 1, 2};
+        last.body = {0xa0}; last.bits = 3;
+        check(fragments.accept(last, ready) && ready.empty());
+        check(fragments.accept(last, ready) && ready.empty());
+        check(fragments.accept(first, ready));
+        check(ready.size() == 1 && !ready.front().fragment && ready.front().bits == 19 &&
+              ready.front().body == std::vector<std::uint8_t>({20, 93, 0xa0}));
+        ready.clear();
+        first.sequence = 12;
+        first.fragment->count = 257;
+        check(!fragments.accept(first, ready));
+        first.fragment->count = 2;
         first.bits = 15;
-        check(!fragments.accept(first));
+        check(!fragments.accept(first, ready));
         first.bits = 16;
-        check(!fragments.accept(first));
-        fragments.clear();
-        check(!fragments.accept(last));
+        check(fragments.accept(first, ready) && ready.empty());
+        fragments = {};
+        check(fragments.accept(last, ready) && ready.empty());
     }
 
     check_foot_sync();
+    check_legacy_loss_and_vehicle_sync();
     using Bytes = std::vector<std::uint8_t>;
     check(aura::legacy::wrap({24, 0, 0}, 27777) == Bytes({0x08, 0x1e, 0x6a, 0x27}));
     check(aura::legacy::encode(0, 8, {11}) == Bytes({0, 0, 0x43, 0x80, 11}));

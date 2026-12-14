@@ -28,6 +28,21 @@ struct SampFootSync {
     std::uint16_t animation_flags = 0;
 };
 
+inline constexpr std::uint8_t samp_vehicle_sync_id = 200;
+
+struct SampVehicleSync {
+    SampFootSync driver;
+    std::uint16_t vehicle_id = 0;
+    float vehicle_health = 1000;
+    bool siren = false, landing_gear = false, has_trailer = false;
+    std::uint16_t trailer_id = 0;
+    std::uint32_t hydra_thrust = 0;
+};
+
+std::vector<std::uint8_t> encode_samp_vehicle_sync(const SampVehicleSync& sync);
+std::optional<SampVehicleSync> decode_samp_vehicle_sync(const std::uint8_t* body,
+                                                       std::size_t bit_count);
+
 // Both functions include the packet ID in the body.
 std::vector<std::uint8_t> encode_samp_foot_sync(const SampFootSync& sync);
 std::optional<SampFootSync> decode_samp_foot_sync(const std::uint8_t* body,

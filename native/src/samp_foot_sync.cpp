@@ -22,6 +22,8 @@ public:
     std::uint8_t byte() { return static_cast<std::uint8_t>(bits(8)); }
     std::uint16_t word() { return static_cast<std::uint16_t>(little_endian(2)); }
 
+    std::uint32_t dword() { return little_endian(4); }
+
     float scalar() {
         const auto encoded = little_endian(4);
         float result;
@@ -68,6 +70,53 @@ bool valid_position(const std::array<float, 3>& p) {
            p[2] > -1000 && p[2] < 200000;
 }
 
+class ClientWriter {
+public:
+    std::vector<std::uint8_t> packet;
+    void append(std::uint32_t value, unsigned bytes) {
+        for (unsigned i = 0; i < bytes; ++i)
+            packet.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    }
+    void scalar(float value) {
+        std::uint32_t bits;
+        std::memcpy(&bits, &value, sizeof(bits));
+        append(bits, 4);
+    }
+    template <std::size_t Size>
+    void floats(const std::array<float, Size>& values) {
+        for (const auto value : values) scalar(value);
+    }
+    void rotation(const std::array<float, 4>& value) {
+        floats(std::array<float, 4>{value[3], value[0], value[1], value[2]});
+    }
+};
+
+bool read_rotation(BroadcastReader& reader, std::array<float, 4>& rotation) {
+    const bool negative_w = reader.flag();
+    const std::array<bool, 3> negative{reader.flag(), reader.flag(), reader.flag()};
+    float square_sum = 0;
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        const float value = reader.word() / 65535.0f;
+        rotation[axis] = negative[axis] ? -value : value;
+        square_sum += value * value;
+    }
+    if (square_sum > 1.0001f) return false;
+    rotation[3] = std::sqrt(std::max(0.0f, 1 - square_sum));
+    if (negative_w) rotation[3] = -rotation[3];
+
+    return true;
+}
+
+bool read_velocity(BroadcastReader& reader, std::array<float, 3>& velocity) {
+    const float speed = reader.scalar();
+    if (!std::isfinite(speed) || speed < 0 || speed > 100) return false;
+    if (speed > velocity_epsilon) {
+        for (auto& axis : velocity)
+            axis = (reader.word() / 32767.5f - 1) * speed;
+    }
+    return true;
+}
+
 unsigned percent(unsigned nibble) {
     return nibble == 15 ? 100 : nibble * 7;
 }
@@ -78,38 +127,25 @@ std::vector<std::uint8_t> encode_samp_foot_sync(const SampFootSync& sync) {
     if (!valid_position(sync.position) || !finite(sync.rotation) ||
         !finite(sync.surfing_offset) || !(std::hypot(v[0], v[1], v[2]) <= 100)) return {};
 
-    std::vector<std::uint8_t> packet;
-    packet.reserve(client_size);
-    const auto append = [&packet](std::uint32_t value, unsigned bytes) {
-        for (unsigned i = 0; i < bytes; ++i)
-            packet.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
-    };
-    const auto floats = [&append](const auto& values) {
-        for (float value : values) {
-            std::uint32_t bits;
-            std::memcpy(&bits, &value, sizeof(bits));
-            append(bits, 4);
-        }
-    };
-
-    append(samp_foot_sync_id, 1);
-    append(sync.left_right, 2);
-    append(sync.up_down, 2);
-    append(sync.keys, 2);
-    floats(sync.position);
+    ClientWriter writer;
+    writer.packet.reserve(client_size);
+    writer.append(samp_foot_sync_id, 1);
+    writer.append(sync.left_right, 2);
+    writer.append(sync.up_down, 2);
+    writer.append(sync.keys, 2);
+    writer.floats(sync.position);
     // The client struct stores its quaternion scalar first on the wire.
-    floats(std::array<float, 4>{sync.rotation[3], sync.rotation[0],
-                                sync.rotation[1], sync.rotation[2]});
-    append(sync.health, 1);
-    append(sync.armour, 1);
-    append(sync.weapon_and_key, 1);
-    append(sync.special_action, 1);
-    floats(sync.velocity);
-    floats(sync.surfing_offset);
-    append(sync.surfing_id, 2);
-    append(sync.animation_id, 2);
-    append(sync.animation_flags, 2);
-    return packet;
+    writer.rotation(sync.rotation);
+    writer.append(sync.health, 1);
+    writer.append(sync.armour, 1);
+    writer.append(sync.weapon_and_key, 1);
+    writer.append(sync.special_action, 1);
+    writer.floats(sync.velocity);
+    writer.floats(sync.surfing_offset);
+    writer.append(sync.surfing_id, 2);
+    writer.append(sync.animation_id, 2);
+    writer.append(sync.animation_flags, 2);
+    return std::move(writer.packet);
 }
 
 std::optional<SampFootSync> decode_samp_foot_sync(const std::uint8_t* body,
@@ -124,29 +160,14 @@ std::optional<SampFootSync> decode_samp_foot_sync(const std::uint8_t* body,
     sync.keys = reader.word();
     sync.position = reader.vector();
 
-    const bool negative_w = reader.flag();
-    const std::array<bool, 3> negative{reader.flag(), reader.flag(), reader.flag()};
-    float square_sum = 0;
-    for (unsigned axis = 0; axis < 3; ++axis) {
-        const float value = reader.word() / 65535.0f;
-        sync.rotation[axis] = negative[axis] ? -value : value;
-        square_sum += value * value;
-    }
-    if (square_sum > 1.0001f) return std::nullopt;
-    sync.rotation[3] = std::sqrt(std::max(0.0f, 1 - square_sum));
-    if (negative_w) sync.rotation[3] = -sync.rotation[3];
+    if (!read_rotation(reader, sync.rotation)) return std::nullopt;
 
     const auto vitals = reader.byte();
     sync.health = percent(vitals >> 4);
     sync.armour = percent(vitals & 15);
     sync.weapon_and_key = reader.byte();
     sync.special_action = reader.byte();
-    const float speed = reader.scalar();
-    if (!std::isfinite(speed) || speed < 0 || speed > 100) return std::nullopt;
-    if (speed > velocity_epsilon) {
-        for (auto& axis : sync.velocity)
-            axis = (reader.word() / 32767.5f - 1) * speed;
-    }
+    if (!read_velocity(reader, sync.velocity)) return std::nullopt;
     if (reader.flag()) {
         sync.surfing_id = reader.word();
         sync.surfing_offset = reader.vector();
@@ -157,6 +178,61 @@ std::optional<SampFootSync> decode_samp_foot_sync(const std::uint8_t* body,
     }
     if (!reader.complete() || !valid_position(sync.position) ||
         !finite(sync.surfing_offset)) return std::nullopt;
+    return sync;
+}
+
+std::vector<std::uint8_t> encode_samp_vehicle_sync(const SampVehicleSync& sync) {
+    const auto& driver = sync.driver;
+    const auto& v = driver.velocity;
+    if (!sync.vehicle_id || !valid_position(driver.position) || !finite(driver.rotation) ||
+        !(std::hypot(v[0], v[1], v[2]) <= 100) || !std::isfinite(sync.vehicle_health)) return {};
+    ClientWriter writer;
+    writer.packet.reserve(64);
+    writer.append(samp_vehicle_sync_id, 1);
+    writer.append(sync.vehicle_id, 2);
+    writer.append(driver.left_right, 2);
+    writer.append(driver.up_down, 2);
+    writer.append(driver.keys, 2);
+    writer.rotation(driver.rotation);
+    writer.floats(driver.position);
+    writer.floats(driver.velocity);
+    writer.scalar(sync.vehicle_health);
+    writer.append(driver.health, 1);
+    writer.append(driver.armour, 1);
+    writer.append(driver.weapon_and_key, 1);
+    writer.append(sync.siren, 1);
+    writer.append(sync.landing_gear, 1);
+    writer.append(sync.has_trailer ? sync.trailer_id : 0, 2);
+    writer.append(sync.hydra_thrust, 4);
+    return std::move(writer.packet);
+}
+
+std::optional<SampVehicleSync> decode_samp_vehicle_sync(const std::uint8_t* body,
+                                                        std::size_t bit_count) {
+    if (!body || bit_count < 304 || bit_count > 400) return std::nullopt;
+    BroadcastReader reader(body, bit_count);
+    if (reader.byte() != samp_vehicle_sync_id) return std::nullopt;
+    SampVehicleSync sync;
+    auto& driver = sync.driver;
+    driver.player_id = reader.word();
+    sync.vehicle_id = reader.word();
+    driver.left_right = reader.word();
+    driver.up_down = reader.word();
+    driver.keys = reader.word();
+    if (!read_rotation(reader, driver.rotation)) return std::nullopt;
+    driver.position = reader.vector();
+    if (!read_velocity(reader, driver.velocity)) return std::nullopt;
+    sync.vehicle_health = reader.word();
+    const auto vitals = reader.byte();
+    driver.health = percent(vitals >> 4);
+    driver.armour = percent(vitals & 15);
+    driver.weapon_and_key = reader.byte();
+    sync.siren = reader.flag();
+    sync.landing_gear = reader.flag();
+    if (reader.flag()) sync.hydra_thrust = reader.dword();
+    sync.has_trailer = reader.flag();
+    if (sync.has_trailer) sync.trailer_id = reader.word();
+    if (!reader.complete() || !sync.vehicle_id || !valid_position(driver.position)) return std::nullopt;
     return sync;
 }
 

@@ -175,14 +175,13 @@ std::optional<Datagram> decode(const std::vector<std::uint8_t>& data) {
         item.reliability = reader.bits(4);
         if (item.reliability < 6 || item.reliability > 10) return std::nullopt;
         if (item.reliability != 6 && item.reliability != 8) {
-            reader.bits(5);
-            reader.word(2);
+            item.channel = reader.bits(5);
+            item.order = reader.word(2);
         }
         const bool split = reader.bits(1);
         if (split) {
-            item.split_id = static_cast<std::uint16_t>(reader.word(2));
-            item.split_index = reader.compact(4);
-            item.split_count = reader.compact(4);
+            item.fragment = Fragment{static_cast<std::uint16_t>(reader.word(2)),
+                                     reader.compact(4), reader.compact(4)};
         }
         item.bits = reader.compact(2);
         reader.align();
@@ -196,53 +195,94 @@ std::optional<Datagram> decode(const std::vector<std::uint8_t>& data) {
     return incoming;
 }
 
-std::optional<Message> FragmentAssembler::accept(Message message) {
-    using namespace std::chrono;
-    const auto now = steady_clock::now();
-    for (auto it = groups_.begin(); it != groups_.end();) {
-        if (now - it->second.created >= seconds(15)) it = groups_.erase(it);
-        else ++it;
+bool Receiver::deliver(Message& message, std::deque<Message>& ready) {
+    const auto channel = message.channel;
+    if (message.reliability == 9) {
+        auto& next = expected_[channel];
+        auto& queue = waiting_[channel];
+        const auto distance = static_cast<std::uint16_t>(message.order - next);
+        if (distance >= 0x8000) return true;
+        if (distance != 0) {
+            if (queue.count(message.order)) return true;
+            if (distance > 128 || waiting_bytes_ + message.body.size() > 1024 * 1024)
+                return false;
+            waiting_bytes_ += message.body.size();
+            queue.emplace(message.order, std::move(message));
+            return true;
+        }
+        ready.push_back(std::move(message));
+        while (true) {
+            auto pending = queue.find(++next);
+            if (pending == queue.end()) break;
+            waiting_bytes_ -= pending->second.body.size();
+            ready.push_back(std::move(pending->second));
+            queue.erase(pending);
+        }
+        return true;
     }
-    if (!message.split_id) return message;
-    constexpr std::size_t max_bytes = 256 * 1024;
-    if (message.split_count < 2 || message.split_count > 256 ||
-        message.split_index >= message.split_count || message.body.empty() ||
-        message.body.size() > 1500 || !message.bits ||
-        (message.bits + std::uint64_t{7}) / 8 != message.body.size() ||
-        (message.split_index + 1 < message.split_count && message.bits % 8))
-        return std::nullopt;
-    const auto id = *message.split_id;
-    auto it = groups_.find(id);
-    if (it == groups_.end()) {
-        if (groups_.size() >= 16) return std::nullopt;
-        Group group;
-        group.created = now;
-        group.parts.resize(message.split_count);
-        group.reliability = message.reliability;
-        it = groups_.emplace(id, std::move(group)).first;
+    if (message.reliability == 7 || message.reliability == 10) {
+        auto& previous = latest_[channel];
+        if (previous && static_cast<std::uint16_t>(message.order - *previous - 1) >= 0x7fff)
+            return true;
+        previous = message.order;
     }
-    auto& group = it->second;
-    if (group.parts.size() != message.split_count || group.reliability != message.reliability)
-        return std::nullopt;
-    auto& slot = group.parts[message.split_index];
-    if (slot) return std::nullopt;
-    if (message.body.size() > max_bytes - group.bytes) {
-        groups_.erase(it);
-        return std::nullopt;
+    ready.push_back(std::move(message));
+    return true;
+}
+
+bool Receiver::accept(Message message, std::deque<Message>& ready) {
+    if (message.channel >= expected_.size() || message.body.empty() || !message.bits ||
+        (message.bits + std::uint64_t{7}) / 8 != message.body.size()) return false;
+    if (!fragments_.empty()) {
+        const auto now = Clock::now();
+        for (auto it = fragments_.begin(); it != fragments_.end();) {
+            if (now - it->second.created >= std::chrono::seconds(15)) it = fragments_.erase(it);
+            else ++it;
+        }
     }
-    group.bytes += message.body.size();
-    slot = std::move(message);
-    if (++group.received != group.parts.size()) return std::nullopt;
-    Message complete;
-    complete.sequence = group.parts.front()->sequence;
-    complete.reliability = group.reliability;
-    complete.body.reserve(group.bytes);
-    for (const auto& part : group.parts) {
-        complete.bits += part->bits;
-        complete.body.insert(complete.body.end(), part->body.begin(), part->body.end());
+    const auto sequence = message.sequence;
+    if (std::find(seen_.begin(), seen_.end(), sequence) != seen_.end()) return true;
+    if (message.fragment) {
+        const auto split = *message.fragment;
+        if (split.count < 2 || split.count > 256 || split.index >= split.count ||
+            message.body.size() > 1500 ||
+            (split.index + 1 != split.count && message.bits % 8 != 0)) return false;
+        if (!fragments_.count(split.id)) {
+            if (fragments_.size() >= 16) return false;
+            fragments_.emplace(split.id, Assembly{Clock::now(), std::vector<std::optional<Message>>(split.count)});
+        }
+        auto found = fragments_.find(split.id);
+        auto& assembly = found->second;
+        if (assembly.parts.size() != split.count) return false;
+        auto& slot = assembly.parts[split.index];
+        if (slot) return slot->body == message.body && slot->bits == message.bits;
+        if (assembly.bytes + message.body.size() > 256 * 1024) return false;
+        if (assembly.received + 1 == split.count) {
+            Message complete = split.index == 0 ? message : *assembly.parts.front();
+            complete.fragment.reset();
+            complete.body.clear();
+            complete.bits = 0;
+            complete.body.reserve(assembly.bytes + message.body.size());
+            for (std::size_t index = 0; index < assembly.parts.size(); ++index) {
+                const auto& part = index == split.index ? message : *assembly.parts[index];
+                if (part.channel != complete.channel || part.order != complete.order ||
+                    part.reliability != complete.reliability) return false;
+                complete.body.insert(complete.body.end(), part.body.begin(), part.body.end());
+                complete.bits += part.bits;
+            }
+            if (!deliver(complete, ready)) return false;
+            fragments_.erase(found);
+        } else {
+            assembly.bytes += message.body.size();
+            ++assembly.received;
+            slot = std::move(message);
+        }
+    } else if (!deliver(message, ready)) {
+        return false;
     }
-    groups_.erase(it);
-    return complete;
+    seen_.push_back(sequence);
+    if (seen_.size() > 1024) seen_.pop_front();
+    return true;
 }
 
 std::vector<std::uint8_t> rpc(std::uint8_t id, const std::vector<std::uint8_t>& body) {

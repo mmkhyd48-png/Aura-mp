@@ -74,27 +74,33 @@ public:
             for (unsigned i = 0; i < 8; ++i)
                 if (poll_samp() == SampPacketKind::ignored) break;
             network_->retransmit_due();
-            if (network_->play_state() == SampPlayState::failed) world.clear_remote_players();
+            if (network_->play_state() == SampPlayState::failed) clear_samp_world();
         }
         const auto input = input_.consume();
         if (multiplayer_ && network_->play_state() != SampPlayState::playing) return;
-        const auto previous = world.walker().feet;
-        const bool was_driving = world.driving();
+        const auto previous_vehicle = world.driver_vehicle();
+        const auto previous = previous_vehicle ? world.vehicle(*previous_vehicle).position : world.walker().feet;
         world.update(input, step);
-        if (network_->state() != SampConnectionState::connected || world.driving()) return;
-
-        const auto& position = world.walker().feet;
-        const auto velocity_scale = was_driving ? 0.0 : 1.0 / (step * 50.0);
+        if (network_->state() != SampConnectionState::connected) return;
+        const auto driver = world.driver_vehicle();
+        if (driver != announced_vehicle_) {
+            if (announced_vehicle_ && !network_->notify_vehicle(*announced_vehicle_, false)) return;
+            announced_vehicle_.reset();
+            if (driver && !network_->notify_vehicle(*driver, true)) return;
+            announced_vehicle_ = driver;
+        }
+        const auto& position = driver ? world.vehicle(*driver).position : world.walker().feet;
+        const auto velocity_scale = previous_vehicle == driver ? 1.0 / (step * 50.0) : 0.0;
         SampFootSync snapshot;
         for (unsigned axis = 0; axis < 3; ++axis) {
             snapshot.position[axis] = static_cast<float>(position[axis]);
             snapshot.velocity[axis] = static_cast<float>((position[axis] - previous[axis]) * velocity_scale);
         }
-        const auto half_heading = world.heading() * -0.5;
+        const auto half_heading = (driver ? world.vehicle(*driver).yaw : world.heading()) * -0.5;
         snapshot.rotation[2] = static_cast<float>(std::sin(half_heading));
         snapshot.rotation[3] = static_cast<float>(std::cos(half_heading));
         snapshot.left_right = static_cast<std::uint16_t>(std::lround(input.strafe * 128));
-        snapshot.up_down = static_cast<std::uint16_t>(std::lround(-input.forward * 128));
+        snapshot.up_down = static_cast<std::uint16_t>(std::lround((driver ? (input.crouch ? 1 : input.sprint ? -1 : 0) : -input.forward) * 128));
         constexpr std::uint16_t crouch_key = 2, sprint_key = 8, jump_key = 32;
         if (input.crouch) snapshot.keys |= crouch_key;
         if (input.sprint) snapshot.keys |= sprint_key;
@@ -102,7 +108,16 @@ public:
 
         const auto now = std::chrono::steady_clock::now();
         if (now >= next_foot_sync_) {
-            network_->send_foot_sync(snapshot);
+            if (driver) {
+                SampVehicleSync vehicle;
+                vehicle.vehicle_id = static_cast<std::uint16_t>(*driver);
+                vehicle.driver = snapshot;
+                const auto health = vehicle_health_.find(*driver);
+                if (health != vehicle_health_.end()) vehicle.vehicle_health = health->second;
+                network_->send_vehicle_sync(vehicle);
+            } else {
+                network_->send_foot_sync(snapshot);
+            }
             next_foot_sync_ = now + std::chrono::milliseconds(33);
         }
     }
@@ -177,6 +192,7 @@ public:
                 if (chat_.size() == 32) chat_.pop_front();
                 chat_.push_back(std::move(chat.text));
             }
+            apply_vehicle_rpc(event.rpc);
             SampPlayerSpawn spawn;
             if (decode_samp_player_spawn(event.rpc, spawn)) apply_remote_player(spawn);
             std::uint16_t player_id = 0;
@@ -191,7 +207,20 @@ public:
             const auto& q = sync.rotation;
             const auto heading = -std::atan2(2 * (q[3] * q[2] + q[0] * q[1]),
                                             1 - 2 * (q[1] * q[1] + q[2] * q[2]));
+            files_.world().set_remote_vehicle(sync.player_id, std::nullopt);
             files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, heading);
+        }
+        if (event.vehicle_movement) {
+            const auto& sync = *event.vehicle_movement;
+            const auto& p = sync.driver.position;
+            const auto& q = sync.driver.rotation;
+            const auto yaw = -std::atan2(2 * (q[3] * q[2] + q[0] * q[1]),
+                                        1 - 2 * (q[1] * q[1] + q[2] * q[2]));
+            files_.world().move_network_vehicle(sync.vehicle_id, {p[0], p[1], p[2]}, yaw);
+            files_.world().set_remote_vehicle(sync.driver.player_id, sync.vehicle_id);
+            files_.world().move_remote_player(sync.driver.player_id, {p[0], p[1], p[2]}, yaw);
+            if (auto found = vehicle_health_.find(sync.vehicle_id); found != vehicle_health_.end())
+                found->second = sync.vehicle_health;
         }
         return event.kind;
     }
@@ -201,10 +230,65 @@ public:
         connection_error_ = false;
         spawn_error_ = false;
         chat_.clear();
-        files_.world().clear_remote_players();
-        next_foot_sync_ = {};
+        clear_samp_world();
     }
 private:
+    void clear_samp_world() {
+        files_.world().clear_remote_players();
+        files_.world().clear_network_vehicles();
+        announced_vehicle_.reset();
+        vehicle_health_.clear();
+        next_foot_sync_ = {};
+    }
+
+    void apply_vehicle_rpc(const SampRpcMessage& rpc) {
+        SampVehicleStream stream;
+        auto& world = files_.world();
+        if (decode_samp_vehicle_stream(rpc, stream)) {
+            if (vehicle_health_.size() >= 256 && !vehicle_health_.count(stream.id)) return;
+            try {
+                constexpr double radians_per_degree = 0.017453292519943295;
+                files_.stream_vehicle(stream.id, static_cast<int>(stream.model),
+                                      {stream.position, stream.heading * radians_per_degree});
+                vehicle_health_[stream.id] = stream.health;
+            } catch (const std::runtime_error&) {
+                vehicle_health_.erase(stream.id);
+            }
+        }
+        std::uint16_t health_id = 0;
+        float health = 0;
+        if (decode_samp_vehicle_health(rpc, health_id, health)) {
+            const auto found = vehicle_health_.find(health_id);
+            if (found != vehicle_health_.end()) found->second = health;
+        }
+        if (rpc.id == 165 && rpc.payload.size() == 2) {
+            const auto id = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));
+            world.remove_network_vehicle(id);
+            vehicle_health_.erase(id);
+            if (announced_vehicle_ == id) announced_vehicle_.reset();
+        }
+        if (rpc.id == 26 && rpc.payload.size() == 5) {
+            const auto player = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));
+            const auto id = static_cast<std::uint16_t>(rpc.payload[2] | (rpc.payload[3] << 8));
+            world.set_remote_vehicle(player, id);
+        }
+        if (rpc.id == 154 && rpc.payload.size() == 4) {
+            const auto player = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));
+            world.set_remote_vehicle(player, std::nullopt);
+        }
+        if (rpc.id == 70 && rpc.payload.size() == 3 && rpc.payload[2] == 0) {
+            const auto id = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));
+            if (vehicle_health_.count(id)) {
+                world.set_driver_vehicle(id);
+                announced_vehicle_ = id;
+            }
+        }
+        if (rpc.id == 71 && rpc.payload.empty()) {
+            world.set_driver_vehicle(std::nullopt);
+            announced_vehicle_.reset();
+        }
+    }
+
     void finish_samp_connection() {
         if (!pending_samp_.valid() ||
             pending_samp_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
@@ -226,6 +310,8 @@ private:
     std::unique_ptr<SampClientSession> network_ = std::make_unique<SampClientSession>();
     std::future<std::unique_ptr<SampClientSession>> pending_samp_;
     std::deque<std::string> chat_;
+    std::optional<VehiclePool::Id> announced_vehicle_;
+    std::map<VehiclePool::Id, float> vehicle_health_;
     bool multiplayer_ = false;
     bool connecting_ = false;
     bool connection_error_ = false;

@@ -61,3 +61,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        // Aura's gameplay renderer uses GLES. Omit Flutter's optional Vulkan validation layer.
+        variant.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+    }
+}

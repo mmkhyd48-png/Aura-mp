@@ -32,7 +32,8 @@ GameAssetPaths discover_game_assets(const std::string& root) {
         const auto full = it->path().string();
         if (ext == ".img") paths.imgs.push_back(full);
         else if (ext == ".col") paths.cols.push_back(full);
-        else if (ext == ".ide" && name != "vehicles.ide") definitions.push_back(it->path());
+        else if (name == "vehicles.ide") paths.vehicle_definitions = full;
+        else if (ext == ".ide") definitions.push_back(it->path());
         else if (ext == ".ipl") placements.push_back(it->path());
         else if (name == "timecyc.dat") paths.timecyc = full;
         else if (name == "water.dat") paths.water = full;

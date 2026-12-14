@@ -28,17 +28,27 @@ struct SampPlayerSpawn {
     std::uint32_t skin = 0;
     std::uint32_t custom_skin = 0;
 };
+struct SampVehicleStream {
+    std::uint16_t id = 0;
+    std::uint32_t model = 0;
+    std::array<double, 3> position{};
+    float heading = 0, health = 0;
+};
+bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle);
+bool decode_samp_vehicle_health(const SampRpcMessage& rpc, std::uint16_t& id, float& health);
+
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 
 enum class SampPlayState { disconnected, authenticating, selecting_class, requesting_spawn, playing, failed };
 
-enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync };
+enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync, vehicle_sync };
 
 struct SampPacketEvent {
     SampPacketKind kind = SampPacketKind::ignored;
     std::uint32_t sequence = 0;
     SampRpcMessage rpc;
     std::optional<SampFootSync> movement;
+    std::optional<SampVehicleSync> vehicle_movement;
 };
 
 // Bounded connected RakNet framing used after SampConnection completes. This
@@ -71,6 +81,8 @@ public:
     bool connect(const SampEndpoint& endpoint, const char* nickname,
                  std::uint32_t challenge, std::uint32_t timeout_ms = 2000);
     SampPacketEvent poll(std::uint32_t timeout_ms = 0);
+    bool send_vehicle_sync(const SampVehicleSync& sync);
+    bool notify_vehicle(std::uint16_t id, bool entering);
     bool send_foot_sync(const SampFootSync& sync);
     SampPlayState play_state() const noexcept { return play_state_; }
     std::optional<SampPlayerSpawn> take_spawn() { return std::exchange(approved_spawn_, {}); }
@@ -87,8 +99,7 @@ private:
     struct Pending { std::uint32_t sequence; std::vector<std::uint8_t> packet; std::uint8_t attempts; std::chrono::steady_clock::time_point sent; };
     SampPacketEvent read_legacy(std::uint32_t timeout_ms);
     std::deque<legacy::Message> incoming_;
-    legacy::FragmentAssembler fragments_;
-    std::deque<std::uint16_t> seen_;
+    legacy::Receiver receiver_;
     bool legacy_transport_ = true;
     bool send_rpc(const SampRpcMessage& rpc);
     void handle_spawn_rpc(const SampRpcMessage& rpc);

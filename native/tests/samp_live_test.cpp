@@ -8,8 +8,9 @@
 
 int main(int argc, char** argv) {
     unsigned port = 0;
-    if (argc != 2) {
-        std::cerr << "Usage: samp_live_test <authorized localhost open.mp port>\n";
+    const bool vehicle_fixture = argc == 3 && std::string_view(argv[2]) == "--vehicle-fixture";
+    if (argc != 2 && !vehicle_fixture) {
+        std::cerr << "Usage: samp_live_test <authorized localhost open.mp port> [--vehicle-fixture]\n";
         return 2;
     }
     const std::string_view argument(argv[1]);
@@ -31,8 +32,13 @@ int main(int argc, char** argv) {
     bool chat_sent = false, chat_relayed = false, movement_relayed = false;
     constexpr std::string_view text = "Aura loopback live check";
     std::array<float, 3> target{};
+    aura::SampVehicleStream vehicle;
+    bool entered_vehicle = false, vehicle_relayed = false, dialog_reassembled = false;
     while (steady_clock::now() < deadline) {
-        sender.poll(10);
+        const auto source = sender.poll(10);
+        aura::SampVehicleStream streamed;
+        if (source.kind == aura::SampPacketKind::rpc &&
+            aura::decode_samp_vehicle_stream(source.rpc, streamed)) vehicle = streamed;
         const auto event = receiver.poll(10);
         sender.retransmit_due();
         receiver.retransmit_due();
@@ -46,7 +52,17 @@ int main(int argc, char** argv) {
             foot.position = target;
             receiver.send_foot_sync(foot);
             foot.position[0] += 1;
-            sender.send_foot_sync(foot);
+            if (!entered_vehicle) sender.send_foot_sync(foot);
+            if (vehicle_fixture && movement_relayed && vehicle.id) {
+                if (!entered_vehicle) entered_vehicle = sender.notify_vehicle(vehicle.id, true);
+                aura::SampVehicleSync snapshot;
+                snapshot.vehicle_id = vehicle.id;
+                snapshot.vehicle_health = vehicle.health;
+                snapshot.driver.position = {static_cast<float>(vehicle.position[0]) + 1,
+                                            static_cast<float>(vehicle.position[1]),
+                                            static_cast<float>(vehicle.position[2])};
+                if (entered_vehicle) sender.send_vehicle_sync(snapshot);
+            }
             if (!chat_sent) chat_sent = sender.send_chat(text.data());
         }
 
@@ -58,14 +74,23 @@ int main(int argc, char** argv) {
             event.movement->position[0] == target[0] + 1 &&
             event.movement->position[1] == target[1])
             movement_relayed = true;
-        if (chat_relayed && movement_relayed) {
-            std::cout << "Two clients authenticated, spawned and relayed chat and packet 207\n";
+        if (event.vehicle_movement && event.vehicle_movement->vehicle_id == vehicle.id &&
+            event.vehicle_movement->driver.position[0] == static_cast<float>(vehicle.position[0]) + 1)
+            vehicle_relayed = true;
+        if (event.kind == aura::SampPacketKind::rpc && event.rpc.id == 61 &&
+            event.rpc.payload.size() > 1800) dialog_reassembled = true;
+        if (chat_relayed && movement_relayed &&
+            (!vehicle_fixture || (vehicle_relayed && dialog_reassembled))) {
+            std::cout << "Two clients authenticated, spawned and relayed chat and packet 207";
+            if (vehicle_fixture) std::cout << ", vehicle packet 200, and a fragmented dialog";
+            std::cout << '\n';
             return 0;
         }
         std::this_thread::sleep_for(milliseconds(25));
     }
     std::cerr << "Live exchange incomplete. Spawned: " << bool(sender_spawn) << ", "
               << bool(receiver_spawn) << ". Relayed chat: " << chat_relayed
-              << ". Relayed movement: " << movement_relayed << ".\n";
+              << ". Relayed movement: " << movement_relayed << ". Vehicle stream ID: " << vehicle.id
+              << ". Vehicle relay: " << vehicle_relayed << ". Reassembled dialog: " << dialog_reassembled << ".\n";
     return 1;
 }

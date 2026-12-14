@@ -173,6 +173,27 @@ bool decode_samp_player_spawn(const SampRpcMessage& rpc, SampPlayerSpawn& spawn)
            std::isfinite(spawn.yaw);
 }
 
+bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle) {
+    if (rpc.id != 164 || rpc.payload.size() < 28) return false;
+    const auto& body = rpc.payload;
+    vehicle.id = get_u16(body, 0);
+    vehicle.model = get_u32(body, 2);
+    vehicle.position = {get_float(body, 6), get_float(body, 10), get_float(body, 14)};
+    vehicle.heading = get_float(body, 18);
+    vehicle.health = get_float(body, 24);
+    return vehicle.id != 0 && vehicle.model >= 400 && vehicle.model <= 611 &&
+           std::all_of(vehicle.position.begin(), vehicle.position.end(),
+                       [](double x) { return std::isfinite(x); }) &&
+           std::isfinite(vehicle.heading) && std::isfinite(vehicle.health);
+}
+
+bool decode_samp_vehicle_health(const SampRpcMessage& rpc, std::uint16_t& id, float& health) {
+    if (rpc.id != 147 || rpc.payload.size() != 6) return false;
+    id = get_u16(rpc.payload, 0);
+    health = get_float(rpc.payload, 2);
+    return id != 0 && std::isfinite(health);
+}
+
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
     if (rpc.id == 101 && rpc.payload.size() >= 3) {
         const auto length = rpc.payload[2];
@@ -238,8 +259,7 @@ void SampClientSession::disconnect() noexcept {
     connection_.disconnect();
     pending_.clear();
     incoming_.clear();
-    fragments_.clear();
-    seen_.clear();
+    receiver_ = {};
     spawn_.reset();
     spawn_info_.reset();
     approved_spawn_.reset();
@@ -313,6 +333,22 @@ void SampClientSession::handle_spawn_rpc(const SampRpcMessage& rpc) {
     }
 }
 
+bool SampClientSession::notify_vehicle(std::uint16_t id, bool entering) {
+    if (!legacy_transport_ || state() != SampConnectionState::connected || !id) return false;
+    SampRpcMessage rpc{static_cast<std::uint8_t>(entering ? 26 : 154), {}};
+    put_u16(rpc.payload, id);
+    if (entering) rpc.payload.push_back(0); // Driver seat.
+    return send_rpc(rpc);
+}
+
+bool SampClientSession::send_vehicle_sync(const SampVehicleSync& sync) {
+    if (!legacy_transport_ || state() != SampConnectionState::connected) return false;
+    const auto body = encode_samp_vehicle_sync(sync);
+    if (body.empty() || !connection_.send(legacy::encode(send_sequence_, 6, body))) return false;
+    ++send_sequence_;
+    return true;
+}
+
 bool SampClientSession::send_foot_sync(const SampFootSync& sync) {
     if (state() != SampConnectionState::connected) return false;
     auto packet = legacy_transport_ ? encode_samp_foot_sync(sync)
@@ -338,11 +374,9 @@ std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::ui
     for (auto& pending : pending_) {
         if (pending.attempts >= max_attempts ||
             now - pending.sent < std::chrono::milliseconds(interval_ms)) continue;
-        if (connection_.send(pending.packet)) {
-            ++pending.attempts;
-            pending.sent = now;
-            ++resent;
-        }
+        ++pending.attempts;
+        pending.sent = now;
+        if (connection_.send(pending.packet)) ++resent;
     }
     pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Pending& item) {
         return item.attempts >= max_attempts && now - item.sent >= std::chrono::milliseconds(interval_ms);
@@ -363,12 +397,8 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
             }), pending_.end());
         }
         for (const auto& item : datagram->messages) {
-            if (item.reliability >= 8) connection_.send(legacy::ack(item.sequence));
-            if (item.body.empty() || std::find(seen_.begin(), seen_.end(), item.sequence) != seen_.end()) continue;
-            seen_.push_back(item.sequence);
-            if (seen_.size() > 512) seen_.pop_front();
-            auto complete = fragments_.accept(item);
-            if (complete) incoming_.push_back(std::move(*complete));
+            if (receiver_.accept(item, incoming_) && item.reliability >= 8)
+                connection_.send(legacy::ack(item.sequence));
         }
     }
     while (!incoming_.empty()) {
@@ -381,6 +411,12 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
             if (!rpc) continue;
             event.kind = SampPacketKind::rpc;
             event.rpc = {rpc->first, std::move(rpc->second)};
+            return event;
+        }
+        if (item.body[0] == samp_vehicle_sync_id) {
+            event.vehicle_movement = decode_samp_vehicle_sync(item.body.data(), item.bits);
+            if (!event.vehicle_movement) continue;
+            event.kind = SampPacketKind::vehicle_sync;
             return event;
         }
         if (item.body[0] == samp_foot_sync_id) {
