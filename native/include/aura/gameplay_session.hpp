@@ -10,8 +10,9 @@ class GameplaySession {
 public:
     GameplaySession(const std::string& ide,const std::string& ipl,
                     const std::string& img,const std::vector<std::string>& cols,
-                    std::array<double,3> spawn,unsigned interior)
-        : files_(ide,ipl,img,cols,spawn,interior) {}
+                    std::array<double,3> spawn,unsigned interior,
+                    const std::string& timecyc = {}, const std::string& water = {})
+        : files_(ide,ipl,img,cols,spawn,interior,{},timecyc,water) {}
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) { files_.world().set_character(std::move(mesh),std::move(textures)); }
     void load_character(const std::string& dff,const std::string& txd) { files_.load_character(dff,txd); }
     void set_animated_character(AnimatedCharacter character,std::vector<rw::Texture> textures) { files_.world().set_animated_character(std::move(character),std::move(textures)); }

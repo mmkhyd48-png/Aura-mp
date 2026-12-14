@@ -2,6 +2,7 @@
 #include "aura/gameplay_world.hpp"
 #include <fstream>
 #include "aura/skin_decode.hpp"
+#include "aura/environment.hpp"
 
 namespace aura {
 // Owns the archive backing the gameplay session. Explicit COL files are
@@ -11,7 +12,8 @@ public:
     GameplayFiles(const std::string& ide, const std::string& ipl,
                   const std::string& img, const std::vector<std::string>& cols,
                   std::array<double,3> spawn, unsigned interior,
-                  GameplayWorldLimits limits = {})
+                  GameplayWorldLimits limits = {},
+                  const std::string& timecyc = {}, const std::string& water = {})
         : stream_(img, std::ios::binary), index_(ImgArchive::parse(stream_)) {
         if (cols.empty() || cols.size()>32 || interior>255 ||
             !std::all_of(spawn.begin(),spawn.end(),[](double v){return std::isfinite(v);}))
@@ -40,10 +42,16 @@ public:
         if(!hit || hit->normal[2]<0.65)
             throw std::runtime_error("No walkable collision near gameplay spawn");
         spawn[2]=hit->height;
+        PreviewLighting lighting{};
+        if (!timecyc.empty() || !water.empty()) {
+            if (timecyc.empty() || water.empty() || !environment_.load(timecyc, water))
+                throw std::runtime_error("Invalid environment data");
+            lighting = environment_.lighting();
+        }
         world_=std::make_unique<GameplayWorld>(std::move(doc.objects),
             std::vector<WorldArchiveSource>{{stream_,index_}},
             std::move(doc.texture_parents),std::move(ground),
-            WalkerState{spawn,0,true},interior,limits);
+            WalkerState{spawn,0,true},interior,limits,lighting);
     }
     GameplayFiles(const GameplayFiles&)=delete;
     GameplayFiles& operator=(const GameplayFiles&)=delete;
@@ -157,5 +165,6 @@ private:
     std::ifstream stream_;
     ImgArchive index_;
     std::unique_ptr<GameplayWorld> world_;
+    EnvironmentData environment_;
 };
 }

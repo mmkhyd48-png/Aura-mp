@@ -55,6 +55,7 @@ class WorldWindow {
 public:
     explicit WorldWindow(std::vector<WorldArchiveSource> sources, TextureParents parents = {})
         : sources_(std::move(sources)), parents_(std::move(parents)) {}
+    void set_lighting(PreviewLighting lighting) { lighting_ = lighting; }
     void update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
                 unsigned interior, double radius, std::size_t object_limit,
                 std::size_t load_limit, std::size_t decoded_byte_budget);
@@ -73,6 +74,7 @@ private:
     std::map<Key, Cached> cache_;
     std::vector<WorldResident> residents_;
     std::size_t decoded_bytes_ = 0;
+    PreviewLighting lighting_{};
 };
 PreviewScene preview_world_files(const std::string& ide, const std::string& ipl,
                                  const std::string& img);

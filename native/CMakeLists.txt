@@ -41,16 +41,16 @@ target_compile_features(aura_opensa_physics PUBLIC cxx_std_17)
 target_include_directories(aura_opensa_physics PUBLIC third_party/opensa)
 set_target_properties(aura_opensa_physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(aura_opensa_environment STATIC third_party/opensa/Timecyc.cpp third_party/opensa/WaterDat.cpp)
+add_library(aura_opensa_environment STATIC src/environment.cpp third_party/opensa/Timecyc.cpp third_party/opensa/WaterDat.cpp)
 target_compile_features(aura_opensa_environment PUBLIC cxx_std_17)
-target_include_directories(aura_opensa_environment PUBLIC third_party/opensa)
+target_include_directories(aura_opensa_environment PUBLIC include third_party/opensa)
 set_target_properties(aura_opensa_environment PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aura_world STATIC src/world.cpp src/collision.cpp src/animation.cpp
     third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp)
 set_target_properties(aura_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(aura_world PUBLIC third_party/opensa)
-target_link_libraries(aura_world PUBLIC aura_resources aura_opensa_physics)
+target_link_libraries(aura_world PUBLIC aura_resources aura_opensa_physics aura_opensa_environment)
 
 if(TARGET renderware_test)
     target_link_libraries(renderware_test PRIVATE aura_world)

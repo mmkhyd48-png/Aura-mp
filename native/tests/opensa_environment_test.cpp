@@ -1,6 +1,8 @@
 #include "Timecyc.h"
 #include "WaterDat.h"
+#include "aura/environment.hpp"
 #include <fstream>
+#include <cmath>
 #include <stdexcept>
 
 int main() {
@@ -23,4 +25,8 @@ int main() {
     std::vector<sa::WaterPoly> polygons;
     if (!sa::LoadWaterDat(water, polygons) || polygons.size() != 1 || polygons[0].n != 3)
         throw std::runtime_error("openSA water parser failed");
+    aura::EnvironmentData environment;
+    if (!environment.load(timecyc, water) || !environment.has_water() ||
+        !std::isfinite(environment.water_height(2, 2)) || environment.lighting().ambient <= 0)
+        throw std::runtime_error("Aura environment adapter failed");
 }

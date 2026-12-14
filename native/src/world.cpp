@@ -332,7 +332,7 @@ PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& object
             scene.atomics.push_back({frame, base->second + atomic.mesh, atomic.flags});
         }
     }
-    return make_preview_scene(scene, std::move(textures), camera);
+    return make_preview_scene(scene, std::move(textures), camera, lighting_);
 }
 PreviewScene preview_world_files(const std::string& ide, const std::string& ipl,
                                  const std::string& img) {

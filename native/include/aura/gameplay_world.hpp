@@ -4,6 +4,7 @@
 #include "aura/animated_character.hpp"
 #include <optional>
 #include "aura/vehicle_pool.hpp"
+#include "aura/environment.hpp"
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -26,10 +27,11 @@ public:
                   std::vector<WorldArchiveSource> archives,
                   TextureParents parents, GroundCollision ground,
                   WalkerState spawn, unsigned interior,
-                  GameplayWorldLimits limits = {})
+                  GameplayWorldLimits limits = {}, PreviewLighting lighting = {})
         : objects_(std::move(objects)), ground_(std::move(ground)),
           controller_(spawn), window_(std::move(archives), std::move(parents)),
           interior_(interior), limits_(limits) {
+        window_.set_lighting(lighting);
         if (objects_.empty() || !limits_.objects || !limits_.loads || !limits_.bytes ||
             !std::isfinite(limits_.radius) || limits_.radius <= 0 ||
             !std::isfinite(spawn.vertical_speed) ||

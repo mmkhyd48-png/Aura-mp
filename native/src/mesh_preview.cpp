@@ -95,7 +95,10 @@ CameraBasis camera_basis(const PreviewCamera& camera) {
 }
 
 PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures,
-                                const PreviewCamera* camera) {
+                                const PreviewCamera* camera, PreviewLighting lighting) {
+    if (!std::isfinite(lighting.ambient) || !std::isfinite(lighting.directional) ||
+        lighting.ambient < 0 || lighting.directional < 0 || lighting.ambient + lighting.directional > 2)
+        throw std::runtime_error("Invalid preview lighting");
     const auto basis = camera ? camera_basis(*camera) : CameraBasis{};
     const auto fold = [](std::string name) {
         for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
@@ -152,7 +155,7 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
     if (!emitted || !std::isfinite(span) || span <= 0) throw std::runtime_error("Invalid preview scene");
     const auto z = axes[2];
     const auto near = basis.near, far = basis.far;
-    PreviewScene preview{std::move(textures), {}};
+    PreviewScene preview{std::move(textures), {}, lighting};
     for (const auto& [texture, points] : groups) {
         PreviewBatch batch{texture, {}};
         batch.vertices.reserve(points.size() * preview_vertex_floats);
@@ -173,7 +176,7 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
                 a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
             const auto length = std::hypot(normal[0], normal[1], normal[2]);
             const auto facing = camera ? dot(normal, basis.forward) : normal[z];
-            const auto light = static_cast<float>(length > 0 ? 0.35 + 0.65*std::abs(facing)/length : 0.35);
+            const auto light = static_cast<float>(length > 0 ? lighting.ambient + lighting.directional*std::abs(facing)/length : lighting.ambient);
             for (unsigned v = 0; v < 3; ++v) {
                 const auto& point = normalized[v];
                 const auto relative = camera ? subtract(points[i + v].position, camera->eye) : Vec{};

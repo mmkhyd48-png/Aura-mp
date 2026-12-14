@@ -10,9 +10,11 @@ struct PreviewBatch {
     std::size_t texture;
     std::vector<float> vertices;
 };
+struct PreviewLighting { float ambient = 0.35f; float directional = 0.65f; };
 struct PreviewScene {
     std::vector<rw::Texture> textures;
     std::vector<PreviewBatch> batches;
+    PreviewLighting lighting{};
 };
 struct PreviewCamera {
     std::array<double, 3> eye;
@@ -24,7 +26,8 @@ struct PreviewCamera {
 };
 // Without a camera, frame the model from its two largest axes.
 PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures,
-                                const PreviewCamera* camera = nullptr);
+                                const PreviewCamera* camera = nullptr,
+                                PreviewLighting lighting = {});
 std::vector<float> fit_preview_batch(const PreviewBatch& batch, double aspect);
 bool valid_preview_texture(const rw::Texture& texture);
 }
