@@ -211,3 +211,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Exposed the existing openSA `RadioStream` decoder through `GameplaySession::read_radio_frames`, channel/rate queries and Android JNI/Java APIs. Android hosts can now load user-provided audio data and pull bounded interleaved PCM frames for an `AudioTrack` output without duplicating decoding or bundling proprietary assets. iOS can use the same shared frame API from its AVAudioEngine bridge.
 - Native suites remain 10/10, Flutter analyze/tests pass, and the ARM64 debug APK rebuild succeeds with SHA-256 `da87d2e8c59f574d1b9eaf18a19e0cf5be4b2a9530d5d0c9ad2a9a8284ed2bd6`.
 - Physical-device audio routing, full GPU textdraw composition, passenger seat presentation, 0.3DL registration and advanced streaming/collision tuning remain unverified; the shared engine boundaries are now explicit for future host integration.
+
+## Android radio playback milestone
+- Connected Android `AudioTrack` to the existing openSA decoder: `GameplayActivity` loads user-provided audio, opens the first indexed radio track, streams bounded interleaved PCM frames from the native session, and stops/releases playback on activity destruction. No new decoder or proprietary audio data was added.
+- Full native suites (10/10), Flutter analyze and Flutter tests (6/6) pass. Signed ARM64 debug APK SHA-256: `38c9444c51943ff69403a2f6dd5b3fb5c944be87eafd419e79fd0f1bf253506a`.
+- iOS AVAudioEngine output remains pending Apple SDK/device verification; textdraw GPU composition, passenger seat visuals, 0.3DL models and streaming/collision optimization remain shared-engine follow-ups.

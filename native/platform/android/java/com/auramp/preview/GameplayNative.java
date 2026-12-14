@@ -74,6 +74,7 @@ public final class GameplayNative implements AutoCloseable {
     }
     public synchronized int radioRate() { return radioRate(requireHandle()); }
     public synchronized boolean loadAudio(String directory) { return loadAudio(requireHandle(), directory); }
+    public synchronized boolean openRadioTrack(int track) { return openRadioTrack(requireHandle(), track); }
     public synchronized int radioChannels() { return radioChannels(requireHandle()); }
     public synchronized short[] readRadioFrames(int frames) { return readRadioFrames(requireHandle(), frames); }
     public synchronized void disconnectSamp() { if (handle != 0) disconnectSamp(handle); }
@@ -87,6 +88,7 @@ public final class GameplayNative implements AutoCloseable {
     private static native void disconnectSamp(long handle);
     private static native int radioRate(long handle);
     private static native boolean loadAudio(long handle, String directory);
+    private static native boolean openRadioTrack(long handle, int track);
     private static native int radioChannels(long handle);
     private static native short[] readRadioFrames(long handle, int frames);
     private static native void destroy(long handle);

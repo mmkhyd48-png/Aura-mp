@@ -264,6 +264,10 @@ extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioRa
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_loadAudio(JNIEnv* env, jclass, jlong handle, jstring directory) {
     try { return session(handle).load_audio(asset_path(env, directory)) ? JNI_TRUE : JNI_FALSE; } catch (...) { return JNI_FALSE; }
 }
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_openRadioTrack(JNIEnv*, jclass, jlong handle, jint track) {
+    try { return track >= 0 && session(handle).open_radio_track(static_cast<std::size_t>(track)) ? JNI_TRUE : JNI_FALSE; }
+    catch (...) { return JNI_FALSE; }
+}
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioChannels(JNIEnv*, jclass, jlong handle) {
     try { return session(handle).radio_channels(); } catch (...) { return 0; }
 }

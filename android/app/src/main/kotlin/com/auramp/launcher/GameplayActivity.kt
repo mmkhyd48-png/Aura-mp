@@ -15,6 +15,9 @@ import android.widget.TextView
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.text.InputType
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.AudioManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import com.auramp.preview.GameplayNative
@@ -24,6 +27,8 @@ class GameplayActivity : Activity() {
     private var gameView: GameplayView? = null
     private var resumed = false
     private var game: GameplayNative? = null
+    private var audioTrack: AudioTrack? = null
+    @Volatile private var audioRunning = false
     private var networkHud: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val messages = ArrayDeque<String>()
@@ -110,6 +115,7 @@ class GameplayActivity : Activity() {
                         val view = GameplayView(this, game)
                         gameView = view
                         this.game = game
+                        startRadioAudio(game, intent.getStringExtra("gameDir"))
                         root.removeAllViews()
                         root.addView(view, FrameLayout.LayoutParams(-1, -1))
                         root.addView(Button(this).apply {
@@ -225,6 +231,25 @@ class GameplayActivity : Activity() {
     private fun toast(message: String) =
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
 
+    private fun startRadioAudio(session: GameplayNative, directory: String?) {
+        if (directory == null || !session.loadAudio("$directory/audio") || !session.openRadioTrack(0)) return
+        val rate = session.radioRate(); val channels = session.radioChannels()
+        if (rate <= 0 || channels !in 1..2) return
+        val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+        val min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return
+        val track = AudioTrack(AudioManager.STREAM_MUSIC, rate, mask, AudioFormat.ENCODING_PCM_16BIT, min * 2, AudioTrack.MODE_STREAM)
+        audioTrack = track; audioRunning = true; track.play()
+        Thread {
+            while (audioRunning && !isFinishing) {
+                val frames = session.readRadioFrames(min.coerceAtMost(4096)) ?: break
+                if (frames.isEmpty()) break
+                track.write(frames, 0, frames.size)
+            }
+            runOnUiThread { try { track.stop() } catch (_: IllegalStateException) {} ; track.release(); if (audioTrack === track) audioTrack = null }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
@@ -240,6 +265,9 @@ class GameplayActivity : Activity() {
     }
 
     override fun onDestroy() {
+        audioRunning = false
+        audioTrack?.let { try { it.stop() } catch (_: IllegalStateException) {} ; it.release() }
+        audioTrack = null
         handler.removeCallbacks(refreshNetwork)
         gameView?.close()
         gameView = null
