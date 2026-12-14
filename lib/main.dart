@@ -135,6 +135,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       loadingManifest = false,
       picking = false;
   String? storageError;
+  bool openingGame = false;
   ConfigService get config => widget.config;
   Color get accent => widget.accent;
   List<Server> get servers => config.servers;
@@ -263,16 +264,61 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       toast('Enter a valid SA-MP nickname (3–24 characters) on Home.');
       return;
     }
-    if (await launcher.online(server, player)) {
+    if (openingGame || picking) return;
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      toast('Native gameplay requires Android or iOS.');
+      return;
+    }
+    if (!filesReady || files.job != null) {
+      toast('Wait for game storage or the current import to finish.');
+      return;
+    }
+    setState(() => openingGame = true);
+    try {
+      final directory = files.game.path;
+      if (!await launcher.hasGameDirectory(directory)) {
+        if (!mounted) return;
+        final shouldImport = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Import GTA San Andreas files'),
+            content: const Text(
+              'Choose your GTA San Andreas folder. Aura will look for the map and collision files.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Choose folder'),
+              ),
+            ],
+          ),
+        );
+        if (shouldImport != true || !mounted) return;
+        await pick(true);
+        if (!mounted) return;
+        if (!await launcher.hasGameDirectory(directory)) {
+          toast('Aura needs readable IDE, IPL, IMG and COL files to play.');
+          return;
+        }
+      }
+      if (!mounted) return;
+      await launcher.online(server, player, directory);
       final recent = [
         server.id,
         ...config.strings('recent').where((id) => id != server.id),
       ].take(6).toList();
       await config.set('recent', recent);
       await config.set('last', server.id);
-      if (mounted) setState(() {});
-    } else {
-      toast('Standalone Mode · No compatible SA-MP client was found.');
+    } on PlatformException catch (error) {
+      toast(error.message ?? 'Could not open native gameplay.');
+    } catch (error) {
+      toast('Could not open native gameplay. $error');
+    } finally {
+      if (mounted) setState(() => openingGame = false);
     }
   }
 
@@ -696,7 +742,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     builder: (dialog) => AlertDialog(
       title: const Text('Help'),
       content: const Text(
-        'Set your nickname, add a server or choose one from the list, then tap Connect. SA-MP requires a compatible client installed on this device. MTA servers support browsing and live queries on mobile. Import your game files from Files & Mods.',
+        'Set your nickname, add a server or choose one from the list, then tap Connect. Aura opens SA-MP gameplay with your imported GTA San Andreas files. MTA servers support browsing and live queries on mobile. Import your game files from Files & Mods.',
       ),
       actions: [
         TextButton(

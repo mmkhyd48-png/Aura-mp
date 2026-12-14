@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <chrono>
+#include <utility>
 
 namespace aura {
 
@@ -26,6 +27,8 @@ struct SampPlayerSpawn {
     std::uint32_t custom_skin = 0;
 };
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
+
+enum class SampPlayState { disconnected, authenticating, selecting_class, requesting_spawn, playing, failed };
 
 enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync };
 
@@ -66,6 +69,8 @@ public:
                  std::uint32_t challenge, std::uint32_t timeout_ms = 2000);
     SampPacketEvent poll(std::uint32_t timeout_ms = 0);
     bool send_foot_sync(const SampFootSync& sync);
+    SampPlayState play_state() const noexcept { return play_state_; }
+    std::optional<SampPlayerSpawn> take_spawn() { return std::exchange(approved_spawn_, {}); }
     bool send_chat(const char* message);
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,
                                std::uint8_t max_attempts = 3);
@@ -77,10 +82,16 @@ public:
 
 private:
     struct Pending { std::uint32_t sequence; std::vector<std::uint8_t> packet; std::uint8_t attempts; std::chrono::steady_clock::time_point sent; };
+    bool send_rpc(const SampRpcMessage& rpc);
+    void handle_spawn_rpc(const SampRpcMessage& rpc);
+    void set_play_state(SampPlayState state);
     SampConnection connection_;
     SampSessionCodec codec_;
     std::uint32_t send_sequence_ = 0;
     std::optional<SampPlayerSpawn> spawn_;
+    std::optional<SampPlayerSpawn> spawn_info_, approved_spawn_;
+    SampPlayState play_state_ = SampPlayState::disconnected;
+    std::chrono::steady_clock::time_point last_packet_{}, stage_since_{};
     std::vector<Pending> pending_;
 };
 

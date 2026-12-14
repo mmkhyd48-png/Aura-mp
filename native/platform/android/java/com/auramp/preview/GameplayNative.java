@@ -1,5 +1,7 @@
 package com.auramp.preview;
 
+import java.nio.charset.StandardCharsets;
+
 public final class GameplayNative implements AutoCloseable {
     static { System.loadLibrary("aura_gl_preview"); }
     private long handle;
@@ -8,7 +10,10 @@ public final class GameplayNative implements AutoCloseable {
         if (handle == 0) throw new IllegalStateException("Gameplay creation failed");
     }
     public static GameplayNative fromGameDirectory(String directory, double x, double y, double z, int interior) {
-        return new GameplayNative(createDiscovered(directory, x, y, z, interior));
+        return fromGameDirectory(directory, x, y, z, interior, false);
+    }
+    public static GameplayNative fromGameDirectory(String directory, double x, double y, double z, int interior, boolean multiplayer) {
+        return new GameplayNative(createDiscovered(directory, x, y, z, interior, multiplayer));
     }
     public static native float[] onFootLayout();
     public static native float[] drivingLayout();
@@ -44,7 +49,8 @@ public final class GameplayNative implements AutoCloseable {
     }
     private static native long create(String ide, String ipl, String img, String[] cols,
                                       double x, double y, double z, int interior, String dff, String txd, String ifp, String vehicleDff, String vehicleTxd);
-    private static native long createDiscovered(String directory, double x, double y, double z, int interior);
+    public static native boolean gameDirectoryReady(String directory);
+    private static native long createDiscovered(String directory, double x, double y, double z, int interior, boolean multiplayer);
     public synchronized void toggleVehicle() { enterExit(requireHandle()); }
     private static native void enterExit(long handle);
     public synchronized void setInputSettings(double deadzone, double sensitivity) {
@@ -53,11 +59,20 @@ public final class GameplayNative implements AutoCloseable {
     public synchronized boolean connectSamp(String host, int port, String nickname, long challenge) {
         return connectSamp(requireHandle(), host, port, nickname, challenge, 2000);
     }
-    public synchronized int pollSamp(int timeoutMs) { return pollSamp(requireHandle(), timeoutMs); }
+    public synchronized String sampStatus() { return nativeSampStatus(requireHandle()); }
+    public synchronized boolean sendSampChat(String message) {
+        return nativeSendSampChat(requireHandle(), message.getBytes(StandardCharsets.UTF_8));
+    }
+    public synchronized String takeSampChat() {
+        final byte[] message = nativeTakeSampChat(requireHandle());
+        return message == null ? "" : new String(message, StandardCharsets.UTF_8);
+    }
     public synchronized void disconnectSamp() { if (handle != 0) disconnectSamp(handle); }
     private static native void configureInput(long handle, double deadzone, double sensitivity);
     private static native boolean connectSamp(long handle, String host, int port, String nickname, long challenge, int timeoutMs);
-    private static native int pollSamp(long handle, int timeoutMs);
+    private static native String nativeSampStatus(long handle);
+    private static native boolean nativeSendSampChat(long handle, byte[] message);
+    private static native byte[] nativeTakeSampChat(long handle);
     private static native void disconnectSamp(long handle);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,

@@ -19,7 +19,8 @@ enum class Locomotion { idle, walk, sprint, crouch_idle, crouch_walk, airborne }
 // with the host. Yaw is in radians; Z is up. No wall or camera obstruction yet.
 class GameplayController {
 public:
-    explicit GameplayController(WalkerState initial) : walker_(initial) {}
+    explicit GameplayController(WalkerState initial, double heading = 0)
+        : walker_(initial), yaw_(heading), heading_(heading) {}
     void update(const GroundCollision& ground, GameplayInput input, double seconds) {
         if (!std::isfinite(input.strafe) || !std::isfinite(input.forward) ||
             !std::isfinite(input.yaw_delta) || !std::isfinite(seconds) ||

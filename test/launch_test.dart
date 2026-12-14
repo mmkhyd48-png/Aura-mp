@@ -1,0 +1,43 @@
+import 'package:aura_mp/config.dart';
+import 'package:aura_mp/launch.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'server selection sends native gameplay the imported folder and endpoint',
+    () async {
+      const channel = MethodChannel('com.auramp.launcher/client');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'gameDirectoryReady' ? true : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final service = LaunchService();
+      const directory = '/data/Aura MP/Game';
+      expect(await service.hasGameDirectory(directory), isTrue);
+      await service.online(
+        const Server('Test', '127.0.0.1', 8777, Engine.samp),
+        'Aura_Test',
+        directory,
+      );
+      expect(calls.map((call) => call.method), [
+        'gameDirectoryReady',
+        'playServer',
+      ]);
+      expect(calls.first.arguments, directory);
+      expect(calls.last.arguments, {
+        'host': '127.0.0.1',
+        'port': 8777,
+        'nickname': 'Aura_Test',
+        'gameDir': directory,
+      });
+    },
+  );
+}

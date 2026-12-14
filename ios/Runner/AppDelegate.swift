@@ -19,6 +19,14 @@ import UniformTypeIdentifiers
       switch call.method {
       case "folder":
         self.pickFolder(result)
+      case "gameDirectoryReady":
+        guard let path = call.arguments as? String else { result(false); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+          let ready = ModelPreview.gameDirectoryReady(path)
+          DispatchQueue.main.async { result(ready) }
+        }
+      case "playServer":
+        self.openPreview(call.arguments, world: true, gameplay: true, multiplayer: true, result: result)
       case "playWorld":
         self.openPreview(call.arguments, world: true, gameplay: true, result: result)
       case "preview", "previewWorld":
@@ -29,7 +37,7 @@ import UniformTypeIdentifiers
     }
   }
 
-  private func openPreview(_ arguments: Any?, world: Bool, gameplay: Bool = false, result: @escaping FlutterResult) {
+  private func openPreview(_ arguments: Any?, world: Bool, gameplay: Bool = false, multiplayer: Bool = false, result: @escaping FlutterResult) {
     #if targetEnvironment(simulator)
     result(FlutterError(code: "DEVICE_REQUIRED", message: "Use an iPhone or iPad to test the Metal preview.", details: nil))
     #else
@@ -47,7 +55,7 @@ import UniformTypeIdentifiers
       }
       while let next = presenter.presentedViewController { presenter = next }
       let screen = UIViewController()
-      screen.title = gameplay ? "Play map section" : world ? "Map section preview" : "DFF + TXD · Model preview"
+      screen.title = multiplayer ? "Aura MP" : gameplay ? "Play map section" : world ? "Map section preview" : "DFF + TXD · Model preview"
       screen.view = view
       screen.navigationItem.rightBarButtonItem = UIBarButtonItem(
         systemItem: .close, primaryAction: UIAction { [weak screen] _ in screen?.dismiss(animated: true) }
@@ -57,7 +65,17 @@ import UniformTypeIdentifiers
       presenter.present(navigation, animated: true)
       result(nil)
     }
-    if gameplay {
+    if multiplayer {
+      guard let a = arguments as? [String: Any], let host = a["host"] as? String,
+        let port = a["port"] as? Int, let nickname = a["nickname"] as? String,
+        let directory = a["gameDir"] as? String, !host.isEmpty,
+        (1...65535).contains(port), !nickname.isEmpty, !directory.isEmpty else {
+        result(FlutterError(code: "GAME_SERVER", message: "Invalid server or game folder.", details: nil))
+        return
+      }
+      ModelPreview.playServer(host: host, port: port, nickname: nickname,
+                              directory: directory, completion: presentPreview)
+    } else if gameplay {
       guard let a = arguments as? [String: Any], let ide = a["ide"] as? String,
         let ipl = a["ipl"] as? String, let img = a["img"] as? String,
         let cols = a["cols"] as? [String], let x = a["x"] as? Double,

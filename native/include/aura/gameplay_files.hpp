@@ -8,14 +8,13 @@
 #include "aura/asset_discovery.hpp"
 
 namespace aura {
-// Owns the archive backing the gameplay session. Explicit COL files are
-// supplied by the host; automatic archive discovery is not implemented.
+// Owns archive streams and the world built from explicit or discovered assets.
 class GameplayFiles {
 public:
     GameplayFiles(const GameAssetPaths& assets, std::array<double,3> spawn,
-                  unsigned interior, GameplayWorldLimits limits = {})
+                  unsigned interior, GameplayWorldLimits limits = {}, bool require_ground = true)
         : GameplayFiles(assets.ide, assets.ipl, assets.imgs, assets.cols, spawn, interior,
-                        limits, assets.timecyc, assets.water, assets.handling) {}
+                        limits, assets.timecyc, assets.water, assets.handling, require_ground) {}
 
     GameplayFiles(const std::string& ide, const std::string& ipl,
                   const std::string& img, const std::vector<std::string>& cols,
@@ -31,7 +30,7 @@ public:
                   std::array<double,3> spawn, unsigned interior,
                   GameplayWorldLimits limits = {},
                   const std::string& timecyc = {}, const std::string& water = {},
-                  const std::string& handling = {})
+                  const std::string& handling = {}, bool require_ground = true)
         : streams_(), indexes_() {
         if (imgs.empty() || imgs.size() > 16) throw std::runtime_error("Invalid IMG archive list");
         std::vector<WorldArchiveSource> archives;
@@ -69,9 +68,10 @@ public:
             }
         }
         const auto hit=ground.trace(spawn[0],spawn[1],spawn[2]+2,spawn[2]-10);
-        if(!hit || hit->normal[2]<0.65)
+        const bool grounded = hit && hit->normal[2] >= 0.65;
+        if (require_ground && !grounded)
             throw std::runtime_error("No walkable collision near gameplay spawn");
-        spawn[2]=hit->height;
+        if (grounded) spawn[2] = hit->height;
         PreviewLighting lighting{};
         if (!timecyc.empty() || !water.empty()) {
             if (timecyc.empty() || water.empty() || !environment_.load(timecyc, water))
@@ -81,7 +81,7 @@ public:
         world_=std::make_unique<GameplayWorld>(std::move(doc.objects),
             std::move(archives),
             std::move(doc.texture_parents),std::move(ground),
-            WalkerState{spawn,0,true},interior,limits,lighting);
+            WalkerState{spawn,0,grounded},interior,limits,lighting);
     }
     GameplayFiles(const GameplayFiles&)=delete;
     GameplayFiles& operator=(const GameplayFiles&)=delete;
@@ -91,22 +91,28 @@ public:
     void load_character(const std::string& dff,const std::string& txd) {
         const auto geometry=read(dff,16*1024*1024);
         const auto dictionary=read(txd,32*1024*1024);
-        auto scene=rw::read_dff_scene({geometry.data(),geometry.size()});
-        if(scene.atomics.size()!=1)throw std::runtime_error("Character requires one renderable atomic");
-        const auto atomic=scene.atomics.front();
-        auto mesh=std::move(scene.meshes.at(atomic.mesh));
-        const auto& transform=scene.frames.at(atomic.frame).world;
-        for(auto& vertex:mesh.vertices) {
-            const auto p=rw::transform_point(transform,{vertex.position[0],vertex.position[1],vertex.position[2]});
-            for(unsigned axis=0;axis<3;++axis) {
-                if(!std::isfinite(p[axis])||std::abs(p[axis])>1000)
-                    throw std::runtime_error("Invalid character vertex");
-                vertex.position[axis]=static_cast<float>(p[axis]);
+        install_character(rw::read_dff_scene({geometry.data(), geometry.size()}),
+                          rw::read_txd({dictionary.data(), dictionary.size()}));
+    }
+
+    void load_default_character() {
+        // Optional stock pedestrian from the player's own IMG. A map-only
+        // installation can still run without a character mesh.
+        const WorldObject pedestrian{7, 0, -1, "male01", "male01", 0,
+            {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}}}};
+        for (std::size_t i = 0; i < indexes_.size(); ++i) {
+            if (!indexes_[i]->find("male01.dff") || !indexes_[i]->find("male01.txd")) continue;
+            try {
+                auto asset = read_world_asset(*streams_[i], *indexes_[i], pedestrian);
+                install_character(std::move(asset.scene), std::move(asset.textures));
+                return;
+            } catch (const std::runtime_error&) {
+                // An unsupported optional model must not prevent opening the map.
+                streams_[i]->clear();
             }
         }
-        auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
-        world_->set_character(std::move(mesh),std::move(textures));
     }
+
     void load_animated_dff(const std::string& dff,const std::string& txd,
         const std::string& ifp,const std::map<Locomotion,std::string>& names) {
         const auto data=read(dff,16*1024*1024);
@@ -190,6 +196,23 @@ public:
             spawn, interior, limits, paths.timecyc, paths.water, paths.handling);
     }
 private:
+    void install_character(rw::Scene scene, std::vector<rw::Texture> textures) {
+        if (scene.atomics.size() != 1) throw std::runtime_error("Character requires one renderable atomic");
+        const auto atomic = scene.atomics.front();
+        auto mesh = std::move(scene.meshes.at(atomic.mesh));
+        const auto& transform = scene.frames.at(atomic.frame).world;
+        for (auto& vertex : mesh.vertices) {
+            const auto p = rw::transform_point(transform,
+                {vertex.position[0], vertex.position[1], vertex.position[2]});
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                if (!std::isfinite(p[axis]) || std::abs(p[axis]) > 1000)
+                    throw std::runtime_error("Invalid character vertex");
+                vertex.position[axis] = static_cast<float>(p[axis]);
+            }
+        }
+        world_->set_character(std::move(mesh), std::move(textures));
+    }
+
     static std::vector<std::uint8_t> read(const std::string& path,std::size_t cap) {
         std::ifstream file(path,std::ios::binary|std::ios::ate);
         const auto length=file.tellg();

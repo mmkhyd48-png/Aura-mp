@@ -133,7 +133,7 @@ int main() {
     check(getsockname(server, reinterpret_cast<sockaddr*>(&address), &length) == 0);
     const auto port = ntohs(address.sin_port);
 
-    std::thread peer([&] {
+    const auto serve = [&] {
         std::array<unsigned char, 2048> input{};
         sockaddr_in client{};
         socklen_t client_length = sizeof(client);
@@ -163,8 +163,42 @@ int main() {
                reinterpret_cast<sockaddr*>(&client), client_length);
         const auto login = recvfrom(server, input.data(), input.size(), 0,
                                     reinterpret_cast<sockaddr*>(&client), &client_length);
-        check(login >= 10 && input[0] == 0x84 && input[3] == 0);
-        std::vector<unsigned char> spawn{0x84, 1, 0, 0, 0, 0xa0, 0x01, 1, 32,
+        check(login >= 10 && input[0] == 0x84 && input[1] == 0 && input[8] == 25);
+        const auto send_packet = [&](const std::vector<std::uint8_t>& packet) {
+            check(sendto(server, packet.data(), packet.size(), 0,
+                         reinterpret_cast<sockaddr*>(&client), client_length) ==
+                  static_cast<ssize_t>(packet.size()));
+        };
+        const auto receive = [&] {
+            return recvfrom(server, input.data(), input.size(), 0,
+                            reinterpret_cast<sockaddr*>(&client), &client_length);
+        };
+        const aura::SampSessionCodec server_codec;
+        const auto expect_rpc = [&](std::uint8_t server_sequence, std::uint8_t client_sequence,
+                                    std::uint8_t id) {
+            check(receive() == 7 && input[0] == 0xc0 && input[4] == server_sequence);
+            check(receive() >= 9 && input[1] == client_sequence && input[8] == id);
+            send_packet(aura::SampSessionCodec::encode_ack(client_sequence));
+        };
+        send_packet(aura::SampSessionCodec::encode_ack(0));
+        send_packet(server_codec.encode_reliable(1, {139, std::vector<std::uint8_t>(266)}));
+        expect_rpc(1, 1, 128);
+
+        std::vector<std::uint8_t> spawn_info{1, 0}; // selectable, team
+        u32(spawn_info, 7);
+        spawn_info.push_back(0);
+        u32(spawn_info, 0x41200000); // x = 10
+        u32(spawn_info, 0x00000000); // y = 0
+        u32(spawn_info, 0x42500000); // z = 52
+        u32(spawn_info, 0x42b40000); // angle = 90
+        spawn_info.resize(47);
+        send_packet(server_codec.encode_reliable(2, {128, spawn_info}));
+        expect_rpc(2, 2, 129);
+
+        send_packet(server_codec.encode_reliable(3, {129, {1, 0, 0, 0}}));
+        expect_rpc(3, 3, 52);
+
+        std::vector<unsigned char> spawn{0x84, 4, 0, 0, 0, 0xa0, 0x01, 1, 32,
                                          7, 0, 0, 0, 0, 0, 0};
         u32(spawn, 0x41200000); // x = 10
         u32(spawn, 0x00000000); // y = 0
@@ -180,40 +214,67 @@ int main() {
         check(spawn_ack >= 7 && input[0] == 0xc0);
         const auto chat = recvfrom(server, input.data(), input.size(), 0,
                                    reinterpret_cast<sockaddr*>(&client), &client_length);
-        check(chat >= 11 && input[0] == 0x84 && input[1] == 1);
-        const std::vector<unsigned char> ack{0xc0, 1, 0, 1, 1, 0, 0};
-        sendto(server, ack.data(), ack.size(), 0,
-               reinterpret_cast<sockaddr*>(&client), client_length);
+        check(chat >= 11 && input[0] == 0x84 && input[1] == 4 && input[8] == 101);
+        send_packet(aura::SampSessionCodec::encode_ack(4));
+        send_packet(server_codec.encode_reliable(5, {101, {7, 0, 2, 'h', 'i'}}));
+        check(receive() == 7 && input[0] == 0xc0 && input[4] == 5);
         const auto foot = recvfrom(server, input.data(), input.size(), 0,
                                    reinterpret_cast<sockaddr*>(&client), &client_length);
-        const auto expected_foot = aura::SampSessionCodec().encode_foot_sync(2, local_snapshot());
+        const auto expected_foot = aura::SampSessionCodec().encode_foot_sync(5, local_snapshot());
         check(foot == static_cast<ssize_t>(7 + client_body.size()));
         check(std::equal(expected_foot.begin(), expected_foot.end(), input.begin()));
         check(std::equal(client_body.begin(), client_body.end(), input.begin() + 7));
 
-        std::vector<unsigned char> movement{0x84, 2, 0, 0, 0, 0xd8, 0x01};
+        std::vector<unsigned char> movement{0x84, 6, 0, 0, 0, 0xd8, 0x01};
         movement.insert(movement.end(), broadcast.begin(), broadcast.end());
         for (int duplicate = 0; duplicate < 2; ++duplicate)
             sendto(server, movement.data(), movement.size(), 0,
                    reinterpret_cast<sockaddr*>(&client), client_length);
-    });
+    };
 
     aura::SampClientSession connection;
-    check(connection.connect({"127.0.0.1", port}, "Aura_Test", 0x12345678, 1000));
-    check(connection.state() == aura::SampConnectionState::connected);
-    check(connection.poll(1000).kind == aura::SampPacketKind::rpc);
-    check(connection.local_spawn() != nullptr);
-    check(connection.local_spawn()->player_id == 7);
-    check(std::abs(connection.local_spawn()->position[0] - 10.0) < 0.001);
-    check(connection.send_chat("hello"));
-    check(connection.poll(1000).kind == aura::SampPacketKind::ack);
-    check(connection.retransmit_due() == 0);
-    check(connection.send_foot_sync(local_snapshot()));
-    const auto movement = connection.poll(1000);
-    check(movement.kind == aura::SampPacketKind::foot_sync && movement.movement);
-    check(movement.movement->player_id == 7 && movement.movement->position[1] == -20);
-    check(connection.poll(1000).kind == aura::SampPacketKind::ignored);
-    connection.disconnect();
-    peer.join();
+    const auto play = [&] {
+        check(connection.connect({"127.0.0.1", port}, "Aura_Test", 0x12345678, 1000));
+        check(connection.state() == aura::SampConnectionState::connected);
+        using State = aura::SampPlayState;
+        using Kind = aura::SampPacketKind;
+        check(connection.play_state() == State::authenticating);
+        check(connection.poll(1000).kind == Kind::ack);
+        check(connection.poll(1000).kind == Kind::rpc && connection.play_state() == State::selecting_class);
+        check(connection.poll(1000).kind == Kind::ack);
+        check(connection.poll(1000).kind == Kind::rpc && connection.play_state() == State::requesting_spawn);
+        check(connection.poll(1000).kind == Kind::ack);
+        check(connection.poll(1000).kind == Kind::rpc && connection.play_state() == State::playing);
+        const auto approved = connection.take_spawn();
+        check(approved && approved->position[0] == 10 && approved->position[2] == 52 && approved->yaw == 90);
+        check(!connection.take_spawn());
+        check(connection.poll(1000).kind == Kind::ack);
+        check(connection.poll(1000).kind == Kind::rpc);
+        check(connection.local_spawn() != nullptr);
+        check(connection.local_spawn()->player_id == 7);
+        check(std::abs(connection.local_spawn()->position[0] - 10.0) < 0.001);
+        check(connection.send_chat("hello"));
+        check(connection.poll(1000).kind == aura::SampPacketKind::ack);
+        check(connection.retransmit_due() == 0);
+        const auto message = connection.poll(1000);
+        check(message.kind == Kind::rpc);
+        aura::SampChatMessage received_chat;
+        check(aura::decode_samp_chat(message.rpc, received_chat) && received_chat.text == "7: hi");
+        check(connection.send_foot_sync(local_snapshot()));
+        const auto movement = connection.poll(1000);
+        check(movement.kind == aura::SampPacketKind::foot_sync && movement.movement);
+        check(movement.movement->player_id == 7 && movement.movement->position[1] == -20);
+        check(connection.poll(1000).kind == aura::SampPacketKind::ignored);
+        connection.disconnect();
+        check(connection.play_state() == State::disconnected && !connection.take_spawn() &&
+              connection.local_spawn() == nullptr);
+    };
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::thread peer(serve);
+        play();
+        peer.join();
+    }
     close(server);
+    check(!connection.connect({"127.0.0.1", port}, "Aura_Test", 0, 50));
+    check(connection.play_state() == aura::SampPlayState::disconnected);
 }

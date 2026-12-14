@@ -77,6 +77,18 @@ public:
         controller_ = next;
     }
 
+    bool spawn_local_player(std::array<double, 3> position, double heading) {
+        const auto hit = ground_.trace(position[0], position[1], position[2] + 1, position[2] - 10);
+        if (!hit || hit->normal[2] < 0.65) return false;
+        position[2] = hit->height;
+        GameplayController next({position, 0, true}, heading);
+        refresh(next);
+        controller_ = next;
+        animation_time_ = 0;
+        transition_from_.reset();
+        return true;
+    }
+
     VehicleState nearby_vehicle_spawn() const {
         const auto& p=controller_.walker().feet;
         for(double angle:{0.0,1.57079632679,3.14159265359,-1.57079632679}){

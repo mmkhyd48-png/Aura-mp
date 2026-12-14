@@ -101,11 +101,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_destroy
     delete reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_createDiscovered(
-    JNIEnv* env,jclass,jstring directory,jdouble x,jdouble y,jdouble z,jint interior) {
+    JNIEnv* env,jclass,jstring directory,jdouble x,jdouble y,jdouble z,jint interior,jboolean multiplayer) {
     try {
         if (interior < 0 || interior > 255) throw std::runtime_error("Invalid gameplay interior");
         auto result = std::make_unique<Session>(asset_path(env, directory),
-            std::array<double,3>{x,y,z}, static_cast<unsigned>(interior));
+            std::array<double,3>{x,y,z}, static_cast<unsigned>(interior), multiplayer == JNI_TRUE);
         return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
     } catch (const std::exception& e) { gameplay_error(env, e); return 0; }
 }
@@ -173,21 +173,53 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetCo
     }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_gameDirectoryReady(
+    JNIEnv* env, jclass, jstring path) {
+    try {
+        aura::discover_game_assets(asset_path(env, path));
+        return JNI_TRUE;
+    } catch (const std::exception&) { return JNI_FALSE; }
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_connectSamp(
     JNIEnv* env, jclass, jlong handle, jstring host, jint port, jstring nickname,
     jlong challenge, jint timeout) {
     try {
         if (port <= 0 || port > 65535 || timeout <= 0) throw std::runtime_error("Invalid SA-MP endpoint");
-        return session(handle).connect_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
-            asset_path(env, nickname).c_str(), static_cast<std::uint32_t>(challenge),
-            static_cast<std::uint32_t>(timeout)) ? JNI_TRUE : JNI_FALSE;
+        return session(handle).start_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
+            asset_path(env, nickname), static_cast<std::uint32_t>(challenge)) ? JNI_TRUE : JNI_FALSE;
     } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_pollSamp(
-    JNIEnv* env, jclass, jlong handle, jint timeout) {
-    try { return static_cast<jint>(session(handle).poll_samp(static_cast<std::uint32_t>(std::max(timeout, 0)))); }
-    catch (const std::exception& e) { gameplay_error(env, e); return static_cast<jint>(aura::SampPacketKind::malformed); }
+extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_GameplayNative_nativeSampStatus(
+    JNIEnv* env, jclass, jlong handle) {
+    try { return env->NewStringUTF(session(handle).samp_status()); }
+    catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nativeSendSampChat(
+    JNIEnv* env, jclass, jlong handle, jbyteArray message) {
+    try {
+        if (!message) return JNI_FALSE;
+        const auto length = env->GetArrayLength(message);
+        if (length <= 0 || length > 128) return JNI_FALSE;
+        std::string text(length, '\0');
+        env->GetByteArrayRegion(message, 0, length, reinterpret_cast<jbyte*>(text.data()));
+        if (env->ExceptionCheck() || text.find('\0') != std::string::npos) return JNI_FALSE;
+        return session(handle).send_samp_chat(text.c_str()) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampChat(
+    JNIEnv* env, jclass, jlong handle) {
+    try {
+        const auto text = session(handle).take_samp_chat();
+        if (text.empty()) return nullptr;
+        auto result = env->NewByteArray(static_cast<jsize>(text.size()));
+        if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(text.size()),
+                                           reinterpret_cast<const jbyte*>(text.data()));
+        return result;
+    } catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconnectSamp(

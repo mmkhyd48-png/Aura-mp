@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(aura_native LANGUAGES CXX)
 
+find_package(Threads REQUIRED)
+
 add_library(aura_resources STATIC src/img_archive.cpp src/renderware.cpp src/mesh_preview.cpp)
 target_compile_features(aura_resources PUBLIC cxx_std_17)
 target_include_directories(aura_resources PUBLIC include)
@@ -38,6 +40,7 @@ endif()
 add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp)
 target_compile_features(aura_network PUBLIC cxx_std_17)
 target_include_directories(aura_network PUBLIC include)
+target_link_libraries(aura_network PUBLIC Threads::Threads)
 set_target_properties(aura_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aura_opensa_physics STATIC third_party/opensa/Handling.cpp third_party/opensa/VehiclePhysics.cpp)
@@ -92,7 +95,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME samp_connection COMMAND samp_connection_test)
 
     add_executable(gameplay_test tests/gameplay_test.cpp)
-    target_link_libraries(gameplay_test PRIVATE aura_world)
+    target_link_libraries(gameplay_test PRIVATE aura_world aura_network)
     add_test(NAME gameplay COMMAND gameplay_test)
 endif()
 

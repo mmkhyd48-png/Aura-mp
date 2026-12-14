@@ -2,6 +2,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 @interface ModelPreview : NSObject
++ (BOOL)gameDirectoryReady:(NSString*)directory NS_SWIFT_NAME(gameDirectoryReady(_:));
++ (void)playServer:(NSString*)host port:(NSInteger)port nickname:(NSString*)nickname
+            directory:(NSString*)directory
+           completion:(void (^)(UIView* _Nullable, NSError* _Nullable))completion
+    NS_SWIFT_NAME(playServer(host:port:nickname:directory:completion:));
 + (void)loadDff:(NSString*)dff txd:(NSString*)txd
      completion:(void (^)(UIView* _Nullable, NSError* _Nullable))completion
     NS_SWIFT_NAME(load(dff:txd:completion:));

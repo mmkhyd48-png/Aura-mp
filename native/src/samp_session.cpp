@@ -124,7 +124,7 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         if (!event.movement) { event.kind = SampPacketKind::malformed; return event; }
         event.kind = SampPacketKind::foot_sync;
         last_movement_sequence_ = event.sequence;
-    } else if (packet[7] == rpc_marker && bit_length % 8 == 0) {
+    } else if (packet[7] == rpc_marker && bit_length >= 16) {
         if (received_any_ && !is_newer(highest_received_)) return event;
         event.kind = SampPacketKind::rpc;
         event.rpc.id = packet[8];
@@ -172,6 +172,14 @@ bool decode_samp_player_spawn(const SampRpcMessage& rpc, SampPlayerSpawn& spawn)
 }
 
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
+    if (rpc.id == 101 && rpc.payload.size() >= 3) {
+        const auto length = rpc.payload[2];
+        if (length > 128 || rpc.payload.size() != 3u + length) return false;
+        message.text = std::to_string(get_u16(rpc.payload, 0)) + ": " +
+            std::string(rpc.payload.begin() + 3, rpc.payload.end());
+        message.colour = 0;
+        return true;
+    }
     if (rpc.id != 93 || rpc.payload.empty()) return false;
     const auto length = rpc.payload[0];
     if (length > 128 || rpc.payload.size() != static_cast<std::size_t>(length) + 5) return false;
@@ -193,21 +201,93 @@ bool SampClientSession::connect(const SampEndpoint& endpoint, const char* nickna
     const SampRpcMessage login{25, encode_samp_login(nickname, challenge)};
     if (!connection_.connect(endpoint, timeout_ms)) return false;
     codec_ = SampSessionCodec(connection_.negotiated_mtu());
-    const auto sequence = send_sequence_++;
-    auto packet = codec_.encode_reliable(sequence, login);
-    if (!connection_.send(packet)) {
-        connection_.disconnect();
+    if (!send_rpc(login)) {
+        disconnect();
         return false;
     }
-    pending_.push_back({sequence, std::move(packet), 1, std::chrono::steady_clock::now()});
+    last_packet_ = std::chrono::steady_clock::now();
+    set_play_state(SampPlayState::authenticating);
     return true;
+}
+
+void SampClientSession::set_play_state(SampPlayState state) {
+    play_state_ = state;
+    stage_since_ = std::chrono::steady_clock::now();
 }
 
 void SampClientSession::disconnect() noexcept {
     connection_.disconnect();
     pending_.clear();
     spawn_.reset();
+    spawn_info_.reset();
+    approved_spawn_.reset();
     send_sequence_ = 0;
+    set_play_state(SampPlayState::disconnected);
+}
+
+bool SampClientSession::send_rpc(const SampRpcMessage& rpc) {
+    if (pending_.size() >= 64) return false;
+    const auto sequence = send_sequence_ & 0xffffff;
+    auto packet = codec_.encode_reliable(sequence, rpc);
+    if (!connection_.send(packet)) return false;
+    ++send_sequence_;
+    pending_.push_back({sequence, std::move(packet), 1, std::chrono::steady_clock::now()});
+    return true;
+}
+
+void SampClientSession::handle_spawn_rpc(const SampRpcMessage& rpc) {
+    const auto fail = [this] {
+        disconnect();
+        set_play_state(SampPlayState::failed);
+    };
+    if (rpc.id == 139 && play_state_ == SampPlayState::authenticating &&
+        rpc.payload.size() >= 15) {
+        if (send_rpc({128, {0, 0}})) set_play_state(SampPlayState::selecting_class);
+        else fail();
+        return;
+    }
+
+    const bool class_reply = rpc.id == 128 && play_state_ == SampPlayState::selecting_class;
+    if (class_reply || rpc.id == 68) {
+        const std::size_t prefix = class_reply ? 1 : 0;
+        const auto size = rpc.payload.size();
+        if (size != 46 + prefix && size != 50 + prefix) {
+            if (class_reply) fail();
+            return;
+        }
+        if (class_reply && rpc.payload[0] == 0) { fail(); return; }
+        SampPlayerSpawn spawn;
+        spawn.team = rpc.payload[prefix];
+        spawn.skin = get_u32(rpc.payload, prefix + 1);
+        const bool custom = size == 50 + prefix;
+        if (custom) spawn.custom_skin = get_u32(rpc.payload, prefix + 5);
+        const auto offset = prefix + (custom ? 10 : 6);
+        spawn.position = {get_float(rpc.payload, offset), get_float(rpc.payload, offset + 4),
+                          get_float(rpc.payload, offset + 8)};
+        spawn.yaw = get_float(rpc.payload, offset + 12);
+        const auto& p = spawn.position;
+        if (!(std::abs(p[0]) < 20000 && std::abs(p[1]) < 20000 &&
+              p[2] > -1000 && p[2] < 200000 && std::isfinite(spawn.yaw))) {
+            if (class_reply) fail();
+            return;
+        }
+        spawn_info_ = spawn;
+        if (class_reply) {
+            if (send_rpc({129, {}})) set_play_state(SampPlayState::requesting_spawn);
+            else fail();
+        }
+        return;
+    }
+    if (rpc.id == 129 && rpc.payload.size() == 4) {
+        const auto permission = get_u32(rpc.payload, 0);
+        if (play_state_ != SampPlayState::requesting_spawn && permission != 2) return;
+        if (!spawn_info_ || (permission != 1 && permission != 2) || !send_rpc({52, {}})) {
+            fail();
+            return;
+        }
+        approved_spawn_ = spawn_info_;
+        set_play_state(SampPlayState::playing);
+    }
 }
 
 bool SampClientSession::send_foot_sync(const SampFootSync& sync) {
@@ -223,11 +303,7 @@ bool SampClientSession::send_chat(const char* message) {
     const auto length = std::strlen(message);
     SampRpcMessage rpc{101, {static_cast<std::uint8_t>(length)}};
     rpc.payload.insert(rpc.payload.end(), message, message + length);
-    const auto sequence = send_sequence_++;
-    auto packet = codec_.encode_reliable(sequence, rpc);
-    if (!connection_.send(packet)) return false;
-    pending_.push_back({sequence, std::move(packet), 1, std::chrono::steady_clock::now()});
-    return true;
+    return send_rpc(rpc);
 }
 
 std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::uint8_t max_attempts) {
@@ -243,14 +319,27 @@ std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::ui
             ++resent;
         }
     }
+    pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Pending& item) {
+        return item.attempts >= max_attempts && now - item.sent >= std::chrono::milliseconds(interval_ms);
+    }), pending_.end());
     return resent;
 }
 
 SampPacketEvent SampClientSession::poll(std::uint32_t timeout_ms) {
     std::vector<std::uint8_t> packet;
+    if (state() != SampConnectionState::connected) return {};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_packet_ >= std::chrono::seconds(20) ||
+        (play_state_ != SampPlayState::playing && now - stage_since_ >= std::chrono::seconds(10))) {
+        disconnect();
+        set_play_state(SampPlayState::failed);
+        return {};
+    }
     if (!connection_.receive(packet, timeout_ms)) return {};
     auto event = codec_.decode(packet);
-    if (event.kind == SampPacketKind::ack || event.kind == SampPacketKind::nack) {
+    if (event.kind != SampPacketKind::ignored && event.kind != SampPacketKind::malformed)
+        last_packet_ = std::chrono::steady_clock::now();
+    if (event.kind == SampPacketKind::ack) {
         pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
             [sequence = event.sequence](const Pending& item){ return item.sequence == sequence; }), pending_.end());
     }
@@ -259,6 +348,7 @@ SampPacketEvent SampClientSession::poll(std::uint32_t timeout_ms) {
         if (decode_samp_player_spawn(event.rpc, next)) spawn_ = next;
         const auto ack = SampSessionCodec::encode_ack(event.sequence);
         connection_.send(ack);
+        handle_spawn_rpc(event.rpc);
     }
     return event;
 }

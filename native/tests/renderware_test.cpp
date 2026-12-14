@@ -1,5 +1,6 @@
 #include "aura/animation.hpp"
 #include "aura/collision.hpp"
+#include "aura/gameplay_world.hpp"
 #include "aura/world.hpp"
 #include <sstream>
 #include "aura/renderware.hpp"
@@ -199,6 +200,14 @@ static void world_fixture() {
     check(floor && floor->height == 30 && floor->normal[2] == 1 && floor->material == 9);
     check(!ground.trace(12,22,40,25));
     check(!ground.trace(10.25,20.25,29,25));
+    aura::GameplayWorld gameplay(placements, {{stream, archive}}, {}, ground,
+                                 {{0, 0, 0}, 0, false}, 0);
+    check(gameplay.spawn_local_player({10.25, 20.25, 33}, 1.5707963267948966));
+    const std::array<double, 3> spawn_feet{10.25, 20.25, 30};
+    check(gameplay.walker().grounded && gameplay.walker().feet == spawn_feet);
+    check(std::abs(gameplay.heading() - 1.5707963267948966) < 1e-8);
+    check(!gameplay.spawn_local_player({12, 22, 33}, 0));
+    check(gameplay.walker().feet == spawn_feet);
     aura::WalkerState walker{{10.15,20.15,30}, 0, true};
     aura::step_walker(walker, ground, {1,0}, false, 0.05);
     check(walker.feet[0] > 10.3 && walker.feet[2] == 30 && walker.grounded);

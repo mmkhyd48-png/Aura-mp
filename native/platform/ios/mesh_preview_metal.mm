@@ -31,6 +31,13 @@
     BOOL _resumeAfterInactive;
     CGFloat _lookX;
     UIButton* _settingsButton;
+    UIButton* _sessionButton;
+    UIButton* _chatButton;
+    UILabel* _networkHud;
+    NSMutableArray<NSString*>* _chatLines;
+    aura::SampEndpoint _endpoint;
+    std::string _nickname;
+    std::chrono::steady_clock::time_point _nextHudUpdate;
 #endif
     std::chrono::steady_clock::time_point _last;
     std::vector<aura::PreviewBatch> _batches;
@@ -47,6 +54,7 @@
 #if TARGET_OS_IOS
 - (UILabel*)stanceLabel:(NSString*)title;
 - (void)showControlSettings;
+- (void)enableMultiplayer:(const aura::SampEndpoint&)endpoint nickname:(const std::string&)nickname;
 #endif
 @end
 
@@ -254,10 +262,96 @@ static void previewError(NSError** error, NSString* message) {
     }]];
     [host presentViewController:dialog animated:YES completion:nil];
 }
+- (UIViewController*)gameplayPresenter {
+    UIResponder* responder = self;
+    while (responder && ![responder isKindOfClass:UIViewController.class])
+        responder = responder.nextResponder;
+    return (UIViewController*)responder;
+}
+
+- (UIButton*)networkButton:(NSString*)label action:(SEL)action {
+    UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:label forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    button.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.65];
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:button];
+    return button;
+}
+
+- (void)enableMultiplayer:(const aura::SampEndpoint&)endpoint nickname:(const std::string&)nickname {
+    _endpoint = endpoint;
+    _nickname = nickname;
+    _chatLines = [NSMutableArray array];
+    _sessionButton = [self networkButton:@"Session" action:@selector(showNetworkSession)];
+    _chatButton = [self networkButton:@"Chat" action:@selector(showChat)];
+    _networkHud = [[UILabel alloc] init];
+    _networkHud.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    _networkHud.textColor = UIColor.whiteColor;
+    _networkHud.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
+    _networkHud.numberOfLines = 5;
+    [self addSubview:_networkHud];
+    _game->start_samp(_endpoint, _nickname);
+    [self setNeedsLayout];
+}
+
+- (void)showNetworkSession {
+    UIViewController* host = [self gameplayPresenter];
+    if (!host || host.presentedViewController) return;
+    NSString* address = [NSString stringWithFormat:@"%s:%u", _endpoint.host.c_str(),
+                         static_cast<unsigned>(_endpoint.port)];
+    UIAlertController* dialog = [UIAlertController alertControllerWithTitle:address
+        message:[NSString stringWithUTF8String:_game->samp_status()] preferredStyle:UIAlertControllerStyleAlert];
+    __weak AuraMeshPreviewView* weakSelf = self;
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Reconnect" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        AuraMeshPreviewView* view = weakSelf;
+        if (!view) return;
+        try {
+            if (view->_game->start_samp(view->_endpoint, view->_nickname)) [view->_chatLines removeAllObjects];
+        } catch (const std::exception&) {
+            [view->_chatLines addObject:@"Couldn't start the connection."];
+        }
+    }]];
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Disconnect" style:UIAlertActionStyleDestructive handler:^(UIAlertAction*) {
+        AuraMeshPreviewView* view = weakSelf;
+        if (!view) return;
+        view->_game->disconnect_samp();
+        [view->_chatLines removeAllObjects];
+    }]];
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [host presentViewController:dialog animated:YES completion:nil];
+}
+
+- (void)showChat {
+    UIViewController* host = [self gameplayPresenter];
+    if (!host || host.presentedViewController) return;
+    UIAlertController* dialog = [UIAlertController alertControllerWithTitle:@"Chat message"
+        message:@"Messages can be up to 128 bytes." preferredStyle:UIAlertControllerStyleAlert];
+    [dialog addTextFieldWithConfigurationHandler:nil];
+    __weak AuraMeshPreviewView* weakSelf = self;
+    __weak UIAlertController* weakDialog = dialog;
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Send" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        AuraMeshPreviewView* view = weakSelf;
+        if (!view) return;
+        NSString* message = [weakDialog.textFields.firstObject.text
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        try {
+            if (!message.length || !view->_game->send_samp_chat(message.UTF8String))
+                [view->_chatLines addObject:@"Couldn't send chat. Join the game and check the message length."];
+        } catch (const std::exception&) { [view->_chatLines addObject:@"Couldn't send chat."]; }
+    }]];
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [host presentViewController:dialog animated:YES completion:nil];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
     _settingsButton.frame=CGRectMake(safe.origin.x+8,safe.origin.y+8,88,36);
+    _sessionButton.frame = CGRectMake(CGRectGetMaxX(safe) - 152, safe.origin.y + 8, 80, 36);
+    _chatButton.frame = CGRectMake(CGRectGetMaxX(safe) - 68, safe.origin.y + 8, 60, 36);
+    _networkHud.frame = CGRectMake(safe.origin.x + 8, safe.origin.y + 48,
+                                   std::min<CGFloat>(safe.size.width - 16, 360), 104);
     const auto layout=aura::default_controls(_driving?aura::ControlContext::driving:aura::ControlContext::on_foot);
     for(unsigned i=0;i<layout.count;++i) {
         const auto& slot=layout.slots[i];
@@ -331,6 +425,22 @@ static void previewError(NSError** error, NSString* message) {
             _game->tick(std::chrono::duration<double>(now - _last).count());
             _last = now;
 #if TARGET_OS_IOS
+            if (_networkHud && now >= _nextHudUpdate) {
+                _nextHudUpdate = now + std::chrono::milliseconds(250);
+                for (int i = 0; i < 8; ++i) {
+                    const auto message = _game->take_samp_chat();
+                    if (message.empty()) break;
+                    NSString* line = [[NSString alloc] initWithBytes:message.data()
+                        length:message.size() encoding:NSUTF8StringEncoding];
+                    if (!line) line = [[NSString alloc] initWithBytes:message.data()
+                        length:message.size() encoding:NSISOLatin1StringEncoding];
+                    if (line) [_chatLines addObject:line];
+                }
+                while (_chatLines.count > 4) [_chatLines removeObjectAtIndex:0];
+                NSString* status = [NSString stringWithUTF8String:_game->samp_status()];
+                _networkHud.text = [[@[status] arrayByAddingObjectsFromArray:_chatLines]
+                    componentsJoinedByString:@"\n"];
+            }
             if(_driving!=_game->driving()) {
                 _driving=_game->driving();
                 _moveTouch=nil; _jumpTouch=nil; _sprintTouch=nil; _crouchTouch=nil; _lookTouch=nil;
@@ -392,3 +502,9 @@ MTKView* aura::make_metal_gameplay(std::unique_ptr<GameplaySession> game, NSErro
         return nil;
     }
 }
+
+#if TARGET_OS_IOS
+void aura::configure_metal_multiplayer(MTKView* view, SampEndpoint endpoint, std::string nickname) {
+    [(AuraMeshPreviewView*)view enableMultiplayer:endpoint nickname:nickname];
+}
+#endif

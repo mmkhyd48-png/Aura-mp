@@ -48,6 +48,42 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
 }
 
 @implementation ModelPreview
++ (BOOL)gameDirectoryReady:(NSString*)directory {
+    try {
+        aura::discover_game_assets(directory.fileSystemRepresentation);
+        return YES;
+    } catch (const std::exception&) { return NO; }
+}
+
++ (void)playServer:(NSString*)host port:(NSInteger)port nickname:(NSString*)nickname
+            directory:(NSString*)directory completion:(void (^)(UIView*, NSError*))completion {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        try {
+            if (port < 1 || port > 65535) throw std::runtime_error("Invalid server port");
+            auto game = std::make_shared<std::unique_ptr<aura::GameplaySession>>(
+                std::make_unique<aura::GameplaySession>(directory.fileSystemRepresentation,
+                    std::array<double, 3>{0, 0, 0}, 0, true));
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSError* error = nil;
+                auto* view = aura::make_metal_gameplay(std::move(*game), &error);
+                if (view) {
+                    try {
+                        aura::configure_metal_multiplayer(view,
+                            {host.UTF8String, static_cast<std::uint16_t>(port)}, nickname.UTF8String);
+                    } catch (const std::exception& failure) {
+                        completion(nil, makeError([NSString stringWithUTF8String:failure.what()] ?: @"Could not start multiplayer."));
+                        return;
+                    }
+                }
+                completion(view, error);
+            });
+        } catch (const std::exception& failure) {
+            NSString* message = [NSString stringWithUTF8String:failure.what()] ?: @"Gameplay loading failed.";
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, makeError(message)); });
+        }
+    });
+}
+
 + (void)loadDff:(NSString*)dff txd:(NSString*)txd
      completion:(void (^)(UIView*, NSError*))completion {
     prepare(^aura::PreviewScene {

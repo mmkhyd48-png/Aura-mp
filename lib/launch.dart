@@ -1,35 +1,29 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'config.dart';
 
 class LaunchService {
-  static const _android = MethodChannel('com.auramp.launcher/client');
-  Future<bool> online(Server server, String nickname) async {
-    final uri = Uri(
-      scheme: 'samp',
-      host: server.host,
-      port: server.port,
-      queryParameters: {'nickname': nickname},
-    );
-    try {
-      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        return true;
-      }
-    } catch (_) {
-      // Try the Android client's package entry point next.
-    }
-    if (!Platform.isAndroid) return false;
-    return _invoke('samp', uri.toString());
-  }
+  static const _client = MethodChannel('com.auramp.launcher/client');
+
+  Future<bool> hasGameDirectory(String directory) async =>
+      await _client.invokeMethod<bool>('gameDirectoryReady', directory) ??
+      false;
+
+  Future<void> online(Server server, String nickname, String directory) =>
+      _client.invokeMethod<void>('playServer', {
+        'host': server.host,
+        'port': server.port,
+        'nickname': nickname,
+        'gameDir': directory,
+      });
 
   Future<bool> offline() async => Platform.isAndroid && await _invoke('gta');
 
-  Future<bool> _invoke(String method, [String? uri]) async {
+  Future<bool> _invoke(String method) async {
     try {
-      return await _android.invokeMethod<bool>(method, uri) ?? false;
+      return await _client.invokeMethod<bool>(method) ?? false;
     } catch (_) {
       return false;
     }

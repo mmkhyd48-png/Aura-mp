@@ -2,9 +2,12 @@ package com.auramp.launcher
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
@@ -15,8 +18,32 @@ import com.auramp.preview.GameplayView
 class GameplayActivity : Activity() {
     private var gameView: GameplayView? = null
     private var resumed = false
+    private var game: GameplayNative? = null
+    private var networkHud: TextView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val messages = ArrayDeque<String>()
+    private val refreshNetwork = object : Runnable {
+        override fun run() {
+            val session = game ?: return
+            val hud = networkHud ?: return
+            try {
+                repeat(8) {
+                    val line = session.takeSampChat()
+                    if (line.isNotEmpty()) {
+                        if (messages.size == 4) messages.removeFirst()
+                        messages.addLast(line)
+                    }
+                }
+                hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")
+                if (resumed) handler.postDelayed(this, 250)
+            } catch (_: IllegalStateException) {
+                hud.text = "Gameplay session ended"
+            }
+        }
+    }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        val host = intent.getStringExtra("host")
         val root = FrameLayout(this)
         val status = TextView(this).apply { text = "Loading gameplay assets…" }
         root.addView(status)
@@ -26,7 +53,7 @@ class GameplayActivity : Activity() {
                 val game = if (intent.hasExtra("gameDir")) GameplayNative.fromGameDirectory(
                     requireNotNull(intent.getStringExtra("gameDir")),
                     intent.getDoubleExtra("x", 0.0), intent.getDoubleExtra("y", 0.0),
-                    intent.getDoubleExtra("z", 0.0), intent.getIntExtra("interior", 0)
+                    intent.getDoubleExtra("z", 0.0), intent.getIntExtra("interior", 0), host != null
                 ) else GameplayNative(
                     requireNotNull(intent.getStringExtra("ide")),
                     requireNotNull(intent.getStringExtra("ipl")),
@@ -43,6 +70,7 @@ class GameplayActivity : Activity() {
                             prefs.getFloat("sensitivity", 1f).toDouble())
                         val view = GameplayView(this, game)
                         gameView = view
+                        this.game = game
                         root.removeAllViews()
                         root.addView(view, FrameLayout.LayoutParams(-1, -1))
                         root.addView(Button(this).apply {
@@ -85,6 +113,11 @@ class GameplayActivity : Activity() {
                                 setOnClickListener { view.toggleVehicle() }
                             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
                         }
+                        if (host != null) {
+                            val port = intent.getIntExtra("port", 7777)
+                            val nickname = requireNotNull(intent.getStringExtra("nickname"))
+                            attachMultiplayer(root, game, host, port, nickname)
+                        }
                         if (!resumed) view.onPause()
                     } catch (e: RuntimeException) {
                         game.close()
@@ -100,7 +133,78 @@ class GameplayActivity : Activity() {
             }
         }.start()
     }
-    override fun onResume() { super.onResume(); resumed = true; gameView?.onResume() }
-    override fun onPause() { resumed = false; gameView?.onPause(); super.onPause() }
-    override fun onDestroy() { gameView?.close(); gameView = null; super.onDestroy() }
+    private fun attachMultiplayer(root: FrameLayout, game: GameplayNative, host: String, port: Int, nickname: String) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val hud = TextView(this).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(0x99000000.toInt())
+            maxLines = 5
+            text = "Connecting to $host:$port…"
+        }
+        networkHud = hud
+        panel.addView(hud)
+        val actions = LinearLayout(this)
+        val connect = {
+            messages.clear()
+            if (!game.connectSamp(host, port, nickname, 0))
+                toast("The previous connection attempt is still ending.")
+        }
+        actions.addView(Button(this).apply {
+            text = "Session"
+            setOnClickListener {
+                AlertDialog.Builder(this@GameplayActivity).setTitle("$host:$port")
+                    .setItems(arrayOf("Reconnect", "Disconnect")) { _, choice ->
+                        try {
+                            if (choice == 0) connect() else {
+                                game.disconnectSamp()
+                                messages.clear()
+                            }
+                        } catch (_: IllegalStateException) { toast("Gameplay session ended.") }
+                    }.show()
+            }
+        })
+        actions.addView(Button(this).apply {
+            text = "Chat"
+            setOnClickListener {
+                val message = EditText(this@GameplayActivity).apply { isSingleLine = true }
+                AlertDialog.Builder(this@GameplayActivity).setTitle("Chat message")
+                    .setView(message).setNegativeButton("Cancel", null)
+                    .setPositiveButton("Send") { _, _ ->
+                        try {
+                            if (!game.sendSampChat(message.text.toString().trim()))
+                                toast("Join the game and enter a message up to 128 bytes.")
+                        } catch (_: IllegalStateException) { toast("Gameplay session ended.") }
+                    }.show()
+            }
+        })
+        panel.addView(actions)
+        root.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        connect()
+        if (resumed) handler.post(refreshNetwork)
+    }
+
+    private fun toast(message: String) =
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        gameView?.onResume()
+        if (networkHud != null) handler.post(refreshNetwork)
+    }
+
+    override fun onPause() {
+        resumed = false
+        handler.removeCallbacks(refreshNetwork)
+        gameView?.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(refreshNetwork)
+        gameView?.close()
+        gameView = null
+        game = null
+        super.onDestroy()
+    }
 }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <map>
 #include <stdexcept>
 
 namespace aura {
@@ -18,24 +19,52 @@ GameAssetPaths discover_game_assets(const std::string& root) {
     if (root.empty() || !fs::is_directory(root)) throw std::runtime_error("Game directory is unavailable");
     GameAssetPaths paths;
     std::error_code error;
+    std::vector<fs::path> definitions, placements;
+    std::size_t entries = 0;
     for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
          it != end && !error; it.increment(error)) {
-        if (!it->is_regular_file(error)) continue;
-        const auto ext = lower(it->path().extension().string());
+        if (++entries > 20000) throw std::runtime_error("Game directory scan exceeds 20,000 entries");
         const auto name = lower(it->path().filename().string());
+        if (it.depth() >= 12 || name == "modloader") it.disable_recursion_pending();
+        std::error_code entry_error;
+        if (!it->is_regular_file(entry_error) || it->is_symlink(entry_error)) continue;
+        const auto ext = lower(it->path().extension().string());
         const auto full = it->path().string();
         if (ext == ".img") paths.imgs.push_back(full);
         else if (ext == ".col") paths.cols.push_back(full);
-        else if (ext == ".ide" && paths.ide.empty() && name != "vehicles.ide") paths.ide = full;
-        else if (ext == ".ipl" && paths.ipl.empty()) paths.ipl = full;
+        else if (ext == ".ide" && name != "vehicles.ide") definitions.push_back(it->path());
+        else if (ext == ".ipl") placements.push_back(it->path());
         else if (name == "timecyc.dat") paths.timecyc = full;
         else if (name == "water.dat") paths.water = full;
         else if (name == "handling.cfg") paths.handling = full;
+    }
+    std::sort(definitions.begin(), definitions.end());
+    std::sort(placements.begin(), placements.end());
+    if (!definitions.empty() && !placements.empty()) {
+        paths.ide = definitions.front().string();
+        paths.ipl = placements.front().string();
+        // Prefer a colocated map pair to unrelated auxiliary definitions or IPLs.
+        std::map<fs::path, fs::path> by_section;
+        for (const auto& ide : definitions)
+            by_section.emplace(ide.parent_path() / lower(ide.stem().string()), ide);
+        for (const auto& ipl : placements) {
+            const auto match = by_section.find(ipl.parent_path() / lower(ipl.stem().string()));
+            if (match == by_section.end()) continue;
+            paths.ide = match->second.string();
+            paths.ipl = ipl.string();
+            break;
+        }
     }
     std::sort(paths.imgs.begin(), paths.imgs.end());
     std::sort(paths.cols.begin(), paths.cols.end());
     if (paths.ide.empty() || paths.ipl.empty() || paths.imgs.empty() || paths.cols.empty())
         throw std::runtime_error("Game directory lacks IDE, IPL, IMG or COL assets");
+    if (paths.imgs.size() > 16 || paths.cols.size() > 32)
+        throw std::runtime_error("Game directory exceeds the supported IMG or COL count");
+    if (paths.timecyc.empty() || paths.water.empty()) {
+        paths.timecyc.clear();
+        paths.water.clear();
+    }
     return paths;
 }
 }

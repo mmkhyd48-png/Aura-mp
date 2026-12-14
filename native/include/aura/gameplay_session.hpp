@@ -4,14 +4,21 @@
 #include "aura/samp_session.hpp"
 #include "AudioBank.h"
 #include "RadioStream.h"
+#include <deque>
+#include <future>
+#include <thread>
 
 namespace aura {
 // Host owns this session. Only input methods may be called from the UI thread;
 // tick, frame and destruction must be serialized on the render thread.
 class GameplaySession {
 public:
-    GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior)
-        : files_(discover_game_assets(game_dir), spawn, interior) {}
+    GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior,
+                    bool multiplayer = false)
+        : files_(discover_game_assets(game_dir), spawn, interior, {}, !multiplayer),
+          multiplayer_(multiplayer) {
+        if (multiplayer_) files_.load_default_character();
+    }
     GameplaySession(const std::string& ide,const std::string& ipl,
                     const std::string& img,const std::vector<std::string>& cols,
                     std::array<double,3> spawn,unsigned interior,
@@ -56,23 +63,25 @@ public:
     void tick(double elapsed) {
         if(!std::isfinite(elapsed)||elapsed<0)
             throw std::runtime_error("Invalid frame interval");
+        finish_samp_connection();
         if(elapsed==0)return;
         // Drop excessive elapsed time after suspension rather than simulating
         // a large backlog on the render thread.
         auto& world = files_.world();
-        const auto input = input_.consume();
         const double step = std::min(elapsed, 0.1);
-        const auto previous = world.walker().feet;
-        const bool was_driving = world.driving();
-
-        if (network_.state() == SampConnectionState::connected) {
+        if (network_->state() == SampConnectionState::connected) {
             // Keep receive work bounded and avoid blocking the render thread.
             for (unsigned i = 0; i < 8; ++i)
                 if (poll_samp() == SampPacketKind::ignored) break;
-            network_.retransmit_due();
+            network_->retransmit_due();
+            if (network_->play_state() == SampPlayState::failed) world.clear_remote_players();
         }
+        const auto input = input_.consume();
+        if (multiplayer_ && network_->play_state() != SampPlayState::playing) return;
+        const auto previous = world.walker().feet;
+        const bool was_driving = world.driving();
         world.update(input, step);
-        if (network_.state() != SampConnectionState::connected || world.driving()) return;
+        if (network_->state() != SampConnectionState::connected || world.driving()) return;
 
         const auto& position = world.walker().feet;
         const auto velocity_scale = was_driving ? 0.0 : 1.0 / (step * 50.0);
@@ -93,7 +102,7 @@ public:
 
         const auto now = std::chrono::steady_clock::now();
         if (now >= next_foot_sync_) {
-            network_.send_foot_sync(snapshot);
+            network_->send_foot_sync(snapshot);
             next_foot_sync_ = now + std::chrono::milliseconds(33);
         }
     }
@@ -108,11 +117,66 @@ public:
     bool connect_samp(const SampEndpoint& endpoint, const char* nickname,
                      std::uint32_t challenge, std::uint32_t timeout_ms = 2000) {
         disconnect_samp();
-        return network_.connect(endpoint, nickname, challenge, timeout_ms);
+        return network_->connect(endpoint, nickname, challenge, timeout_ms);
+    }
+    bool start_samp(SampEndpoint endpoint, std::string nickname, std::uint32_t challenge = 0) {
+        finish_samp_connection();
+        if (pending_samp_.valid()) return false;
+        disconnect_samp();
+        std::packaged_task<std::unique_ptr<SampClientSession>()> connect(
+            [endpoint = std::move(endpoint), nickname = std::move(nickname), challenge] {
+                auto session = std::make_unique<SampClientSession>();
+                if (!session->connect(endpoint, nickname.c_str(), challenge))
+                    session.reset();
+                return session;
+            });
+        auto pending = connect.get_future();
+        // The connection attempt owns only its socket and parameters.
+        std::thread(std::move(connect)).detach();
+        pending_samp_ = std::move(pending);
+        connecting_ = true;
+        return true;
+    }
+    const char* samp_status() const noexcept {
+        if (connecting_) return "Connecting…";
+        if (spawn_error_) return "Server spawn is outside the loaded collision map";
+        if (connection_error_) return "Server connection handshake failed";
+        switch (network_->play_state()) {
+        case SampPlayState::disconnected: return "Disconnected";
+        case SampPlayState::authenticating: return "Waiting for server login…";
+        case SampPlayState::selecting_class: return "Selecting player class…";
+        case SampPlayState::requesting_spawn: return "Waiting for spawn…";
+        case SampPlayState::playing: return "Playing";
+        case SampPlayState::failed: return "Server session failed or timed out";
+        }
+        return "Disconnected";
+    }
+    bool send_samp_chat(const char* message) {
+        return network_->play_state() == SampPlayState::playing && network_->send_chat(message);
+    }
+    std::string take_samp_chat() {
+        if (chat_.empty()) return {};
+        auto message = std::move(chat_.front());
+        chat_.pop_front();
+        return message;
     }
     SampPacketKind poll_samp(std::uint32_t timeout_ms = 0) {
-        const auto event = network_.poll(timeout_ms);
+        const auto event = network_->poll(timeout_ms);
         if (event.kind == SampPacketKind::rpc) {
+            if (auto spawn = network_->take_spawn()) {
+                constexpr double radians_per_degree = 0.017453292519943295;
+                if (!files_.world().spawn_local_player(spawn->position, spawn->yaw * radians_per_degree)) {
+                    disconnect_samp();
+                    spawn_error_ = true;
+                    return event.kind;
+                }
+                input_.reset();
+            }
+            SampChatMessage chat;
+            if (decode_samp_chat(event.rpc, chat) && !chat.text.empty()) {
+                if (chat_.size() == 32) chat_.pop_front();
+                chat_.push_back(std::move(chat.text));
+            }
             SampPlayerSpawn spawn;
             if (decode_samp_player_spawn(event.rpc, spawn)) apply_remote_player(spawn);
             std::uint16_t player_id = 0;
@@ -132,14 +196,40 @@ public:
         return event.kind;
     }
     void disconnect_samp() noexcept {
-        network_.disconnect();
+        network_->disconnect();
+        connecting_ = false;
+        connection_error_ = false;
+        spawn_error_ = false;
+        chat_.clear();
         files_.world().clear_remote_players();
         next_foot_sync_ = {};
     }
 private:
+    void finish_samp_connection() {
+        if (!pending_samp_.valid() ||
+            pending_samp_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        try {
+            auto session = pending_samp_.get();
+            if (connecting_) {
+                connection_error_ = !session;
+                if (session) network_ = std::move(session);
+            }
+        } catch (const std::exception&) {
+            if (connecting_) connection_error_ = true;
+        }
+        connecting_ = false;
+    }
+
     GameplayFiles files_;
     MobileInput input_;
-    SampClientSession network_;
+    std::unique_ptr<SampClientSession> network_ = std::make_unique<SampClientSession>();
+    std::future<std::unique_ptr<SampClientSession>> pending_samp_;
+    std::deque<std::string> chat_;
+    bool multiplayer_ = false;
+    bool connecting_ = false;
+    bool connection_error_ = false;
+    bool spawn_error_ = false;
     std::chrono::steady_clock::time_point next_foot_sync_{};
     SfxBanks sfx_;
     TrackTable radio_table_;

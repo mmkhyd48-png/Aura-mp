@@ -72,11 +72,10 @@
 	<true/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>samp</string>
 		<string>mtasa</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Aura MP queries multiplayer servers on your local network.</string>
+	<string>Aura MP connects to and queries multiplayer servers on your local network.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

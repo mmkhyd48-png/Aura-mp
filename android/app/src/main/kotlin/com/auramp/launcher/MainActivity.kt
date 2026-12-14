@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.auramp.preview.GameplayNative
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,8 +19,33 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.auramp.launcher/client")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "samp" -> result.success(openClient("ru.unisamp_mobile.launcher", call.arguments as? String))
-                    "gta" -> result.success(openClient("com.rockstargames.gtasa", null))
+                    "gta" -> result.success(openGta())
+                    "gameDirectoryReady" -> {
+                        val directory = call.arguments as? String
+                        Thread {
+                            try {
+                                val ready = directory != null && GameplayNative.gameDirectoryReady(directory)
+                                runOnUiThread { result.success(ready) }
+                            } catch (_: LinkageError) {
+                                runOnUiThread { result.error("NATIVE_GAMEPLAY", "Native gameplay unavailable.", null) }
+                            }
+                        }.start()
+                    }
+                    "playServer" -> {
+                        val directory = call.argument<String>("gameDir")
+                        val host = call.argument<String>("host")
+                        val port = call.argument<Int>("port")
+                        val nickname = call.argument<String>("nickname")
+                        if (directory.isNullOrBlank() || host.isNullOrBlank() ||
+                            port == null || port !in 1..65535 || nickname.isNullOrBlank()) {
+                            result.error("GAME_SERVER", "Invalid server or game folder.", null)
+                        } else {
+                            startActivity(Intent(this, GameplayActivity::class.java)
+                                .putExtra("gameDir", directory).putExtra("host", host)
+                                .putExtra("port", port).putExtra("nickname", nickname))
+                            result.success(null)
+                        }
+                    }
                     "playWorld" -> {
                         val ide = call.argument<String>("ide")
                         val ipl = call.argument<String>("ipl")
@@ -77,24 +103,14 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun openClient(packageName: String, url: String?): Boolean {
-        if (url != null) {
-            val link = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
-            try {
-                startActivity(link)
-                return true
-            } catch (_: RuntimeException) {
-                // The package may only expose a launcher activity.
-            }
-        }
-        return try {
-            val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
-            if (url != null) intent.data = Uri.parse(url)
+    private fun openGta(): Boolean = try {
+        val intent = packageManager.getLaunchIntentForPackage("com.rockstargames.gtasa")
+        if (intent == null) false else {
             startActivity(intent)
             true
-        } catch (_: RuntimeException) {
-            false
         }
+    } catch (_: RuntimeException) {
+        false
     }
 
     private fun pickFolder(result: MethodChannel.Result) {
