@@ -46,6 +46,11 @@ public:
     bool driving() const{return files_.world().driving();}
     bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
     bool open_radio_track(std::size_t track) { return radio_.openTrack(radio_table_, track); }
+    bool load_population(const std::string& paths, const std::string& popcycle,
+                         const std::string& car_groups) {
+        return files_.world().load_population(paths, popcycle, car_groups);
+    }
+    std::size_t traffic_node_count() const noexcept { return files_.world().traffic_node_count(); }
     void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
     void tick(double elapsed) {

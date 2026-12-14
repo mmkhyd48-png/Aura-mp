@@ -108,3 +108,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Retrieved pinned MIT openSA `AudioBank` and `RadioStream`, plus the retained public-domain `stb_vorbis.c` decoder. The decoder is compiled once through `RadioStream.cpp` (not as a second translation unit, avoiding duplicate symbols).
 - Added `aura_opensa_audio` to CMake, portable Make targets, and `opensa_audio_test` for bounded missing-data/decoder initialization behavior. The new audio test and the existing eight native tests pass.
 - `GameplaySession` now exposes `load_audio(directory)` and `open_radio_track(index)`. This is a portable loading/decoding boundary only; Android/iOS audio output adapters remain host-specific and unverified without their SDKs.
+
+## Population runtime boundary
+- `GameplayWorld` now owns optional openSA `PathData` and `PopCycle` services. `GameplaySession::load_population()` loads validated path areas and population schedules, while `traffic_node_count()` and `choose_traffic_group()` expose deterministic inputs for future pedestrian/vehicle agents without inventing movement or packet behavior.
+- The existing SA-MP session continues to use the verified RPC decoders; no unsupported movement packet layout was added. Remote-player spawn/removal handling remains intact.
+- GCC syntax checking of `GameplaySession`, the two new Make targets, and both focused tests pass. The eight preserved `/tmp/aura-discover-build` tests remain unchanged and passing. Full traffic rendering, wall/vehicle broad-phase collision and live-server movement synchronization remain unverified.

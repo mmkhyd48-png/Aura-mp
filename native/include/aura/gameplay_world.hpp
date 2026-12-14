@@ -5,6 +5,8 @@
 #include <optional>
 #include "aura/vehicle_pool.hpp"
 #include "aura/environment.hpp"
+#include "PathNodes.h"
+#include "PopCycle.h"
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -143,6 +145,20 @@ public:
     const WalkerState& walker() const { return controller_.walker(); }
     Locomotion locomotion() const { return controller_.locomotion(); }
     std::size_t resident_count() const { return window_.residents().size(); }
+    bool load_population(const std::string& paths, const std::string& popcycle,
+                         const std::string& car_groups) {
+        PathData candidate_paths;
+        PopCycle candidate_population;
+        if (!candidate_paths.load(paths) || !candidate_population.load(popcycle, car_groups)) return false;
+        paths_ = std::move(candidate_paths);
+        population_ = std::move(candidate_population);
+        return true;
+    }
+    bool population_ready() const noexcept { return population_.has_value() && paths_.has_value(); }
+    std::size_t traffic_node_count() const noexcept { return paths_ ? paths_->totalNodes() : 0; }
+    int choose_traffic_group(int type, int hour, bool weekend, float random) const {
+        return population_ ? population_->pickGroup(type, hour, weekend, random) : -1;
+    }
 private:
     rw::Mesh animated_mesh() const {
         auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);
@@ -169,5 +185,7 @@ private:
     std::optional<rw::Mesh> transition_from_;
     std::vector<rw::Texture> character_textures_;
     std::vector<RemotePlayer> remote_players_;
+    std::optional<PathData> paths_;
+    std::optional<PopCycle> population_;
 };
 }
