@@ -206,3 +206,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Remote packet 207 snapshots now retain animation ID/flags in `GameplayWorld::RemotePlayer`. The shared animated renderer selects an airborne or walking clip for remote snapshots when the verified animation flags indicate it, while preserving idle fallback for servers that omit animation data. This is deliberately data-driven and does not invent SA-MP animation IDs.
 - Native regression suites remain 10/10 passing. MTA Blue remains GPL-3.0 and no Aura license change was made or approved.
 - ARM64 debug APK rebuilt after this native gameplay change: SHA-256 `4c368e8aa3aec3ea935046757412c5267ce3410b758cee9c505d268788e1f7cd`.
+
+## Shared audio output boundary
+- Exposed the existing openSA `RadioStream` decoder through `GameplaySession::read_radio_frames`, channel/rate queries and Android JNI/Java APIs. Android hosts can now load user-provided audio data and pull bounded interleaved PCM frames for an `AudioTrack` output without duplicating decoding or bundling proprietary assets. iOS can use the same shared frame API from its AVAudioEngine bridge.
+- Native suites remain 10/10, Flutter analyze/tests pass, and the ARM64 debug APK rebuild succeeds with SHA-256 `da87d2e8c59f574d1b9eaf18a19e0cf5be4b2a9530d5d0c9ad2a9a8284ed2bd6`.
+- Physical-device audio routing, full GPU textdraw composition, passenger seat presentation, 0.3DL registration and advanced streaming/collision tuning remain unverified; the shared engine boundaries are now explicit for future host integration.

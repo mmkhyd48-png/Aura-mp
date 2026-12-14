@@ -72,6 +72,10 @@ public final class GameplayNative implements AutoCloseable {
         return nativeSendSampDialogResponse(requireHandle(), id, response, listItem,
             text.getBytes(StandardCharsets.UTF_8));
     }
+    public synchronized int radioRate() { return radioRate(requireHandle()); }
+    public synchronized boolean loadAudio(String directory) { return loadAudio(requireHandle(), directory); }
+    public synchronized int radioChannels() { return radioChannels(requireHandle()); }
+    public synchronized short[] readRadioFrames(int frames) { return readRadioFrames(requireHandle(), frames); }
     public synchronized void disconnectSamp() { if (handle != 0) disconnectSamp(handle); }
     private static native void configureInput(long handle, double deadzone, double sensitivity);
     private static native boolean connectSamp(long handle, String host, int port, String nickname, long challenge, int timeoutMs);
@@ -81,6 +85,10 @@ public final class GameplayNative implements AutoCloseable {
     private static native byte[] nativeTakeSampDialog(long handle);
     private static native boolean nativeSendSampDialogResponse(long handle, int id, int response, int listItem, byte[] text);
     private static native void disconnectSamp(long handle);
+    private static native int radioRate(long handle);
+    private static native boolean loadAudio(long handle, String directory);
+    private static native int radioChannels(long handle);
+    private static native short[] readRadioFrames(long handle, int frames);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,
                                         double yaw, boolean jump, boolean sprint, boolean crouch);

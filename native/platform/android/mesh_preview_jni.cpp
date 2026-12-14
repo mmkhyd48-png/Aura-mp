@@ -257,3 +257,24 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconn
     JNIEnv* env, jclass, jlong handle) {
     try { session(handle).disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
 }
+
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioRate(JNIEnv*, jclass, jlong handle) {
+    try { return session(handle).radio_rate(); } catch (...) { return 0; }
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_loadAudio(JNIEnv* env, jclass, jlong handle, jstring directory) {
+    try { return session(handle).load_audio(asset_path(env, directory)) ? JNI_TRUE : JNI_FALSE; } catch (...) { return JNI_FALSE; }
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioChannels(JNIEnv*, jclass, jlong handle) {
+    try { return session(handle).radio_channels(); } catch (...) { return 0; }
+}
+extern "C" JNIEXPORT jshortArray JNICALL Java_com_auramp_preview_GameplayNative_readRadioFrames(JNIEnv* env, jclass, jlong handle, jint frames) {
+    try {
+        if (frames <= 0 || frames > 4096) return nullptr;
+        const auto channels = session(handle).radio_channels(); if (channels <= 0 || channels > 2) return nullptr;
+        std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames) * channels);
+        const auto got = session(handle).read_radio_frames(pcm.data(), frames);
+        auto result = env->NewShortArray(static_cast<jsize>(got * channels));
+        if (result) env->SetShortArrayRegion(result, 0, static_cast<jsize>(got * channels), reinterpret_cast<const jshort*>(pcm.data()));
+        return result;
+    } catch (...) { return nullptr; }
+}

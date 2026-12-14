@@ -53,6 +53,12 @@ public:
     bool driving() const{return files_.world().driving();}
     bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
     bool open_radio_track(std::size_t track) { return radio_.openTrack(radio_table_, track); }
+    std::size_t read_radio_frames(std::int16_t* output, std::size_t frames) {
+        if (!output || !frames) return 0;
+        return radio_.read(output, frames);
+    }
+    int radio_channels() const noexcept { return radio_.channels; }
+    int radio_rate() const noexcept { return radio_.rate; }
     bool load_population(const std::string& paths, const std::string& popcycle,
                          const std::string& car_groups) {
         return files_.world().load_population(paths, popcycle, car_groups);
