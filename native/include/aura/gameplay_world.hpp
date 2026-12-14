@@ -23,7 +23,9 @@ public:
     struct RemotePlayer {
         std::uint16_t id = 0;
         std::array<double, 3> position{};
+        std::array<double, 3> target{};
         float yaw = 0;
+        float target_yaw = 0;
     };
     GameplayWorld(std::vector<WorldObject> objects,
                   std::vector<WorldArchiveSource> archives,
@@ -45,6 +47,12 @@ public:
 
     void update(GameplayInput input, double seconds) {
         if(input.enter_exit)toggle_vehicle();
+        const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
+        for (auto& remote : remote_players_) {
+            for (unsigned axis = 0; axis < 3; ++axis)
+                remote.position[axis] += (remote.target[axis] - remote.position[axis]) * blend;
+            remote.yaw = static_cast<float>(remote.yaw + (remote.target_yaw - remote.yaw) * blend);
+        }
         if(vehicles_.driver()) {
             vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
@@ -117,8 +125,8 @@ public:
             !std::isfinite(yaw)) throw std::runtime_error("Invalid remote player state");
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; });
-        if (found == remote_players_.end()) remote_players_.push_back({id,position,yaw});
-        else { found->position = position; found->yaw = yaw; }
+        if (found == remote_players_.end()) remote_players_.push_back({id,position,position,yaw,yaw});
+        else { found->target = position; found->target_yaw = yaw; }
     }
     void remove_remote_player(std::uint16_t id) {
         remote_players_.erase(std::remove_if(remote_players_.begin(), remote_players_.end(),
