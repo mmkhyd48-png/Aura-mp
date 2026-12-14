@@ -460,6 +460,24 @@ static void previewError(NSError** error, NSString* message) {
                     }]];
                     [self presentViewController:alert animated:YES completion:nil];
                 }
+                if (auto td = _game->take_samp_textdraw()) {
+                    UILabel* label = [[UILabel alloc] initWithFrame:CGRectMake(td->x * self.bounds.size.width,
+                        td->y * self.bounds.size.height, MAX(80.0, td->text_x * self.bounds.size.width), 28.0)];
+                    label.text = [NSString stringWithUTF8String:td->text.c_str()] ?: @"";
+                    label.textColor = [UIColor colorWithRed:((td->letter_colour >> 24) & 255) / 255.0
+                        green:((td->letter_colour >> 16) & 255) / 255.0 blue:((td->letter_colour >> 8) & 255) / 255.0 alpha:(td->letter_colour & 255) / 255.0];
+                    label.backgroundColor = td->box ? [UIColor colorWithWhite:0 alpha:.35] : UIColor.clearColor;
+                    label.userInteractionEnabled = td->selectable;
+                    if (td->selectable) {
+                        label.tag = (td->player ? 2304 : 0) + td->id;
+                        UITapGestureRecognizer* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(textdrawTapped:)];
+                        [label addGestureRecognizer:tap];
+                    }
+                    [self addSubview:label];
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        [label removeFromSuperview];
+                    });
+                }
                 NSString* status = [NSString stringWithUTF8String:_game->samp_status()];
                 _networkHud.text = [[@[status] arrayByAddingObjectsFromArray:_chatLines]
                     componentsJoinedByString:@"\n"];
@@ -507,6 +525,13 @@ static void previewError(NSError** error, NSString* message) {
     [encoder endEncoding];
     [commands presentDrawable:drawable];
     [commands commit];
+}
+
+- (void)textdrawTapped:(UITapGestureRecognizer*)gesture {
+    UILabel* label = (UILabel*)gesture.view;
+    if (!_game || !label) return;
+    const bool player = label.tag >= 2304;
+    _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2304 : label.tag), player);
 }
 @end
 

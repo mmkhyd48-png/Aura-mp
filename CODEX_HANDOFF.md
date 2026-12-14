@@ -225,3 +225,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Connected queued protocol textdraws to an Android overlay layer through JNI. Global/player textdraw IDs, normalized positions, UTF-8 text and selectable state are rendered as touchable native views; selection sends verified RPC 83 through the shared session. Views are bounded and expire to avoid unbounded overlay/memory growth.
 - Full native suites (10/10), Flutter analyze/tests (6/6) pass. Signed ARM64 debug APK SHA-256: `0eb1896bd6da5c91bcbce5067c4c2d1195b16dd8322bf5c4c6cbbcff6ad7e3fa`.
 - This is implemented and host-build tested; GPU-native composition, iOS textdraw host rendering, 0.3DL model registration, passenger seat visuals and Apple audio verification remain pending.
+
+## iOS textdraw presentation milestone
+- Added iOS native textdraw overlays sourced from the shared `GameplaySession` queue. Textdraws are positioned in normalized view coordinates, honor selectable state, and send RPC 83 on tap; labels are bounded by a ten-second lifetime to prevent overlay leaks.
+- This Objective-C++ path is source-integrated but cannot be compiled here because no macOS/Xcode/iOS SDK is available. Android behavior remains unchanged and the ARM64 APK is still reproducibly built.
