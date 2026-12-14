@@ -2,6 +2,8 @@
 #include "aura/gameplay_files.hpp"
 #include "aura/mobile_input.hpp"
 #include "aura/samp_session.hpp"
+#include "AudioBank.h"
+#include "RadioStream.h"
 
 namespace aura {
 // Host owns this session. Only input methods may be called from the UI thread;
@@ -42,6 +44,8 @@ public:
     }
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
     bool driving() const{return files_.world().driving();}
+    bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
+    bool open_radio_track(std::size_t track) { return radio_.openTrack(radio_table_, track); }
     void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
     void tick(double elapsed) {
@@ -77,5 +81,8 @@ private:
     GameplayFiles files_;
     MobileInput input_;
     SampClientSession network_;
+    SfxBanks sfx_;
+    TrackTable radio_table_;
+    RadioStream radio_;
 };
 }

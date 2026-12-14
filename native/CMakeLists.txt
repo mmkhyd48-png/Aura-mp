@@ -50,6 +50,11 @@ target_compile_features(aura_opensa_environment PUBLIC cxx_std_17)
 target_include_directories(aura_opensa_environment PUBLIC include third_party/opensa)
 set_target_properties(aura_opensa_environment PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+add_library(aura_opensa_audio STATIC third_party/opensa/AudioBank.cpp third_party/opensa/RadioStream.cpp)
+target_compile_features(aura_opensa_audio PUBLIC cxx_std_17)
+target_include_directories(aura_opensa_audio PUBLIC third_party/opensa)
+set_target_properties(aura_opensa_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(aura_world STATIC src/world.cpp src/collision.cpp src/animation.cpp
     third_party/opensa/TextData.cpp third_party/opensa/BinaryIpl.cpp third_party/opensa/ColBounds.cpp third_party/opensa/IfpAnim.cpp
     third_party/opensa/PathNodes.cpp third_party/opensa/PopCycle.cpp)
@@ -78,6 +83,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(opensa_population_test tests/opensa_population_test.cpp)
     target_link_libraries(opensa_population_test PRIVATE aura_world)
     add_test(NAME opensa_population COMMAND opensa_population_test)
+    add_executable(opensa_audio_test tests/opensa_audio_test.cpp)
+    target_link_libraries(opensa_audio_test PRIVATE aura_opensa_audio)
+    add_test(NAME opensa_audio COMMAND opensa_audio_test)
 
     add_executable(samp_connection_test tests/samp_connection_test.cpp)
     target_link_libraries(samp_connection_test PRIVATE aura_network)

@@ -103,3 +103,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Retrieved `PathNodes.h/.cpp` and `PopCycle.h/.cpp` from the pinned MIT openSA revision `4ec5242c8cbdb628566ea6459d2658b4b40c0d3f`, preserving attribution in `native/third_party/opensa/ORIGIN.md`.
 - Added both sources to `aura_world`, added `opensa_population_test`, and added `native/Makefile` as a reproducible GCC/Make path independent of CMake regeneration.
 - The new focused test passes with GCC 14.2 and the existing eight native test executables still pass. AudioBank/RadioStream remain next; they require an audio decode boundary and will not be imported without a similarly verifiable dependency path.
+
+## Audio source integration
+- Retrieved pinned MIT openSA `AudioBank` and `RadioStream`, plus the retained public-domain `stb_vorbis.c` decoder. The decoder is compiled once through `RadioStream.cpp` (not as a second translation unit, avoiding duplicate symbols).
+- Added `aura_opensa_audio` to CMake, portable Make targets, and `opensa_audio_test` for bounded missing-data/decoder initialization behavior. The new audio test and the existing eight native tests pass.
+- `GameplaySession` now exposes `load_audio(directory)` and `open_radio_track(index)`. This is a portable loading/decoding boundary only; Android/iOS audio output adapters remain host-specific and unverified without their SDKs.

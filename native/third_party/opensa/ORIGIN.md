@@ -9,3 +9,5 @@ The ANP3 IFP reader also comes from the pinned openSA revision. Aura adds a size
 `Timecyc.h/.cpp` and `WaterDat.h/.cpp` are imported from the same MIT revision as isolated environment-data components. They parse user-provided `timecyc.dat` and `water.dat`; no game assets are bundled.
 
 `PathNodes.h/.cpp` and `PopCycle.h/.cpp` are imported from the same pinned MIT revision. PathNodes loads bounded `nodesN.dat` navigation areas; PopCycle parses population schedules and car groups. They remain data/runtime services and do not bundle game data.
+
+`AudioBank.h/.cpp`, `RadioStream.h/.cpp` and `stb_vorbis.c` are imported from the same pinned revision. `stb_vorbis` is the public-domain single-file decoder by Sean Barrett (upstream notice retained). Aura links the decoder once through RadioStream and exposes loading/track selection through GameplaySession; platform playback remains a host responsibility.
