@@ -27,6 +27,13 @@ public:
         float yaw = 0;
         float target_yaw = 0;
         std::optional<VehiclePool::Id> vehicle;
+        std::uint16_t animation_id = 0;
+        std::uint16_t animation_flags = 0;
+        Locomotion locomotion() const {
+            if (animation_id == 0) return Locomotion::idle;
+            if (animation_flags & 0x1) return Locomotion::airborne;
+            return Locomotion::walk;
+        }
     };
     GameplayWorld(std::vector<WorldObject> objects,
                   std::vector<WorldArchiveSource> archives,
@@ -182,6 +189,11 @@ public:
             found->target_yaw = yaw;
         }
     }
+    void set_remote_animation(std::uint16_t id, std::uint16_t animation, std::uint16_t flags) {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
+                                  [id](const RemotePlayer& player) { return player.id == id; });
+        if (found != remote_players_.end()) { found->animation_id = animation; found->animation_flags = flags; }
+    }
     void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
                                   [id](const RemotePlayer& player) { return player.id == id; });
@@ -210,7 +222,7 @@ public:
             if (remote.vehicle) continue;
             if(std::hypot(remote.position[0]-camera.eye[0],remote.position[1]-camera.eye[1])>limits_.radius) continue;
             if (!remote_mesh && animated_)
-                remote_mesh = animated_->sample_state(Locomotion::idle, 0);
+                remote_mesh = animated_->sample_state(remote.locomotion(), animation_time_);
             const auto& mesh = character_ ? character_ : remote_mesh;
             if (mesh) append_character_preview(result, character_preview(
                 *mesh, character_textures_, remote.position, remote.yaw, camera));

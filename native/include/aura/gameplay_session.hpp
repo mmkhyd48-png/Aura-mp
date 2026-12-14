@@ -231,6 +231,7 @@ public:
                                             1 - 2 * (q[1] * q[1] + q[2] * q[2]));
             files_.world().set_remote_vehicle(sync.player_id, std::nullopt);
             files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, heading);
+            files_.world().set_remote_animation(sync.player_id, sync.animation_id, sync.animation_flags);
         }
         if (event.vehicle_movement) {
             const auto& sync = *event.vehicle_movement;
