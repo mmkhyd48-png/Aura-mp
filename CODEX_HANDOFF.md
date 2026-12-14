@@ -88,3 +88,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added `GameplaySession(game_dir, ...)` and a `GameplayFiles(GameAssetPaths, ...)` constructor so one discovered directory feeds IDE/IPL, all IMG archives, COL, environment and handling data through the existing runtime.
 - Android now exposes `GameplayNative.fromGameDirectory(...)` and `GameplayActivity` accepts a `gameDir` intent extra. iOS `ModelPreview` exposes `play(gameDirectory:x:y:z:interior:completion:)`, both reusing the same shared C++ session rather than duplicating discovery logic.
 - These host entry points are source-integrated but not device-tested here: this workspace currently has no Android SDK/CMake executable and no macOS/Xcode toolchain. Existing native test/build results from `c14bfd9` remain the last verified baseline.
+
+## Build environment verification
+- Rechecked the workspace after `50f2e8a`: `/usr/bin/c++` is available (Debian GCC 14.2), but `cmake`, `ninja`, Flutter, Android SDK/NDK and `adb` are not on PATH. Java is available.
+- The preserved `/tmp/aura-discover-build` generated tree was incrementally rebuilt with `make`; all eight native test executables completed successfully: asset discovery, control layout, gameplay, IMG archive, openSA environment, openSA physics, RenderWare and SA-MP connection.
+- `ctest` is also unavailable, so tests were invoked directly. No new AudioBank, RadioStream, PathNodes or PopCycle integration was added because there is no project generator/toolchain available to configure and verify those changes safely. Android/iOS host builds remain unverified.
