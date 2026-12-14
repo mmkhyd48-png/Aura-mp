@@ -39,6 +39,18 @@ bool decode_samp_vehicle_health(const SampRpcMessage& rpc, std::uint16_t& id, fl
 
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 
+struct SampDialog {
+    std::int16_t id = 0;
+    std::uint8_t style = 0;
+    std::string title, first_button, second_button, body;
+};
+struct SampDialogResponse {
+    std::int16_t id = 0;
+    std::uint8_t response = 0;
+    std::int16_t list_item = -1;
+    std::string text;
+};
+
 enum class SampPlayState { disconnected, authenticating, selecting_class, requesting_spawn, playing, failed };
 
 enum class SampPacketKind { ignored, connection_accepted, ack, nack, rpc, malformed, foot_sync, vehicle_sync, passenger_sync };
@@ -88,6 +100,7 @@ public:
     SampPlayState play_state() const noexcept { return play_state_; }
     std::optional<SampPlayerSpawn> take_spawn() { return std::exchange(approved_spawn_, {}); }
     bool send_chat(const char* message);
+    bool send_dialog_response(const SampDialogResponse& response);
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,
                                std::uint8_t max_attempts = 3);
     void disconnect() noexcept;
@@ -122,6 +135,8 @@ std::vector<std::uint8_t> encode_samp_login(const char* nickname,
                                              const char* key = "");
 bool decode_samp_player_spawn(const SampRpcMessage& rpc, SampPlayerSpawn& spawn);
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message);
+bool decode_samp_dialog(const SampRpcMessage& rpc, SampDialog& dialog);
+std::vector<std::uint8_t> encode_samp_dialog_response(const SampDialogResponse& response);
 bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::uint8_t& reason);
 
 } // namespace aura

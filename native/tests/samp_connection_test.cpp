@@ -153,6 +153,17 @@ void check_legacy_loss_and_vehicle_sync() {
           rider->up_down == 0x5678 && rider->keys == 0x9abc &&
           rider->position == std::array<float, 3>{10, -20, 15});
     check(!aura::decode_samp_passenger_sync(passenger.data(), passenger.size() * 8 - 1));
+
+    aura::SampRpcMessage shown{61, {0x2a, 0x00, 2, 5, 'T', 'i', 't', 'l', 'e',
+                                   2, 'O', 'K', 6, 'C', 'a', 'n', 'c', 'e', 'l',
+                                   'N', 'a', 'm', 'e', ':', '\t', '_'}};
+    aura::SampDialog dialog;
+    check(aura::decode_samp_dialog(shown, dialog) && dialog.id == 42 &&
+          dialog.style == 2 && dialog.title == "Title" &&
+          dialog.first_button == "OK" && dialog.second_button == "Cancel" &&
+          dialog.body == "Name:\t_");
+    const auto response = aura::encode_samp_dialog_response({42, 1, 3, "Ada"});
+    check(response == std::vector<std::uint8_t>({62, 42, 0, 1, 3, 0, 3, 'A', 'd', 'a'}));
 }
 
 int main() {

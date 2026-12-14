@@ -211,6 +211,46 @@ bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
     return true;
 }
 
+bool decode_samp_dialog(const SampRpcMessage& rpc, SampDialog& dialog) {
+    if (rpc.id != 61 || rpc.payload.size() < 7) return false;
+    const auto& b = rpc.payload;
+    std::size_t at = 0;
+    const auto get16 = [&]() -> std::optional<std::uint16_t> {
+        if (at + 2 > b.size()) return std::nullopt;
+        const auto value = static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8)); at += 2; return value;
+    };
+    const auto string8 = [&]() -> std::optional<std::string> {
+        if (at >= b.size()) return std::nullopt;
+        const auto length = b[at++];
+        if (length > 32 || at + length > b.size()) return std::nullopt;
+        std::string value(reinterpret_cast<const char*>(b.data() + at), length); at += length; return value;
+    };
+    const auto id = get16();
+    if (!id || at >= b.size()) return false;
+    dialog.id = static_cast<std::int16_t>(*id);
+    dialog.style = b[at++];
+    const auto title = string8(); const auto first = string8(); const auto second = string8();
+    if (!title || !first || !second || at > b.size()) return false;
+    // WriteCompressedStr carries the bounded body as the remaining byte
+    // string after the three DynStr8 fields. Keep bytes intact for UTF-8 and
+    // tabular (\n/\t) dialog content; the transport already bounds RPC size.
+    if (b.size() - at > 4096) return false;
+    dialog.title = *title; dialog.first_button = *first; dialog.second_button = *second;
+    dialog.body.assign(reinterpret_cast<const char*>(b.data() + at), b.size() - at);
+    return true;
+}
+
+std::vector<std::uint8_t> encode_samp_dialog_response(const SampDialogResponse& response) {
+    if ((response.response > 1) || response.text.size() > 255) return {};
+    std::vector<std::uint8_t> body{62,
+        static_cast<std::uint8_t>(response.id), static_cast<std::uint8_t>(response.id >> 8),
+        response.response, static_cast<std::uint8_t>(response.list_item),
+        static_cast<std::uint8_t>(response.list_item >> 8),
+        static_cast<std::uint8_t>(response.text.size())};
+    body.insert(body.end(), response.text.begin(), response.text.end());
+    return body;
+}
+
 bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::uint8_t& reason) {
     if (rpc.id != 138 || rpc.payload.size() != 3) return false;
     player_id = get_u16(rpc.payload, 0);
@@ -365,6 +405,14 @@ bool SampClientSession::send_chat(const char* message) {
     SampRpcMessage rpc{101, {static_cast<std::uint8_t>(length)}};
     rpc.payload.insert(rpc.payload.end(), message, message + length);
     return send_rpc(rpc);
+}
+
+bool SampClientSession::send_dialog_response(const SampDialogResponse& response) {
+    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;
+    auto body = encode_samp_dialog_response(response);
+    if (body.empty()) return false;
+    body.erase(body.begin());
+    return send_rpc({62, std::move(body)});
 }
 
 std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::uint8_t max_attempts) {
