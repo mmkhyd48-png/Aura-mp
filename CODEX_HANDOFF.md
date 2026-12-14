@@ -93,3 +93,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Rechecked the workspace after `50f2e8a`: `/usr/bin/c++` is available (Debian GCC 14.2), but `cmake`, `ninja`, Flutter, Android SDK/NDK and `adb` are not on PATH. Java is available.
 - The preserved `/tmp/aura-discover-build` generated tree was incrementally rebuilt with `make`; all eight native test executables completed successfully: asset discovery, control layout, gameplay, IMG archive, openSA environment, openSA physics, RenderWare and SA-MP connection.
 - `ctest` is also unavailable, so tests were invoked directly. No new AudioBank, RadioStream, PathNodes or PopCycle integration was added because there is no project generator/toolchain available to configure and verify those changes safely. Android/iOS host builds remain unverified.
+
+## Portable continuation checkpoint
+- Re-ran the preserved Make-generated tree with GCC 14.2 and all eight native test executables passed again.
+- The available checkout contains only the already-vendored openSA data/physics/environment slices; AudioBank, RadioStream, PathNodes and PopCycle remain outside the repository screening cache and are not yet integrated into Aura's runtime. Importing them now would require adding and wiring new sources without CMake regeneration, so no untested code was accumulated.
+- Next safe milestone after CMake is restored: vendor the MIT PathNodes/PopCycle sources first, add bounded runtime loaders and focused fixtures, then integrate AudioBank/RadioStream behind an audio capability boundary.
