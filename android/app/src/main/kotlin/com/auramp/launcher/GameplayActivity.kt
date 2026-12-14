@@ -23,7 +23,11 @@ class GameplayActivity : Activity() {
         setContentView(root)
         Thread {
             try {
-                val game = GameplayNative(
+                val game = if (intent.hasExtra("gameDir")) GameplayNative.fromGameDirectory(
+                    requireNotNull(intent.getStringExtra("gameDir")),
+                    intent.getDoubleExtra("x", 0.0), intent.getDoubleExtra("y", 0.0),
+                    intent.getDoubleExtra("z", 0.0), intent.getIntExtra("interior", 0)
+                ) else GameplayNative(
                     requireNotNull(intent.getStringExtra("ide")),
                     requireNotNull(intent.getStringExtra("ipl")),
                     requireNotNull(intent.getStringExtra("img")),

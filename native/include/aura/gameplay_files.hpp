@@ -12,6 +12,11 @@ namespace aura {
 // supplied by the host; automatic archive discovery is not implemented.
 class GameplayFiles {
 public:
+    GameplayFiles(const GameAssetPaths& assets, std::array<double,3> spawn,
+                  unsigned interior, GameplayWorldLimits limits = {})
+        : GameplayFiles(assets.ide, assets.ipl, assets.imgs, assets.cols, spawn, interior,
+                        limits, assets.timecyc, assets.water, assets.handling) {}
+
     GameplayFiles(const std::string& ide, const std::string& ipl,
                   const std::string& img, const std::vector<std::string>& cols,
                   std::array<double,3> spawn, unsigned interior,

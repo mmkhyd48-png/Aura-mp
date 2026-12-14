@@ -3,6 +3,13 @@ package com.auramp.preview;
 public final class GameplayNative implements AutoCloseable {
     static { System.loadLibrary("aura_gl_preview"); }
     private long handle;
+    private GameplayNative(long handle) {
+        this.handle = handle;
+        if (handle == 0) throw new IllegalStateException("Gameplay creation failed");
+    }
+    public static GameplayNative fromGameDirectory(String directory, double x, double y, double z, int interior) {
+        return new GameplayNative(createDiscovered(directory, x, y, z, interior));
+    }
     public static native float[] onFootLayout();
     public static native float[] drivingLayout();
     private static native boolean isDriving(long handle);
@@ -37,6 +44,7 @@ public final class GameplayNative implements AutoCloseable {
     }
     private static native long create(String ide, String ipl, String img, String[] cols,
                                       double x, double y, double z, int interior, String dff, String txd, String ifp, String vehicleDff, String vehicleTxd);
+    private static native long createDiscovered(String directory, double x, double y, double z, int interior);
     public synchronized void toggleVehicle() { enterExit(requireHandle()); }
     private static native void enterExit(long handle);
     public synchronized void setInputSettings(double deadzone, double sensitivity) {

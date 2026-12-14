@@ -8,6 +8,8 @@ namespace aura {
 // tick, frame and destruction must be serialized on the render thread.
 class GameplaySession {
 public:
+    GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior)
+        : files_(discover_game_assets(game_dir), spawn, interior) {}
     GameplaySession(const std::string& ide,const std::string& ipl,
                     const std::string& img,const std::vector<std::string>& cols,
                     std::array<double,3> spawn,unsigned interior,

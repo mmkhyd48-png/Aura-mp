@@ -97,4 +97,24 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
         }
     });
 }
+
++ (void)playGameDirectory:(NSString*)directory x:(double)x y:(double)y z:(double)z interior:(NSInteger)interior
+                completion:(void (^)(UIView*, NSError*))completion {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        try {
+            if (interior < 0 || interior > 255) throw std::runtime_error("Invalid gameplay interior");
+            auto holder=std::make_shared<std::unique_ptr<aura::GameplaySession>>(
+                std::make_unique<aura::GameplaySession>(directory.fileSystemRepresentation,
+                    std::array<double,3>{x,y,z},static_cast<unsigned>(interior)));
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSError* error=nil;
+                UIView* view=aura::make_metal_gameplay(std::move(*holder),&error);
+                completion(view,error);
+            });
+        } catch(const std::exception& e) {
+            NSString* message=[NSString stringWithUTF8String:e.what()] ?: @"Gameplay loading failed.";
+            dispatch_async(dispatch_get_main_queue(), ^{completion(nil,makeError(message));});
+        }
+    });
+}
 @end

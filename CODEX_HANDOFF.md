@@ -83,3 +83,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Cross-platform backend evaluation
 - Related candidate: https://github.com/Almamu/sa_modern (desktop ports including ARM64 Linux and macOS build targets). Evaluate SDL input, platform abstraction and renderer boundaries before any integration. macOS does not establish iOS compatibility.
 - Acceptance gate: verify rights and dependency licenses, build locally without CI, run lawful user-provided assets, demonstrate touch movement and lifecycle on Android and iOS, then integrate multiplayer adapters. Keep existing launcher and experimental backend until these gates pass.
+
+## Game-directory host wiring
+- Added `GameplaySession(game_dir, ...)` and a `GameplayFiles(GameAssetPaths, ...)` constructor so one discovered directory feeds IDE/IPL, all IMG archives, COL, environment and handling data through the existing runtime.
+- Android now exposes `GameplayNative.fromGameDirectory(...)` and `GameplayActivity` accepts a `gameDir` intent extra. iOS `ModelPreview` exposes `play(gameDirectory:x:y:z:interior:completion:)`, both reusing the same shared C++ session rather than duplicating discovery logic.
+- These host entry points are source-integrated but not device-tested here: this workspace currently has no Android SDK/CMake executable and no macOS/Xcode toolchain. Existing native test/build results from `c14bfd9` remain the last verified baseline.

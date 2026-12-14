@@ -100,6 +100,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_destroy
     JNIEnv*,jclass,jlong handle) {
     delete reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
 }
+extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_createDiscovered(
+    JNIEnv* env,jclass,jstring directory,jdouble x,jdouble y,jdouble z,jint interior) {
+    try {
+        if (interior < 0 || interior > 255) throw std::runtime_error("Invalid gameplay interior");
+        auto result = std::make_unique<Session>(asset_path(env, directory),
+            std::array<double,3>{x,y,z}, static_cast<unsigned>(interior));
+        return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
+    } catch (const std::exception& e) { gameplay_error(env, e); return 0; }
+}
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_controls(
     JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump,jboolean sprint,jboolean crouch) {
     try {
