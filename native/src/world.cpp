@@ -267,7 +267,7 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
             if (old != cache_.end()) {
                 resource = old->second;
             } else {
-                if (!load_limit || bytes == decoded_byte_budget) continue;
+                if (!load_limit || bytes >= decoded_byte_budget) continue;
                 --load_limit;
                 const auto dff = find_payload(sources_, key.first + ".dff", 0x10);
                 auto loaded = std::make_shared<WorldAsset>(WorldAsset{

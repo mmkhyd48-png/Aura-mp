@@ -216,3 +216,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Connected Android `AudioTrack` to the existing openSA decoder: `GameplayActivity` loads user-provided audio, opens the first indexed radio track, streams bounded interleaved PCM frames from the native session, and stops/releases playback on activity destruction. No new decoder or proprietary audio data was added.
 - Full native suites (10/10), Flutter analyze and Flutter tests (6/6) pass. Signed ARM64 debug APK SHA-256: `38c9444c51943ff69403a2f6dd5b3fb5c944be87eafd419e79fd0f1bf253506a`.
 - iOS AVAudioEngine output remains pending Apple SDK/device verification; textdraw GPU composition, passenger seat visuals, 0.3DL models and streaming/collision optimization remain shared-engine follow-ups.
+
+## Streaming and collision stability
+- Tightened the world cache load guard to reject exhausted decoded-byte budgets before subtraction, preventing budget underflow during rapid camera movement. Existing LOD-linked visibility selection, cell-indexed collision broad phase, bounded asset cache and openSA population/traffic services remain reused.
+- This change is intentionally small and preserves the established memory/streaming limits; full wall collision and mobile GPU profiling still require device fixtures.
