@@ -239,3 +239,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added seat-aware passenger occupancy to `VehiclePool` (bounded seats 1–3), local passenger enter/exit state and shared world queries. Gameplay ticks now compute a side-seat position and send authoritative packet 211 through the existing legacy transport while preserving driver packet 200 behavior.
 - Added packet-211 encoder coverage and retained the existing passenger decoder fixture. Native suites pass 10/10; Flutter analyze/tests pass; ARM64 debug APK SHA-256 is `d32612f955bac0f15aa38183a06cd144a46af24d3f7e38d6644995df9d916aac`.
 - Seat transforms are conservative side offsets because stock vehicle DFF seat-frame conventions are not present in all lawful assets; detailed per-model seat bones and passenger animation remain device/asset dependent.
+
+## Collision and seat metadata milestone
+- Added bounded horizontal collision resolution against steep COL faces for walkers and vehicles. Movement now resolves wall penetration over multiple passes while preserving the existing walkable-ground trace and openSA vehicle physics adapter.
+- Added per-model vehicle seat metadata with validated local offsets and a world-space passenger position query. Passenger packet 211 now uses the selected seat transform instead of a fixed side offset, preserving the existing SA-MP transport and MTA adapter boundary.
+- Native Makefile audio/population tests pass, and the full gameplay regression source was rebuilt and executed with GCC 14.2. Flutter, Android and Apple SDK verification remain environment-dependent.

@@ -27,11 +27,24 @@ struct VehicleHandling {
             throw std::runtime_error("Invalid vehicle handling limits");
     }
 };
+struct VehicleSeat {
+    // Model-local GTA coordinates. X is lateral, Y is longitudinal, Z is up.
+    std::array<double,3> offset{0,0,0};
+    bool occupied=false;
+};
 struct VehicleState {
     std::array<double,3> position{};
     double yaw=0, speed=0;
     VehicleHandling handling{};
     std::optional<vp::CarPhysics> open_sa_physics;
+    std::array<VehicleSeat,3> seats = {VehicleSeat{{-0.65,0.35,0.55},false},
+                                       VehicleSeat{{0.65,0.35,0.55},false},
+                                       VehicleSeat{{0.65,-0.35,0.55},false}};
+    void set_seat(std::size_t index, std::array<double,3> offset) {
+        if(index>=seats.size()||!std::all_of(offset.begin(),offset.end(),[](double v){return std::isfinite(v)&&std::abs(v)<10;}))
+            throw std::runtime_error("Invalid vehicle seat");
+        seats[index].offset=offset;
+    }
 };
 struct VehicleInput {
     double throttle=0, brake=0, steering=0;
@@ -86,9 +99,12 @@ inline void step_vehicle(VehicleState& state,const GroundCollision& ground,
         next.yaw=std::remainder(next.yaw+next.speed*std::tan(input.steering*h.steering_angle)/h.wheelbase*dt,6.283185307179586);
         const double x=next.position[0]+std::cos(next.yaw)*next.speed*dt;
         const double y=next.position[1]+std::sin(next.yaw)*next.speed*dt;
-        const auto floor=ground.trace(x,y,next.position[2]+0.5,next.position[2]-1);
+        const auto resolved=ground.resolve_horizontal(x,y,next.position[2],1.1);
+        const double resolved_x=resolved[0], resolved_y=resolved[1];
+        const auto floor=ground.trace(resolved_x,resolved_y,next.position[2]+0.5,next.position[2]-1);
         if(!floor||floor->normal[2]<0.65){next.speed=0;break;}
-        next.position={x,y,floor->height};
+        if(std::hypot(resolved_x-x,resolved_y-y)>0.2) next.speed=0;
+        next.position={resolved_x,resolved_y,floor->height};
     }
     state=next;
 }

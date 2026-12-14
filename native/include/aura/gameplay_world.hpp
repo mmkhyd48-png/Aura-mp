@@ -158,6 +158,7 @@ public:
     bool passenger() const { return vehicles_.passenger().has_value(); }
     std::optional<VehiclePool::Id> passenger_vehicle() const { return vehicles_.passenger(); }
     std::uint8_t passenger_seat() const { return vehicles_.passenger_seat(); }
+    std::optional<std::array<double,3>> passenger_position() const { return vehicles_.passenger_position(); }
     bool toggle_passenger() {
         if (vehicles_.passenger()) { vehicles_.exit_passenger(); return true; }
         return controller_.walker().grounded && vehicles_.enter_passenger(controller_.walker().feet);

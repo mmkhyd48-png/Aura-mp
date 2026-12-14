@@ -131,6 +131,48 @@ std::optional<GroundHit> GroundCollision::trace(double x, double y, double top, 
     }
     return hit;
 }
+std::array<double, 2> GroundCollision::resolve_horizontal(double x, double y, double z, double radius) const {
+    if (!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||!std::isfinite(radius)||radius<=0||radius>2)
+        throw std::runtime_error("Invalid horizontal collision query");
+    rebuild_index();
+    auto result=std::array<double,2>{x,y};
+    for (unsigned pass=0; pass<3; ++pass) {
+        bool moved=false;
+        auto test=[&](std::size_t index) {
+            const auto& f=faces_[index];
+            const auto ux=f.points[1][0]-f.points[0][0], uy=f.points[1][1]-f.points[0][1];
+            const auto vx=f.points[2][0]-f.points[0][0], vy=f.points[2][1]-f.points[0][1];
+            const auto nz=ux*vy-uy*vx;
+            const auto nx=(f.points[1][1]-f.points[0][1])*(f.points[2][2]-f.points[0][2])-
+                          (f.points[1][2]-f.points[0][2])*(f.points[2][1]-f.points[0][1]);
+            const auto ny=(f.points[1][2]-f.points[0][2])*(f.points[2][0]-f.points[0][0])-
+                          (f.points[1][0]-f.points[0][0])*(f.points[2][2]-f.points[0][2]);
+            if (std::abs(nz)<1e-9 && std::hypot(nx,ny)<1e-9) return;
+            const auto minz=std::min({f.points[0][2],f.points[1][2],f.points[2][2]})-0.9;
+            const auto maxz=std::max({f.points[0][2],f.points[1][2],f.points[2][2]})+1.8;
+            if (z<minz||z>maxz) return;
+            const auto minx=std::min({f.points[0][0],f.points[1][0],f.points[2][0]})-radius;
+            const auto maxx=std::max({f.points[0][0],f.points[1][0],f.points[2][0]})+radius;
+            const auto miny=std::min({f.points[0][1],f.points[1][1],f.points[2][1]})-radius;
+            const auto maxy=std::max({f.points[0][1],f.points[1][1],f.points[2][1]})+radius;
+            if(result[0]<minx||result[0]>maxx||result[1]<miny||result[1]>maxy)return;
+            const auto len=std::hypot(nx,ny); if(len<1e-9)return;
+            const auto d=((result[0]-f.points[0][0])*nx+(result[1]-f.points[0][1])*ny)/len;
+            if(std::abs(d)>=radius)return;
+            const auto side=d>=0?1.0:-1.0;
+            result[0]+=side*nx/len*(radius-std::abs(d));
+            result[1]+=side*ny/len*(radius-std::abs(d)); moved=true;
+        };
+        std::int32_t cx,cy;
+        if(cell_coord(result[0],cx)&&cell_coord(result[1],cy)) {
+            const auto found=cells_.find(cell_key(cx,cy));
+            if(found!=cells_.end()) for(auto i:found->second)test(i);
+            for(auto i:broad_)test(i);
+        } else for(std::size_t i=0;i<faces_.size();++i)test(i);
+        if(!moved)break;
+    }
+    return result;
+}
 void step_walker(WalkerState& state, const GroundCollision& ground,
                  std::array<double, 2> move, bool jump_pressed, double seconds, double speed) {
     if (!std::isfinite(speed) || speed < 0 || speed > 8 ||
@@ -151,8 +193,10 @@ void step_walker(WalkerState& state, const GroundCollision& ground,
     }
     for (unsigned i = 0; i < steps; ++i) {
         auto& feet = state.feet;
-        feet[0] += move[0] * speed * dt / magnitude;
-        feet[1] += move[1] * speed * dt / magnitude;
+        const auto target_x=feet[0] + move[0] * speed * dt / magnitude;
+        const auto target_y=feet[1] + move[1] * speed * dt / magnitude;
+        const auto resolved=ground.resolve_horizontal(target_x,target_y,feet[2]);
+        feet[0]=resolved[0]; feet[1]=resolved[1];
         if (state.grounded) {
             const auto floor = ground.trace(feet[0], feet[1], feet[2] + max_step, feet[2] - max_step);
             if (floor && floor->normal[2] >= 0.65) {

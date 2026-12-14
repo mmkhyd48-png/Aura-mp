@@ -124,14 +124,12 @@ public:
                 network_->send_vehicle_sync(vehicle);
             } else if (world.passenger_vehicle()) {
                 const auto& vehicle = world.vehicle(*world.passenger_vehicle());
-                const auto side = world.passenger_seat() % 2 ? 1.0 : -1.0;
                 SampPassengerSync passenger;
                 passenger.player_id = 0;
                 passenger.vehicle_id = static_cast<std::uint16_t>(*world.passenger_vehicle());
                 passenger.drive_by_seat_weapon = world.passenger_seat();
-                passenger.position = {static_cast<float>(vehicle.position[0] - side * std::sin(vehicle.yaw)),
-                                      static_cast<float>(vehicle.position[1] + side * std::cos(vehicle.yaw)),
-                                      static_cast<float>(vehicle.position[2] + 1.0)};
+                const auto seat = world.passenger_position().value_or(vehicle.position);
+                passenger.position = {static_cast<float>(seat[0]), static_cast<float>(seat[1]), static_cast<float>(seat[2])};
                 passenger.left_right = snapshot.left_right; passenger.up_down = snapshot.up_down; passenger.keys = snapshot.keys;
                 network_->send_passenger_sync(passenger);
             } else {

@@ -22,6 +22,10 @@ public:
     bool append(rw::Bytes col, const WorldObject& object);
     // Finds the highest triangle under the query, within the given vertical interval.
     std::optional<GroundHit> trace(double x, double y, double top, double bottom) const;
+    // Resolve a bounded horizontal capsule against steep COL faces. The
+    // returned position is the nearest non-penetrating point.
+    std::array<double, 2> resolve_horizontal(double x, double y, double z,
+                                              double radius = 0.35) const;
 private:
     std::vector<CollisionFace> faces_;
     mutable std::unordered_map<std::uint64_t,std::vector<std::size_t>> cells_;
