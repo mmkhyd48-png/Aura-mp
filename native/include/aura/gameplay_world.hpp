@@ -7,6 +7,7 @@
 #include "aura/environment.hpp"
 #include "PathNodes.h"
 #include "PopCycle.h"
+#include "aura/traffic.hpp"
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -69,6 +70,7 @@ public:
             window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
             return;
         }
+        traffic_.update(seconds);
         auto next = controller_;
         next.update(ground_, input, seconds);
         const bool changed=next.locomotion()!=controller_.locomotion();
@@ -248,6 +250,7 @@ public:
         if (!candidate_paths.load(paths) || !candidate_population.load(popcycle, car_groups)) return false;
         paths_ = std::move(candidate_paths);
         population_ = std::move(candidate_population);
+        traffic_.set_paths(&*paths_);
         return true;
     }
     bool population_ready() const noexcept { return population_.has_value() && paths_.has_value(); }
@@ -255,6 +258,10 @@ public:
     int choose_traffic_group(int type, int hour, bool weekend, float random) const {
         return population_ ? population_->pickGroup(type, hour, weekend, random) : -1;
     }
+    bool spawn_traffic(std::array<double,3> near, bool vehicle, float speed) {
+        return traffic_.spawn(near, vehicle, speed);
+    }
+    const std::vector<TrafficAgent>& traffic_agents() const { return traffic_.agents(); }
 private:
     rw::Mesh animated_mesh() const {
         auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);
@@ -283,5 +290,6 @@ private:
     std::vector<RemotePlayer> remote_players_;
     std::optional<PathData> paths_;
     std::optional<PopCycle> population_;
+    TrafficSimulation traffic_;
 };
 }

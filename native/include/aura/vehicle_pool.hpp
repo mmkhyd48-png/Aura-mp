@@ -90,6 +90,22 @@ public:
     }
     void update(const GroundCollision& ground,VehicleInput input,double seconds){
         if(driver_)step_vehicle(vehicles_.at(*driver_),ground,input,seconds);
+        // Resolve low-speed vehicle contacts deterministically. Network poses
+        // remain authoritative because only the locally driven vehicle moves.
+        if(driver_) {
+            auto& local=vehicles_.at(*driver_);
+            for(auto& item:vehicles_) if(item.first!=*driver_) {
+                auto& other=item.second;
+                const double dx=local.position[0]-other.position[0], dy=local.position[1]-other.position[1];
+                const double distance=std::hypot(dx,dy), minimum=2.2;
+                if(distance<minimum && distance>1e-6) {
+                    const double nx=dx/distance, ny=dy/distance, push=(minimum-distance)*.5;
+                    local.position[0]+=nx*push; local.position[1]+=ny*push;
+                    other.position[0]-=nx*push; other.position[1]-=ny*push;
+                    local.speed*=.35; other.speed*=.5;
+                }
+            }
+        }
     }
     std::optional<Id> driver() const{return driver_;}
     void forget_passenger(Id id) { if (passenger_ == id) exit_passenger(); }

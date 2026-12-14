@@ -244,3 +244,9 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added bounded horizontal collision resolution against steep COL faces for walkers and vehicles. Movement now resolves wall penetration over multiple passes while preserving the existing walkable-ground trace and openSA vehicle physics adapter.
 - Added per-model vehicle seat metadata with validated local offsets and a world-space passenger position query. Passenger packet 211 now uses the selected seat transform instead of a fixed side offset, preserving the existing SA-MP transport and MTA adapter boundary.
 - Native Makefile audio/population tests pass, and the full gameplay regression source was rebuilt and executed with GCC 14.2. Flutter, Android and Apple SDK verification remain environment-dependent.
+
+## Traffic, action animation, audio mixing and contact milestone
+- Added a bounded `TrafficSimulation` over openSA path nodes and connected it to `GameplayWorld`, with deterministic nearest-node spawning and capped agent updates for future pedestrian and vehicle presentation.
+- Extended `AnimatedCharacter` with explicit entering, seated and exiting IFP action clips. Missing action clips fall back to locomotion, preserving existing character rendering and network state.
+- Added a reusable `AudioMixer` for openSA SFX PCM voices and looping engine output with bounded voice count, gain clamping and saturating 16-bit mixing. Added Makefile regression coverage.
+- Vehicle pools now resolve local vehicle-to-vehicle contacts with bounded separation and speed damping. Native population, radio, mixer, traffic and gameplay regressions pass with GCC. No Android or Flutter rebuild was attempted because those SDKs remain unavailable.

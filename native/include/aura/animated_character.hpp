@@ -9,6 +9,7 @@ namespace aura {
 // DFF skin plugin decoding and character placement are separate.
 class AnimatedCharacter {
 public:
+    enum class Action { entering, seated, exiting };
     AnimatedCharacter(rw::Mesh mesh, std::vector<rw::Frame> bind,
                       SkinBinding skin, AnimationClip clip)
         : mesh_(std::move(mesh)), bind_(std::move(bind)),
@@ -27,6 +28,16 @@ public:
         const auto posed=pose_frames(bind_,clip.sample(0,true));
         (void)deform_skin(mesh_,skin_,skin_palette(skin_,posed));
         clips_.insert_or_assign(state,std::move(clip));
+    }
+    void set_action_clip(Action action, AnimationClip clip) {
+        (void)clip.sample(0, false);
+        action_clips_.insert_or_assign(action, std::move(clip));
+    }
+    rw::Mesh sample_action(Action action, double seconds) const {
+        const auto found=action_clips_.find(action);
+        if(found==action_clips_.end()) return sample_state(Locomotion::idle, seconds);
+        const auto posed=pose_frames(bind_, found->second.sample(seconds, false));
+        return deform_skin(mesh_, skin_, skin_palette(skin_, posed));
     }
     rw::Mesh sample_state(Locomotion state,double seconds) const {
         if(!std::isfinite(seconds)||seconds<0)throw std::runtime_error("Invalid animation time");
@@ -60,5 +71,6 @@ private:
     SkinBinding skin_;
     AnimationClip clip_;
     std::map<Locomotion,AnimationClip> clips_;
+    std::map<Action,AnimationClip> action_clips_;
 };
 }
