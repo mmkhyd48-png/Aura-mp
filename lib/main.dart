@@ -278,27 +278,40 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       final directory = files.game.path;
       if (!await launcher.hasGameDirectory(directory)) {
         if (!mounted) return;
-        final shouldImport = await showDialog<bool>(
+        final resources = files.gamePackages;
+        final choice = await showDialog<String>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Import GTA San Andreas files'),
-            content: const Text(
-              'Choose your GTA San Andreas folder. Aura will look for the map and collision files.',
-            ),
+            title: const Text('Set up game resources'),
+            content: Text(resources.isEmpty
+                ? 'No authorized game resource download is configured. You can import your own game files.'
+                : 'Download and verify the configured game resources (${resources.fold<double>(0, (sum, p) => sum + p.size).toStringAsFixed(1)} MB), or import your own files.'),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(context, 'import'),
                 child: const Text('Choose folder'),
               ),
+              if (resources.isNotEmpty)
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, 'download'),
+                  child: const Text('Download game files'),
+                ),
             ],
           ),
         );
-        if (shouldImport != true || !mounted) return;
-        await pick(true);
+        if (choice == null || !mounted) return;
+        if (choice == 'download') {
+          for (final package in resources) {
+            if (!mounted) return;
+            await files.install(package: package);
+          }
+        } else {
+          await pick(true);
+        }
         if (!mounted) return;
         if (!await launcher.hasGameDirectory(directory)) {
           toast('Aura needs readable IDE, IPL, IMG and COL files to play.');

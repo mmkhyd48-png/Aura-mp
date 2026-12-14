@@ -19,8 +19,10 @@ class Package {
     this.url,
     this.target,
     this.checksum,
-    this.description,
-  );
+    this.description, {
+    this.gameResources = false,
+  });
+  final bool gameResources;
   final String id, name, version, url, target, checksum, description;
   final double size;
   factory Package.fromJson(Map<String, dynamic> j) {
@@ -41,6 +43,7 @@ class Package {
       j['target'] == 'modloader' ? 'modloader' : '',
       checksum,
       j['description'] as String? ?? '',
+      gameResources: j['gameResources'] == true,
     );
   }
 }
@@ -177,6 +180,14 @@ class DownloadService extends ChangeNotifier {
         if (!(bundled && package.url.startsWith('asset:'))) {
           _zipUri(package.url);
         }
+        if (package.gameResources &&
+            (package.target.isNotEmpty ||
+                Uri.tryParse(package.url)?.scheme != 'https' ||
+                package.checksum.isEmpty ||
+                !package.size.isFinite ||
+                package.size <= 0)) {
+          throw const FormatException('Game resources require HTTPS, SHA-256 and a positive size.');
+        }
         if (!ids.add(package.id)) {
           throw const FormatException('Duplicate package ID');
         }
@@ -206,6 +217,9 @@ class DownloadService extends ChangeNotifier {
       return false;
     }
   }
+
+  List<Package> get gamePackages =>
+      packages.where((package) => package.gameResources).toList();
 
   Future<void> install({
     Package? package,
