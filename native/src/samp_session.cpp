@@ -251,6 +251,37 @@ std::vector<std::uint8_t> encode_samp_dialog_response(const SampDialogResponse& 
     return body;
 }
 
+bool decode_samp_textdraw(const SampRpcMessage& rpc, SampTextDraw& td) {
+    if (rpc.id != 134 && rpc.id != 135 && rpc.id != 105) return false;
+    const auto& b = rpc.payload;
+    auto u16 = [&](std::size_t at) -> std::optional<std::uint16_t> {
+        if (at + 2 > b.size()) return std::nullopt;
+        return static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8));
+    };
+    const auto id = u16(0); if (!id) return false;
+    constexpr std::uint16_t global_pool = 2304;
+    td.player = *id >= global_pool; td.id = td.player ? *id - global_pool : *id;
+    if (rpc.id == 135) return true;
+    std::size_t at = 2;
+    auto str16 = [&](std::string& out) {
+        const auto n = u16(at); if (!n || *n > 4096 || at + 2 + *n > b.size()) return false;
+        at += 2; out.assign(reinterpret_cast<const char*>(b.data() + at), *n); at += *n; return true;
+    };
+    if (rpc.id == 105) return str16(td.text);
+    if (at >= b.size()) return false;
+    const auto flags = b[at++]; td.box = flags & 1; td.alignment = (flags >> 1) & 3; td.proportional = flags & 0x10;
+    auto f32 = [&](float& out) { if (at + 4 > b.size()) return false; std::uint32_t bits = b[at] | (b[at+1] << 8) | (b[at+2] << 16) | (b[at+3] << 24); at += 4; std::memcpy(&out, &bits, 4); return std::isfinite(out); };
+    auto c32 = [&](std::uint32_t& out) { if (at + 4 > b.size()) return false; out = b[at] | (b[at+1] << 8) | (b[at+2] << 16) | (b[at+3] << 24); at += 4; return true; };
+    if (!f32(td.letter_x) || !f32(td.letter_y) || !c32(td.letter_colour) || !f32(td.text_x) || !f32(td.text_y) || !c32(td.box_colour)) return false;
+    if (at + 2 > b.size()) return false; td.shadow = b[at++]; td.outline = b[at++];
+    if (!c32(td.background_colour) || at + 2 > b.size()) return false;
+    td.style = b[at++]; td.selectable = b[at++] != 0;
+    if (!f32(td.x) || !f32(td.y) || !u16(at).has_value()) return false; td.model = static_cast<std::int16_t>(*u16(at)); at += 2;
+    if (!f32(td.rotation_x) || !f32(td.rotation_y) || !f32(td.rotation_z) || !f32(td.zoom) || !u16(at).has_value()) return false;
+    td.colour1 = static_cast<std::int16_t>(*u16(at)); at += 2; if (!u16(at).has_value()) return false; td.colour2 = static_cast<std::int16_t>(*u16(at)); at += 2;
+    return str16(td.text) && at == b.size();
+}
+
 bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::uint8_t& reason) {
     if (rpc.id != 138 || rpc.payload.size() != 3) return false;
     player_id = get_u16(rpc.payload, 0);

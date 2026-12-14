@@ -50,6 +50,17 @@ struct SampDialogResponse {
     std::int16_t list_item = -1;
     std::string text;
 };
+struct SampTextDraw {
+    bool player = false;
+    std::uint16_t id = 0;
+    bool box = false, proportional = false, selectable = false;
+    std::uint8_t alignment = 1, style = 1, shadow = 0, outline = 0;
+    float letter_x = 0, letter_y = 0, text_x = 0, text_y = 0;
+    float x = 0, y = 0, rotation_x = 0, rotation_y = 0, rotation_z = 0, zoom = 1;
+    std::uint32_t letter_colour = 0, box_colour = 0, background_colour = 0;
+    std::int16_t model = 0, colour1 = 0, colour2 = 0;
+    std::string text;
+};
 
 enum class SampPlayState { disconnected, authenticating, selecting_class, requesting_spawn, playing, failed };
 
@@ -137,6 +148,7 @@ bool decode_samp_player_spawn(const SampRpcMessage& rpc, SampPlayerSpawn& spawn)
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message);
 bool decode_samp_dialog(const SampRpcMessage& rpc, SampDialog& dialog);
 std::vector<std::uint8_t> encode_samp_dialog_response(const SampDialogResponse& response);
+bool decode_samp_textdraw(const SampRpcMessage& rpc, SampTextDraw& textdraw);
 bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::uint8_t& reason);
 
 } // namespace aura

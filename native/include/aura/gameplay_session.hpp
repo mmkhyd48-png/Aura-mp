@@ -183,6 +183,10 @@ public:
     bool send_samp_dialog_response(const SampDialogResponse& response) {
         return network_->send_dialog_response(response);
     }
+    std::optional<SampTextDraw> take_samp_textdraw() {
+        if (textdraws_.empty()) return std::nullopt;
+        auto result = std::move(textdraws_.front()); textdraws_.pop_front(); return result;
+    }
     SampPacketKind poll_samp(std::uint32_t timeout_ms = 0) {
         const auto event = network_->poll(timeout_ms);
         if (event.kind == SampPacketKind::rpc) {
@@ -202,6 +206,11 @@ public:
             }
             SampDialog dialog;
             if (decode_samp_dialog(event.rpc, dialog)) dialog_ = std::move(dialog);
+            SampTextDraw textdraw;
+            if (decode_samp_textdraw(event.rpc, textdraw)) {
+                if (textdraws_.size() >= 64) textdraws_.pop_front();
+                textdraws_.push_back(std::move(textdraw));
+            }
             apply_vehicle_rpc(event.rpc);
             SampPlayerSpawn spawn;
             if (decode_samp_player_spawn(event.rpc, spawn)) apply_remote_player(spawn);
@@ -327,6 +336,7 @@ private:
     std::future<std::unique_ptr<SampClientSession>> pending_samp_;
     std::deque<std::string> chat_;
     std::optional<SampDialog> dialog_;
+    std::deque<SampTextDraw> textdraws_;
     std::optional<VehiclePool::Id> announced_vehicle_;
     std::map<VehiclePool::Id, float> vehicle_health_;
     bool multiplayer_ = false;
