@@ -437,6 +437,29 @@ static void previewError(NSError** error, NSString* message) {
                     if (line) [_chatLines addObject:line];
                 }
                 while (_chatLines.count > 4) [_chatLines removeObjectAtIndex:0];
+                if (auto dialog = _game->take_samp_dialog()) {
+                    NSString* title = [NSString stringWithUTF8String:dialog->title.c_str()] ?: @"Server";
+                    UIAlertController* alert = [UIAlertController alertControllerWithTitle:title
+                        message:[NSString stringWithUTF8String:dialog->body.c_str()] ?: @""
+                        preferredStyle:UIAlertControllerStyleAlert];
+                    const bool input = dialog->style == 1 || dialog->style == 3;
+                    if (input) {
+                        [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+                            field.placeholder = [NSString stringWithUTF8String:dialog->body.c_str()];
+                            if (dialog->style == 3) field.secureTextEntry = YES;
+                        }];
+                    }
+                    const auto response = [NSString stringWithUTF8String:dialog->first_button.c_str()] ?: @"OK";
+                    [alert addAction:[UIAlertAction actionWithTitle:response style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+                        NSString* text = input && alert.textFields.count ? alert.textFields.firstObject.text : @"";
+                        _game->send_samp_dialog_response({dialog->id, 1, -1, text.UTF8String ?: ""});
+                    }]];
+                    const auto cancel = [NSString stringWithUTF8String:dialog->second_button.c_str()] ?: @"Cancel";
+                    [alert addAction:[UIAlertAction actionWithTitle:cancel style:UIAlertActionStyleCancel handler:^(UIAlertAction*) {
+                        _game->send_samp_dialog_response({dialog->id, 0, -1, ""});
+                    }]];
+                    [self presentViewController:alert animated:YES completion:nil];
+                }
                 NSString* status = [NSString stringWithUTF8String:_game->samp_status()];
                 _networkHud.text = [[@[status] arrayByAddingObjectsFromArray:_chatLines]
                     componentsJoinedByString:@"\n"];

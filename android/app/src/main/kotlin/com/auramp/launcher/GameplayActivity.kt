@@ -12,6 +12,11 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.ArrayAdapter
+import android.widget.ListView
+import android.text.InputType
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import com.auramp.preview.GameplayNative
 import com.auramp.preview.GameplayView
 
@@ -34,12 +39,46 @@ class GameplayActivity : Activity() {
                         messages.addLast(line)
                     }
                 }
+                session.takeSampDialog()?.let { showSampDialog(session, it) }
                 hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")
                 if (resumed) handler.postDelayed(this, 250)
             } catch (_: IllegalStateException) {
                 hud.text = "Gameplay session ended"
             }
         }
+    }
+    private fun showSampDialog(session: GameplayNative, wire: ByteArray) {
+        if (wire.size < 3) return
+        val input = ByteBuffer.wrap(wire).order(ByteOrder.LITTLE_ENDIAN)
+        val id = input.short.toInt(); val style = input.get().toInt() and 255
+        fun field(): String {
+            if (input.remaining() < 2) return ""
+            val length = input.short.toInt() and 0xffff
+            if (length > input.remaining()) { input.position(input.limit()); return "" }
+            val data = ByteArray(length); input.get(data); return String(data, Charsets.UTF_8)
+        }
+        val title = field(); val first = field(); val second = field(); val body = field()
+        val lines = body.split("\\n")
+        val builder = AlertDialog.Builder(this).setTitle(title)
+        val editor = EditText(this).apply { setText("") }
+        val list = ListView(this)
+        val tabular = style == 4 || style == 5
+        if (style == 1 || style == 3) {
+            editor.inputType = if (style == 3) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
+            editor.hint = body
+            builder.setView(editor)
+        } else if (style == 2 || tabular) {
+            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_single_choice, lines)
+            list.choiceMode = ListView.CHOICE_MODE_SINGLE
+            builder.setView(list)
+        } else builder.setMessage(body)
+        builder.setNegativeButton(second.ifEmpty { "Cancel" }) { _, _ -> session.sendSampDialogResponse(id, 0, -1, if (style == 1 || style == 3) editor.text.toString() else "") }
+        builder.setPositiveButton(first.ifEmpty { "OK" }) { _, _ ->
+            val selected = if (style == 2 || tabular) list.checkedItemPosition else -1
+            val text = if (style == 1 || style == 3) editor.text.toString() else if (selected >= 0) lines[selected] else ""
+            session.sendSampDialogResponse(id, 1, selected, text)
+        }
+        builder.show()
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

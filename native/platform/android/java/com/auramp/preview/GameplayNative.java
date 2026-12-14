@@ -67,12 +67,19 @@ public final class GameplayNative implements AutoCloseable {
         final byte[] message = nativeTakeSampChat(requireHandle());
         return message == null ? "" : new String(message, StandardCharsets.UTF_8);
     }
+    public synchronized byte[] takeSampDialog() { return nativeTakeSampDialog(requireHandle()); }
+    public synchronized boolean sendSampDialogResponse(int id, int response, int listItem, String text) {
+        return nativeSendSampDialogResponse(requireHandle(), id, response, listItem,
+            text.getBytes(StandardCharsets.UTF_8));
+    }
     public synchronized void disconnectSamp() { if (handle != 0) disconnectSamp(handle); }
     private static native void configureInput(long handle, double deadzone, double sensitivity);
     private static native boolean connectSamp(long handle, String host, int port, String nickname, long challenge, int timeoutMs);
     private static native String nativeSampStatus(long handle);
     private static native boolean nativeSendSampChat(long handle, byte[] message);
     private static native byte[] nativeTakeSampChat(long handle);
+    private static native byte[] nativeTakeSampDialog(long handle);
+    private static native boolean nativeSendSampDialogResponse(long handle, int id, int response, int listItem, byte[] text);
     private static native void disconnectSamp(long handle);
     private static native void destroy(long handle);
     private static native void controls(long handle, double strafe, double forward,

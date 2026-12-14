@@ -222,6 +222,37 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
     } catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
 }
 
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampDialog(
+    JNIEnv* env, jclass, jlong handle) {
+    try {
+        const auto dialog = session(handle).take_samp_dialog();
+        if (!dialog) return nullptr;
+        std::string wire;
+        wire.append(reinterpret_cast<const char*>(&dialog->id), sizeof(dialog->id));
+        wire.push_back(static_cast<char>(dialog->style));
+        for (const auto* field : {&dialog->title, &dialog->first_button, &dialog->second_button, &dialog->body}) {
+            if (field->size() > 4096 || field->find('\0') != std::string::npos) return nullptr;
+            const std::uint16_t length = static_cast<std::uint16_t>(field->size());
+            wire.push_back(static_cast<char>(length)); wire.push_back(static_cast<char>(length >> 8));
+            wire.append(*field);
+        }
+        auto result = env->NewByteArray(static_cast<jsize>(wire.size()));
+        if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(wire.size()), reinterpret_cast<const jbyte*>(wire.data()));
+        return result;
+    } catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nativeSendSampDialogResponse(
+    JNIEnv* env, jclass, jlong handle, jint id, jint response, jint listItem, jbyteArray text) {
+    try {
+        if (!text || response < 0 || response > 1 || listItem < -1 || listItem > 32767) return JNI_FALSE;
+        const auto length = env->GetArrayLength(text); if (length > 255) return JNI_FALSE;
+        std::string value(length, '\0'); env->GetByteArrayRegion(text, 0, length, reinterpret_cast<jbyte*>(value.data()));
+        if (value.find('\0') != std::string::npos) return JNI_FALSE;
+        return session(handle).send_samp_dialog_response({static_cast<std::int16_t>(id), static_cast<std::uint8_t>(response), static_cast<std::int16_t>(listItem), std::move(value)}) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconnectSamp(
     JNIEnv* env, jclass, jlong handle) {
     try { session(handle).disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
