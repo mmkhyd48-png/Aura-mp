@@ -220,3 +220,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Streaming and collision stability
 - Tightened the world cache load guard to reject exhausted decoded-byte budgets before subtraction, preventing budget underflow during rapid camera movement. Existing LOD-linked visibility selection, cell-indexed collision broad phase, bounded asset cache and openSA population/traffic services remain reused.
 - This change is intentionally small and preserves the established memory/streaming limits; full wall collision and mobile GPU profiling still require device fixtures.
+
+## Android textdraw presentation milestone
+- Connected queued protocol textdraws to an Android overlay layer through JNI. Global/player textdraw IDs, normalized positions, UTF-8 text and selectable state are rendered as touchable native views; selection sends verified RPC 83 through the shared session. Views are bounded and expire to avoid unbounded overlay/memory growth.
+- Full native suites (10/10), Flutter analyze/tests (6/6) pass. Signed ARM64 debug APK SHA-256: `0eb1896bd6da5c91bcbce5067c4c2d1195b16dd8322bf5c4c6cbbcff6ad7e3fa`.
+- This is implemented and host-build tested; GPU-native composition, iOS textdraw host rendering, 0.3DL model registration, passenger seat visuals and Apple audio verification remain pending.

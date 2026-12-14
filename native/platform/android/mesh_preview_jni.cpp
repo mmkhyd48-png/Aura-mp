@@ -242,6 +242,26 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
     } catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
 }
 
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampTextDraw(
+    JNIEnv* env, jclass, jlong handle) {
+    try {
+        const auto td = session(handle).take_samp_textdraw(); if (!td) return nullptr;
+        std::string wire;
+        auto put16 = [&](std::uint16_t v) { wire.push_back(static_cast<char>(v)); wire.push_back(static_cast<char>(v >> 8)); };
+        auto putf = [&](float v) { std::uint32_t bits; std::memcpy(&bits, &v, 4); for (unsigned i=0;i<4;++i) wire.push_back(static_cast<char>(bits >> (8*i))); };
+        put16(td->id); wire.push_back(td->player); wire.push_back(td->selectable); putf(td->x); putf(td->y);
+        putf(td->letter_x); putf(td->letter_y); wire.append(reinterpret_cast<const char*>(&td->letter_colour), 4);
+        put16(static_cast<std::uint16_t>(std::min<std::size_t>(td->text.size(), 4096))); wire.append(td->text.data(), std::min<std::size_t>(td->text.size(), 4096));
+        auto result = env->NewByteArray(static_cast<jsize>(wire.size()));
+        if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(wire.size()), reinterpret_cast<const jbyte*>(wire.data()));
+        return result;
+    } catch (...) { return nullptr; }
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_selectSampTextDraw(JNIEnv*, jclass, jlong handle, jint id, jboolean player) {
+    try { return id >= 0 && id < 2304 && session(handle).select_samp_textdraw(static_cast<std::uint16_t>(id), player == JNI_TRUE) ? JNI_TRUE : JNI_FALSE; }
+    catch (...) { return JNI_FALSE; }
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nativeSendSampDialogResponse(
     JNIEnv* env, jclass, jlong handle, jint id, jint response, jint listItem, jbyteArray text) {
     try {

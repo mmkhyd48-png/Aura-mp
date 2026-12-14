@@ -30,6 +30,7 @@ class GameplayActivity : Activity() {
     private var audioTrack: AudioTrack? = null
     @Volatile private var audioRunning = false
     private var networkHud: TextView? = null
+    private var textdrawLayer: FrameLayout? = null
     private val handler = Handler(Looper.getMainLooper())
     private val messages = ArrayDeque<String>()
     private val refreshNetwork = object : Runnable {
@@ -45,12 +46,27 @@ class GameplayActivity : Activity() {
                     }
                 }
                 session.takeSampDialog()?.let { showSampDialog(session, it) }
+                session.takeSampTextDraw()?.let { showSampTextDraw(session, it) }
                 hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")
                 if (resumed) handler.postDelayed(this, 250)
             } catch (_: IllegalStateException) {
                 hud.text = "Gameplay session ended"
             }
         }
+    }
+    private fun showSampTextDraw(session: GameplayNative, wire: ByteArray) {
+        if (wire.size < 18) return
+        val input = ByteBuffer.wrap(wire).order(ByteOrder.LITTLE_ENDIAN)
+        val id = input.short.toInt() and 0xffff; input.get(); val selectable = input.get().toInt() != 0
+        val x = input.float; val y = input.float; input.float; input.float; val colour = input.int
+        val n = input.short.toInt() and 0xffff; if (n > input.remaining()) return
+        val textBytes = ByteArray(n); input.get(textBytes)
+        val layer = textdrawLayer ?: return
+        val label = TextView(this).apply { text = String(textBytes, Charsets.UTF_8); setTextColor(colour or 0xff000000.toInt()); setBackgroundColor(0x66000000); setPadding(6, 2, 6, 2) }
+        label.x = x * layer.width.coerceAtLeast(1); label.y = y * layer.height.coerceAtLeast(1)
+        if (selectable) label.setOnClickListener { session.selectSampTextDraw(id, wire[2].toInt() != 0) }
+        layer.addView(label, FrameLayout.LayoutParams(-2, -2))
+        label.postDelayed({ layer.removeView(label) }, 10000)
     }
     private fun showSampDialog(session: GameplayNative, wire: ByteArray) {
         if (wire.size < 3) return
@@ -118,6 +134,7 @@ class GameplayActivity : Activity() {
                         startRadioAudio(game, intent.getStringExtra("gameDir"))
                         root.removeAllViews()
                         root.addView(view, FrameLayout.LayoutParams(-1, -1))
+                        textdrawLayer = FrameLayout(this).also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
                         root.addView(Button(this).apply {
                             text = "Exit"
                             setOnClickListener { finish() }
@@ -270,6 +287,7 @@ class GameplayActivity : Activity() {
         audioTrack = null
         handler.removeCallbacks(refreshNetwork)
         gameView?.close()
+        textdrawLayer = null
         gameView = null
         game = null
         super.onDestroy()

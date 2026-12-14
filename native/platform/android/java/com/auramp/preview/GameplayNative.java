@@ -68,6 +68,8 @@ public final class GameplayNative implements AutoCloseable {
         return message == null ? "" : new String(message, StandardCharsets.UTF_8);
     }
     public synchronized byte[] takeSampDialog() { return nativeTakeSampDialog(requireHandle()); }
+    public synchronized byte[] takeSampTextDraw() { return nativeTakeSampTextDraw(requireHandle()); }
+    public synchronized boolean selectSampTextDraw(int id, boolean player) { return selectSampTextDraw(requireHandle(), id, player); }
     public synchronized boolean sendSampDialogResponse(int id, int response, int listItem, String text) {
         return nativeSendSampDialogResponse(requireHandle(), id, response, listItem,
             text.getBytes(StandardCharsets.UTF_8));
@@ -84,6 +86,8 @@ public final class GameplayNative implements AutoCloseable {
     private static native boolean nativeSendSampChat(long handle, byte[] message);
     private static native byte[] nativeTakeSampChat(long handle);
     private static native byte[] nativeTakeSampDialog(long handle);
+    private static native byte[] nativeTakeSampTextDraw(long handle);
+    private static native boolean selectSampTextDraw(long handle, int id, boolean player);
     private static native boolean nativeSendSampDialogResponse(long handle, int id, int response, int listItem, byte[] text);
     private static native void disconnectSamp(long handle);
     private static native int radioRate(long handle);
