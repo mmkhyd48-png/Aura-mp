@@ -99,6 +99,29 @@ void u32(std::vector<unsigned char>& packet, unsigned value) {
 }
 
 int main() {
+    {
+        aura::legacy::FragmentAssembler fragments;
+        aura::legacy::Message first, last;
+        first.sequence = 10; first.split_id = 42; first.split_count = 2;
+        first.body = {20, 93}; first.bits = 16;
+        last.sequence = 11; last.split_id = 42; last.split_count = 2;
+        last.split_index = 1; last.body = {0xa0}; last.bits = 3;
+        check(!fragments.accept(last));
+        check(!fragments.accept(last));
+        auto complete = fragments.accept(first);
+        check(complete && !complete->split_id && complete->bits == 19 &&
+              complete->body == std::vector<std::uint8_t>({20, 93, 0xa0}));
+        first.split_count = 257;
+        check(!fragments.accept(first));
+        first.split_count = 2;
+        first.bits = 15;
+        check(!fragments.accept(first));
+        first.bits = 16;
+        check(!fragments.accept(first));
+        fragments.clear();
+        check(!fragments.accept(last));
+    }
+
     check_foot_sync();
     using Bytes = std::vector<std::uint8_t>;
     check(aura::legacy::wrap({24, 0, 0}, 27777) == Bytes({0x08, 0x1e, 0x6a, 0x27}));

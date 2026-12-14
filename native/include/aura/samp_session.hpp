@@ -87,6 +87,7 @@ private:
     struct Pending { std::uint32_t sequence; std::vector<std::uint8_t> packet; std::uint8_t attempts; std::chrono::steady_clock::time_point sent; };
     SampPacketEvent read_legacy(std::uint32_t timeout_ms);
     std::deque<legacy::Message> incoming_;
+    legacy::FragmentAssembler fragments_;
     std::deque<std::uint16_t> seen_;
     bool legacy_transport_ = true;
     bool send_rpc(const SampRpcMessage& rpc);

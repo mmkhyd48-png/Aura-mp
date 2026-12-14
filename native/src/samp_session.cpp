@@ -238,6 +238,7 @@ void SampClientSession::disconnect() noexcept {
     connection_.disconnect();
     pending_.clear();
     incoming_.clear();
+    fragments_.clear();
     seen_.clear();
     spawn_.reset();
     spawn_info_.reset();
@@ -366,7 +367,8 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
             if (item.body.empty() || std::find(seen_.begin(), seen_.end(), item.sequence) != seen_.end()) continue;
             seen_.push_back(item.sequence);
             if (seen_.size() > 512) seen_.pop_front();
-            incoming_.push_back(item);
+            auto complete = fragments_.accept(item);
+            if (complete) incoming_.push_back(std::move(*complete));
         }
     }
     while (!incoming_.empty()) {
