@@ -164,6 +164,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => filesReady = true);
       await refreshManifest(showMessage: false);
+      // Repair only previously installed, checksum-pinned resources. New
+      // game files still require an explicit first-launch choice below.
+      await files.repairInstalled();
     } catch (error) {
       if (mounted) setState(() => storageError = error.toString());
     }

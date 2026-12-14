@@ -49,6 +49,11 @@ Branch: `native/gameplay-controller`. Preserve main and the original device-mode
 
 This is an interim handoff, not a release or claim of multiplayer compatibility.
 
+## Resource downloader and APK continuation
+- Integrated origin commit `3eef63c` by fast-forward before changes. The launcher now supports resumable HTTPS package downloads: remote package archives live in `Aura MP/.downloads`, use HTTP Range when a partial file exists, restart safely when Range is ignored, and retain partial data after cancellation or transport failure.
+- Added completion-length validation before extraction and preserved SHA-256 verification. Added `repairInstalled()` for previously installed, checksum-pinned game-resource packages; it runs after first-launch storage/manifest initialization and never auto-downloads a new untrusted resource. First-launch setup still requires an explicit download or user folder import.
+- Regression status: Flutter analyze clean, all 6 Flutter tests pass, and all 10 runnable native test executables pass (the authorized live-server fixture remains invocation-only without a port). Rebuilt ARM64 debug APK at `build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk` (SHA-256 `873dee12578a343829ba4c1fce81d8fb6a4953df86bb35aefe2ad3520381a1ae`).
+
 ## Engine reuse decision
 - Re-reviewed `openSA`, `librw`, `gta-reversed-android`, `gta-reversed`, `gtasa-android-matching` and `sa_modern` before further engine work. No candidate is a complete reusable Android+iOS ARM64 runtime.
 - `openSA` remains the preferred MIT source for separable world-data and gameplay components. `librw` remains the preferred MIT codec/library candidate. Neither replaces the native game runtime.

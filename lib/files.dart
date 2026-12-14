@@ -136,6 +136,20 @@ class DownloadService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reinstalls authorized packages whose recorded version no longer matches
+  /// the on-disk game layout. A package is only considered for repair when it
+  /// is already installed; this never downloads a resource implicitly from an
+  /// untrusted manifest.
+  Future<void> repairInstalled() async {
+    for (final package in gamePackages) {
+      if (installed[package.id] == package.version &&
+          found.length != requiredFolders.length) {
+        await install(package: package);
+        await scan();
+      }
+    }
+  }
+
   Future<Directory> _modRoot(bool enabled) async {
     if (!enabled) return Directory('${game.parent.path}/Disabled Mods');
     await for (final entry in game.list(followLinks: false)) {
@@ -186,7 +200,9 @@ class DownloadService extends ChangeNotifier {
                 package.checksum.isEmpty ||
                 !package.size.isFinite ||
                 package.size <= 0)) {
-          throw const FormatException('Game resources require HTTPS, SHA-256 and a positive size.');
+          throw const FormatException(
+            'Game resources require HTTPS, SHA-256 and a positive size.',
+          );
         }
         if (!ids.add(package.id)) {
           throw const FormatException('Duplicate package ID');
@@ -246,27 +262,22 @@ class DownloadService extends ChangeNotifier {
 
     try {
       temporary = await (await getTemporaryDirectory()).createTemp('aura-');
-      final localZip = path ?? '${temporary.path}/download.zip';
+      final persistent = package != null && !bundled
+          ? Directory('${game.parent.path}/.downloads')
+          : null;
+      await persistent?.create(recursive: true);
+      final localZip =
+          path ??
+          (persistent == null
+              ? '${temporary.path}/download.zip'
+              : '${persistent.path}/${package!.id}.zip');
       if (bundled) {
         final data = await rootBundle.load(source!.substring(6));
         await File(localZip).writeAsBytes(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         );
       } else if (source != null) {
-        final watch = Stopwatch()..start();
-        await _dio.download(
-          source,
-          localZip,
-          cancelToken: current.cancel,
-          onReceiveProgress: (received, total) {
-            current.progress = total > 0 ? received / total : null;
-            current.speed =
-                received /
-                1000000 /
-                (watch.elapsedMilliseconds.clamp(1, 1 << 31) / 1000);
-            notifyListeners();
-          },
-        );
+        await _downloadResumable(source, localZip, current);
       }
       checkCancel();
       if (package != null && package.checksum.isNotEmpty) {
@@ -316,6 +327,72 @@ class DownloadService extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  Future<void> _downloadResumable(
+    String source,
+    String destination,
+    DownloadJob current,
+  ) async {
+    final partial = File('$destination.part');
+    var offset = await partial.exists() ? await partial.length() : 0;
+    final watch = Stopwatch()..start();
+    var request = await _dio.get<ResponseBody>(
+      source,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: offset > 0 ? {'Range': 'bytes=$offset-'} : null,
+        validateStatus: (status) => status != null && status < 400,
+      ),
+      cancelToken: current.cancel,
+    );
+    // Servers that ignore Range must restart safely rather than append a
+    // second copy of the archive.
+    if (offset > 0 && request.statusCode != HttpStatus.partialContent) {
+      offset = 0;
+      await partial.writeAsBytes(const []);
+      request = await _dio.get<ResponseBody>(
+        source,
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: current.cancel,
+      );
+    }
+    final totalHeader = int.tryParse(
+      request.headers.value(Headers.contentLengthHeader) ?? '',
+    );
+    final rangeTotal = int.tryParse(
+      request.headers.value('content-range')?.split('/').last ?? '',
+    );
+    final total =
+        rangeTotal ??
+        ((offset > 0 && request.statusCode == HttpStatus.partialContent)
+            ? offset + (totalHeader ?? 0)
+            : (totalHeader ?? 0));
+    final output = partial.openWrite(
+      mode: offset > 0 ? FileMode.append : FileMode.write,
+    );
+    var received = offset;
+    try {
+      await for (final chunk in request.data!.stream) {
+        if (current.cancel.isCancelled) throw current.cancel.cancelError!;
+        output.add(chunk);
+        received += chunk.length;
+        current.progress = total > 0 ? received / total : null;
+        current.speed =
+            received /
+            1000000 /
+            (watch.elapsedMilliseconds.clamp(1, 1 << 31) / 1000);
+        notifyListeners();
+      }
+    } finally {
+      await output.close();
+    }
+    if (total > 0 && received < total) {
+      throw const FormatException(
+        'Download ended before the archive was complete.',
+      );
+    }
+    await partial.rename(destination);
   }
 
   Future<void> _stage((String, String, bool) args, DownloadJob current) async {
