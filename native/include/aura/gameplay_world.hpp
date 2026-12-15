@@ -27,6 +27,7 @@ public:
         std::array<double, 3> target{};
         float yaw = 0;
         float target_yaw = 0;
+        std::array<double,3> velocity{};
         std::optional<VehiclePool::Id> vehicle;
         std::uint16_t animation_id = 0;
         std::uint16_t animation_flags = 0;
@@ -65,8 +66,10 @@ public:
         if(input.enter_exit)toggle_vehicle();
         const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
         for (auto& remote : remote_players_) {
-            for (unsigned axis = 0; axis < 3; ++axis)
+            for (unsigned axis = 0; axis < 3; ++axis) {
                 remote.position[axis] += (remote.target[axis] - remote.position[axis]) * blend;
+                remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * 0.15;
+            }
             constexpr double tau = 6.283185307179586;
             const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);
             remote.yaw = static_cast<float>(std::remainder(remote.yaw + heading_delta * blend, tau));
@@ -207,8 +210,8 @@ public:
             !std::isfinite(yaw)) throw std::runtime_error("Invalid remote player state");
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; });
-        if (found == remote_players_.end()) remote_players_.push_back({id,position,position,yaw,yaw});
-        else { found->target = position; found->target_yaw = yaw; }
+        if (found == remote_players_.end()) remote_players_.push_back({id,position,position,yaw,yaw,{}});
+        else { for (unsigned axis=0;axis<3;++axis) found->velocity[axis]=position[axis]-found->target[axis]; found->target = position; found->target_yaw = yaw; }
     }
     void move_remote_player(std::uint16_t id, std::array<double, 3> position, float yaw) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),

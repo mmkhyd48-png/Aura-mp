@@ -343,3 +343,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Vehicle suspension/contact milestone (1586f48)
 - Local vehicle updates now perform bounded four-corner GroundCollision traces after the openSA physics step, apply spring-like vertical correction and damp speed on penetration/height error. Network vehicle poses remain authoritative and are not locally integrated.
 - Native CTest passes 10/10. APK troubleshooting remains suspended pending the complete NDK package.
+
+## Remote interpolation stability (fd81461)
+- Remote players now retain a bounded snapshot velocity estimate and apply a small capped extrapolation during interpolation. This reduces visible stutter between SA-MP snapshots while keeping server positions authoritative and preventing unbounded prediction.
+- Native CTest passes 10/10. APK troubleshooting remains suspended.
