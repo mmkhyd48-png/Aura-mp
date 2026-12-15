@@ -97,8 +97,10 @@
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depth;
-    id<MTLBuffer> _vertexBuffer;
-    NSUInteger _vertexCapacity;
+    id<MTLBuffer> _vertexBuffers[3];
+    NSUInteger _vertexCapacity[3];
+    bool _bufferInFlight[3] = {false,false,false};
+    NSUInteger _bufferSlot = 0;
     NSMutableArray<id<MTLTexture>>* _textures;
     std::vector<aura::rw::Texture> _textureSnapshot;
 }
@@ -645,19 +647,24 @@ static void previewError(NSError** error, NSString* message) {
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!pass || !drawable) return;
     id<MTLCommandBuffer> commands = [_queue commandBuffer];
+    _bufferSlot = (_bufferSlot + 1) % 3;
+    if (_bufferInFlight[_bufferSlot]) return;
+    _bufferInFlight[_bufferSlot] = true;
+    const NSUInteger slot = _bufferSlot;
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> completed){ (void)completed; _bufferInFlight[slot] = false; }];
     id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
-    if (!encoder) return;
+    if (!encoder) { _bufferInFlight[_bufferSlot] = false; return; }
     [encoder setRenderPipelineState:_pipeline];
     [encoder setDepthStencilState:_depth];
     for (const auto& batch : _batches) {
         const auto vertices = aura::fit_preview_batch(batch, size.width / size.height);
         const NSUInteger bytes = vertices.size() * sizeof(float);
-        if (!_vertexBuffer || _vertexCapacity < bytes) {
-            _vertexCapacity = std::max<NSUInteger>(bytes, _vertexCapacity ? _vertexCapacity * 2 : 4096);
-            _vertexBuffer = [view.device newBufferWithLength:_vertexCapacity options:MTLResourceStorageModeShared];
+        if (!_vertexBuffers[slot] || _vertexCapacity[slot] < bytes) {
+            _vertexCapacity[slot] = std::max<NSUInteger>(bytes, _vertexCapacity[slot] ? _vertexCapacity[slot] * 2 : 4096);
+            _vertexBuffers[slot] = [view.device newBufferWithLength:_vertexCapacity[slot] options:MTLResourceStorageModeShared];
         }
-        if (_vertexBuffer && bytes) std::memcpy(_vertexBuffer.contents, vertices.data(), bytes);
-        id<MTLBuffer> buffer = _vertexBuffer;
+        if (_vertexBuffers[slot] && bytes) std::memcpy(_vertexBuffers[slot].contents, vertices.data(), bytes);
+        id<MTLBuffer> buffer = _vertexBuffers[slot];
         if (!buffer) continue;
         [encoder setVertexBuffer:buffer offset:0 atIndex:0];
         [encoder setFragmentTexture:_textures[batch.texture] atIndex:0];
@@ -673,12 +680,12 @@ static void previewError(NSError** error, NSString* message) {
             water.insert(water.end(), {x, y, 0.88f + wave, 1.0f, x, y, 0.65f, 0.0f});
         }
         const NSUInteger bytes = water.size()*sizeof(float);
-        if (!_vertexBuffer || _vertexCapacity < bytes) {
-            _vertexCapacity = std::max<NSUInteger>(bytes, _vertexCapacity ? _vertexCapacity * 2 : 4096);
-            _vertexBuffer = [view.device newBufferWithLength:_vertexCapacity options:MTLResourceStorageModeShared];
+        if (!_vertexBuffers[slot] || _vertexCapacity[slot] < bytes) {
+            _vertexCapacity[slot] = std::max<NSUInteger>(bytes, _vertexCapacity[slot] ? _vertexCapacity[slot] * 2 : 4096);
+            _vertexBuffers[slot] = [view.device newBufferWithLength:_vertexCapacity[slot] options:MTLResourceStorageModeShared];
         }
-        if (_vertexBuffer && bytes) std::memcpy(_vertexBuffer.contents, water.data(), bytes);
-        id<MTLBuffer> buffer = _vertexBuffer;
+        if (_vertexBuffers[slot] && bytes) std::memcpy(_vertexBuffers[slot].contents, water.data(), bytes);
+        id<MTLBuffer> buffer = _vertexBuffers[slot];
         if (buffer) { [encoder setVertexBuffer:buffer offset:0 atIndex:0]; [encoder setFragmentTexture:_textures[0] atIndex:0];
             [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:water.size()/aura::preview_vertex_floats]; }
     }
