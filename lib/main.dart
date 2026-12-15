@@ -321,6 +321,32 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           return;
         }
       }
+      // Native validation catches truncated/corrupt archives before any
+      // GameplaySession or Metal resources are allocated.
+      var validationError = await launcher.gameDirectoryValidationError(directory);
+      while (validationError != null) {
+        if (!mounted) return;
+        final action = await showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text('Game resources are not ready'),
+            content: Text('$validationError\n\nImport a complete, authorized game folder or retry validation.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, 'return'), child: const Text('Return to Launcher')),
+              TextButton(onPressed: () => Navigator.pop(context, 'import'), child: const Text('Import Resources')),
+              FilledButton(onPressed: () => Navigator.pop(context, 'retry'), child: const Text('Retry')),
+            ],
+          ),
+        );
+        if (!mounted || action == 'return' || action == null) return;
+        if (action == 'import') {
+          await pick(true);
+        }
+        if (!mounted) return;
+        validationError = await launcher.gameDirectoryValidationError(directory);
+      }
+      if (!mounted) return;
       if (!mounted) return;
       await launcher.online(server, player, directory);
       final recent = [

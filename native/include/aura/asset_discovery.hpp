@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 #include <exception>
+#include <filesystem>
+#include <stdexcept>
 
 namespace aura {
 struct GameAssetPaths {
@@ -19,7 +21,20 @@ struct GameAssetPaths {
 
 GameAssetPaths discover_game_assets(const std::string& root);
 inline std::string validate_game_assets(const std::string& root) noexcept {
-    try { (void)discover_game_assets(root); return {}; }
+    try {
+        const auto paths = discover_game_assets(root);
+        namespace fs = std::filesystem;
+        auto check = [](const std::string& path, const char* kind) {
+            std::error_code ec;
+            const auto size = fs::file_size(path, ec);
+            if (ec || size < 4) throw std::runtime_error(std::string(kind) + " is missing, empty or truncated: " + path);
+        };
+        check(paths.ide, "IDE resource");
+        check(paths.ipl, "IPL resource");
+        for (const auto& path : paths.imgs) check(path, "IMG resource");
+        for (const auto& path : paths.cols) check(path, "COL resource");
+        return {};
+    }
     catch (const std::exception& e) { return e.what(); }
 }
 }

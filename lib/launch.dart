@@ -11,6 +11,15 @@ class LaunchService {
       await _client.invokeMethod<bool>('gameDirectoryReady', directory) ??
       false;
 
+  Future<String?> gameDirectoryValidationError(String directory) async {
+    try {
+      return await _client.invokeMethod<String>('gameDirectoryValidationError', directory);
+    } on MissingPluginException {
+      // Older Android hosts validate during native session creation.
+      return null;
+    }
+  }
+
   Future<void> online(Server server, String nickname, String directory) =>
       _client.invokeMethod<void>('playServer', {
         'host': server.host,

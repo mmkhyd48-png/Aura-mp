@@ -25,6 +25,12 @@ import UniformTypeIdentifiers
           let ready = ModelPreview.gameDirectoryReady(path)
           DispatchQueue.main.async { result(ready) }
         }
+      case "gameDirectoryValidationError":
+        guard let path = call.arguments as? String else { result("Invalid game directory."); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+          let message = ModelPreview.gameDirectoryValidationError(path)
+          DispatchQueue.main.async { result(message) }
+        }
       case "playServer":
         self.openPreview(call.arguments, world: true, gameplay: true, multiplayer: true, result: result)
       case "playWorld":

@@ -49,10 +49,11 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
 
 @implementation ModelPreview
 + (BOOL)gameDirectoryReady:(NSString*)directory {
-    try {
-        aura::discover_game_assets(directory.fileSystemRepresentation);
-        return YES;
-    } catch (const std::exception&) { return NO; }
+    return [self gameDirectoryValidationError:directory] == nil;
+}
++ (NSString*)gameDirectoryValidationError:(NSString*)directory {
+    const auto error = aura::validate_game_assets(directory.fileSystemRepresentation);
+    return error.empty() ? nil : [NSString stringWithUTF8String:error.c_str()];
 }
 
 + (void)playServer:(NSString*)host port:(NSInteger)port nickname:(NSString*)nickname
@@ -60,6 +61,11 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         try {
             if (port < 1 || port > 65535) throw std::runtime_error("Invalid server port");
+            const auto assetError = aura::validate_game_assets(directory.fileSystemRepresentation);
+            if (!assetError.empty()) {
+                NSLog(@"Aura startup validation failed: %@", [NSString stringWithUTF8String:assetError.c_str()]);
+                throw std::runtime_error(assetError);
+            }
             auto game = std::make_shared<std::unique_ptr<aura::GameplaySession>>(
                 std::make_unique<aura::GameplaySession>(directory.fileSystemRepresentation,
                     std::array<double, 3>{0, 0, 0}, 0, true));
@@ -139,6 +145,11 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         try {
             if (interior < 0 || interior > 255) throw std::runtime_error("Invalid gameplay interior");
+            const auto assetError = aura::validate_game_assets(directory.fileSystemRepresentation);
+            if (!assetError.empty()) {
+                NSLog(@"Aura startup validation failed: %@", [NSString stringWithUTF8String:assetError.c_str()]);
+                throw std::runtime_error(assetError);
+            }
             auto holder=std::make_shared<std::unique_ptr<aura::GameplaySession>>(
                 std::make_unique<aura::GameplaySession>(directory.fileSystemRepresentation,
                     std::array<double,3>{x,y,z},static_cast<unsigned>(interior)));
