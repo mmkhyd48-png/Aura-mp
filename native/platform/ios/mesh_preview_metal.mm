@@ -501,7 +501,8 @@ static void previewError(NSError** error, NSString* message) {
                     });
                 }
                 NSString* status = [NSString stringWithUTF8String:_game->samp_status()];
-                _networkHud.text = [[@[status] arrayByAddingObjectsFromArray:_chatLines]
+                NSString* stats = [NSString stringWithFormat:@"HP %u  ARM %u  $%u", _game->local_health(), _game->local_armour(), _game->local_money()];
+                _networkHud.text = [[@[status, stats] arrayByAddingObjectsFromArray:_chatLines]
                     componentsJoinedByString:@"\n"];
             }
             if(_driving!=_game->driving()) {

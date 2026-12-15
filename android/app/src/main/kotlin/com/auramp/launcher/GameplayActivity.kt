@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.ProgressBar
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
@@ -37,6 +38,8 @@ class GameplayActivity : Activity() {
     @Volatile private var audioRunning = false
     private var networkHud: TextView? = null
     private var playerHud: TextView? = null
+    private var healthBar: ProgressBar? = null
+    private var armourBar: ProgressBar? = null
     private var textdrawLayer: FrameLayout? = null
     private val handler = Handler(Looper.getMainLooper())
     private val messages = ArrayDeque<String>()
@@ -58,6 +61,8 @@ class GameplayActivity : Activity() {
                 session.takeSampTextDraw()?.let { showSampTextDraw(session, it) }
                 hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")
                 playerHud?.text = "HP ${session.localHealth()}   ARM ${session.localArmour()}\n$${session.localMoney()}   ${Calendar.getInstance().get(Calendar.HOUR_OF_DAY).toString().padStart(2,'0')}:${Calendar.getInstance().get(Calendar.MINUTE).toString().padStart(2,'0')}"
+                healthBar?.progress = session.localHealth().coerceIn(0, 100)
+                armourBar?.progress = session.localArmour().coerceIn(0, 100)
                 if (resumed) handler.postDelayed(this, 250)
             } catch (_: IllegalStateException) {
                 hud.text = "Gameplay session ended"
@@ -152,6 +157,10 @@ class GameplayActivity : Activity() {
                         }
                         playerHud = hud
                         root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                        healthBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = game.localHealth() }
+                        armourBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = game.localArmour() }
+                        root.addView(healthBar, FrameLayout.LayoutParams(220, 14, Gravity.TOP or Gravity.END).apply { topMargin = 72; rightMargin = 12 })
+                        root.addView(armourBar, FrameLayout.LayoutParams(220, 14, Gravity.TOP or Gravity.END).apply { topMargin = 90; rightMargin = 12 })
                         root.addView(MinimapView(this), FrameLayout.LayoutParams(180, 180, Gravity.BOTTOM or Gravity.END))
                         root.addView(Button(this).apply {
                             text = "Exit"
