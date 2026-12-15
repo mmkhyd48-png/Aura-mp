@@ -376,7 +376,17 @@ static void previewError(NSError** error, NSString* message) {
         [menu addAction:[UIAlertAction actionWithTitle:@"Reset defaults" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* a){ NSUserDefaults* p=NSUserDefaults.standardUserDefaults; [p setInteger:1 forKey:@"AuraGraphicsQuality"]; [p setDouble:.85 forKey:@"AuraRenderScale"]; [p setInteger:60 forKey:@"AuraTargetFPS"]; }]];
         [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; [host presentViewController:menu animated:YES completion:nil];
     }]];
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Diagnostics" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){ [self showDiagnostics]; }]];
     [host presentViewController:dialog animated:YES completion:nil];
+}
+- (void)showDiagnostics {
+    if (!_game) return; UIViewController* host=[self gameplayPresenter]; if(!host || host.presentedViewController) return;
+    UITextView* text=[[UITextView alloc] initWithFrame:CGRectZero]; text.editable=NO; text.text=_game->diagnostic_log(); text.font=[UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    UIViewController* panel=[UIViewController new]; panel.view.backgroundColor=UIColor.systemBackgroundColor; text.translatesAutoresizingMaskIntoConstraints=NO; [panel.view addSubview:text];
+    [NSLayoutConstraint activateConstraints:@[[text.leadingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.leadingAnchor constant:16],[text.trailingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.trailingAnchor constant:-16],[text.topAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.topAnchor constant:16],[text.bottomAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.bottomAnchor constant:-64]]];
+    UIButton* copy=[UIButton buttonWithType:UIButtonTypeSystem]; [copy setTitle:@"Copy Log" forState:UIControlStateNormal]; copy.translatesAutoresizingMaskIntoConstraints=NO; [copy addAction:[UIAction actionWithHandler:^(UIAction* a){ UIPasteboard.generalPasteboard.string=text.text ?: @""; }] forControlEvents:UIControlEventTouchUpInside]; [panel.view addSubview:copy];
+    UIButton* close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"Close" forState:UIControlStateNormal]; close.translatesAutoresizingMaskIntoConstraints=NO; [close addAction:[UIAction actionWithHandler:^(UIAction* a){ [panel dismissViewControllerAnimated:YES completion:nil]; }] forControlEvents:UIControlEventTouchUpInside]; [panel.view addSubview:close];
+    [NSLayoutConstraint activateConstraints:@[[copy.leadingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.leadingAnchor constant:24],[copy.bottomAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.bottomAnchor constant:-16],[close.trailingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.trailingAnchor constant:-24],[close.bottomAnchor constraintEqualToAnchor:copy.bottomAnchor]]]; panel.modalPresentationStyle=UIModalPresentationFormSheet; [host presentViewController:panel animated:YES completion:nil];
 }
 - (void)showGraphicsPanel {
     if (!_game) return; UIViewController* host=[self gameplayPresenter]; if (!host || host.presentedViewController) return;
