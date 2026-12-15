@@ -380,3 +380,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - `SampPacketEvent` now surfaces verified RPC 179 model metadata and RPC 183 download URLs during active session decode.
 - `SampClientSession` now emits verified RPC 181/182 checksum requests and RPC 185 download-completed signaling, gated on connected/playing state and bounded to 32-bit checksums.
 - Native CTest remains 10/10. Asynchronous HTTP transport and custom character/world-object installation still require host resource-manager wiring; no packet layouts were guessed.
+
+## Automatic model request lifecycle (1ec2968)
+- Active `SampClientSession::poll()` now automatically emits verified RPC 181/182 checksum requests when RPC 179 metadata arrives. This connects server model registration to the existing resource URL/cache pipeline without inventing extra fields.
+- Native CTest remains 10/10. URL transport, checksum verification and final RPC 185 timing still require the host downloader/session resource manager; APK troubleshooting remains suspended.

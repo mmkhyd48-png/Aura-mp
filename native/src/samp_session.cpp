@@ -596,6 +596,10 @@ SampPacketEvent SampClientSession::poll(std::uint32_t timeout_ms) {
         if (decode_samp_player_spawn(event.rpc, next)) spawn_ = next;
         if (!legacy_transport_) connection_.send(SampSessionCodec::encode_ack(event.sequence));
         handle_spawn_rpc(event.rpc);
+        if (event.model_request) {
+            (void)send_model_file_request(event.model_request->dff_checksum, false);
+            (void)send_model_file_request(event.model_request->txd_checksum, true);
+        }
     }
     return event;
 }
