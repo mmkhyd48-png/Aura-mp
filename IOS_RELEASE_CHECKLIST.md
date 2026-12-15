@@ -38,3 +38,4 @@ shasum -a 256 AuraMP.ipa
 
 This Linux workspace cannot compile or sign an IPA; no IPA artifact is claimed.
 - Stress validation: the deterministic multiplayer fixture passes under ASan/UBSan leak detection. Non-sanitized RSS and sanitizer RSS are not directly comparable because sanitizer shadow memory inflates process usage.
+- Build readiness audit: verify Xcode target membership for `resource_transport.mm`, `mesh_preview_metal.mm` and Runner Swift sources; link MetalKit, AVFoundation and Network; use ARM64 `iphoneos` SDK on macOS Apple Silicon. Keep the unsigned workflow in `.github/workflows-draft` and activate manually only when Actions quota is available.
