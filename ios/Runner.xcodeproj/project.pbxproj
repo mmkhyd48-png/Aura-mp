@@ -18,6 +18,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A0A240000000000000000000 = {isa = PBXBuildFile; fileRef = A0A230000000000000000000; };
 		A0A240000000000000000001 = {isa = PBXBuildFile; fileRef = A0A230000000000000000001; };
+		A0A240000000000000000099 = {isa = PBXBuildFile; fileRef = A0A230000000000000000099; };
 		A0A240000000000000000002 = {isa = PBXBuildFile; fileRef = A0A230000000000000000002; };
 		A0A240000000000000000003 = {isa = PBXBuildFile; fileRef = A0A230000000000000000003; };
 		A0A240000000000000000004 = {isa = PBXBuildFile; fileRef = A0A230000000000000000004; };
@@ -88,6 +89,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A0A230000000000000000000 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Runner/ModelPreview.mm"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "../native/platform/ios/mesh_preview_metal.mm"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000099 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "../native/platform/ios/graphics_settings_panel.mm"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/renderware.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/mesh_preview.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/img_archive.cpp"; sourceTree = SOURCE_ROOT; };
@@ -177,6 +179,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				A0A230000000000000000000,
 				A0A230000000000000000001,
+				A0A230000000000000000099,
 				A0A230000000000000000002,
 				A0A230000000000000000004,
 				A0A230000000000000000005,
@@ -364,6 +367,7 @@
 			files = (
 				A0A240000000000000000000,
 				A0A240000000000000000001,
+				A0A240000000000000000099,
 				A0A240000000000000000002,
 				A0A240000000000000000004,
 				A0A240000000000000000005,
