@@ -40,11 +40,13 @@ struct SampObjectUpdate { std::uint16_t id=0; std::int32_t model=0; std::array<f
 struct SampCheckpointUpdate { bool race=false; std::uint8_t type=0; std::array<float,3> position{}, next_position{}; float size=0; };
 struct SampPickupUpdate { std::int32_t id=0, model=0, type=0; std::array<float,3> position{}; };
 struct SampMapIconUpdate { std::uint8_t id=0, type=0; std::array<float,3> position{}; std::uint32_t colour=0; };
+struct SampCameraUpdate { std::array<float,3> position{}, target{}; std::uint8_t cut=0; std::int32_t time=0; bool position_set=false; };
 bool decode_samp_checkpoint(const SampRpcMessage& rpc, SampCheckpointUpdate& update);
 bool decode_samp_pickup(const SampRpcMessage& rpc, SampPickupUpdate& update);
 bool decode_samp_pickup_destroy(const SampRpcMessage& rpc, std::int32_t& id);
 bool decode_samp_map_icon(const SampRpcMessage& rpc, SampMapIconUpdate& update);
 bool decode_samp_map_icon_remove(const SampRpcMessage& rpc, std::uint8_t& id);
+bool decode_samp_camera(const SampRpcMessage& rpc, SampCameraUpdate& update);
 bool decode_samp_object(const SampRpcMessage& rpc, SampObjectUpdate& object);
 bool decode_samp_object_id(const SampRpcMessage& rpc, std::uint16_t& id);
 bool decode_samp_object_transform(const SampRpcMessage& rpc, std::uint16_t& id, std::array<float,3>& value);

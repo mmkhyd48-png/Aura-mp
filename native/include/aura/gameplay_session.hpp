@@ -338,6 +338,13 @@ public:
             std::int32_t pickup_id=0; if (decode_samp_pickup_destroy(event.rpc,pickup_id)) files_.world().remove_pickup(pickup_id);
             SampMapIconUpdate icon; if (decode_samp_map_icon(event.rpc, icon)) files_.world().set_map_icon({icon.id, icon.type, {icon.position[0], icon.position[1], icon.position[2]}, icon.colour, true});
             std::uint8_t icon_id=0; if (decode_samp_map_icon_remove(event.rpc, icon_id)) files_.world().remove_map_icon(icon_id);
+            SampCameraUpdate camera;
+            if (decode_samp_camera(event.rpc, camera)) {
+                auto copy3 = [](std::array<double,3>& dst, const std::array<float,3>& src) { for (unsigned i=0;i<3;++i) dst[i]=src[i]; };
+                if (event.rpc.id == 157) copy3(camera_position_, camera.position);
+                else if (event.rpc.id == 158) { copy3(camera_target_, camera.target); set_camera_override({camera_position_, camera_target_, {0,0,1}, 70, 0.1, 1000}, camera.cut != 0); }
+                else if (event.rpc.id == 82) { if (camera.position_set) copy3(camera_position_, camera.position); copy3(camera_target_, camera.target); set_camera_override({camera_position_, camera_target_, {0,0,1}, 70, 0.1, 1000}, camera.cut == 0); }
+            } else if (event.rpc.id == 162) clear_camera_override();
         }
         if (event.movement) {
             const auto& sync = *event.movement;
@@ -499,6 +506,8 @@ private:
     std::uint8_t local_health_ = 100, local_armour_ = 0;
     std::uint32_t local_money_ = 0;
     bool local_dead_ = false;
+    std::array<double,3> camera_position_{0,0,3};
+    std::array<double,3> camera_target_{0,0,0};
     std::unordered_map<std::uint16_t, SampObjectUpdate> network_objects_;
     std::unordered_set<std::int32_t> standard_model_attempted_;
 

@@ -409,6 +409,10 @@ int main() {
         std::vector<std::uint8_t> icon(18); icon[0]=4; std::memcpy(icon.data()+1,xyz,12); icon[13]=22; std::uint32_t colour=0xff00ffffu; std::memcpy(icon.data()+14,&colour,4); aura::SampMapIconUpdate map{};
         check(aura::decode_samp_map_icon({56,icon}, map) && map.id==4 && map.type==22);
         check(!aura::decode_samp_map_icon({56,std::vector<std::uint8_t>(17)}, map));
+        aura::SampCameraUpdate camera{}; std::vector<std::uint8_t> cam(12); std::memcpy(cam.data(),xyz,12);
+        check(aura::decode_samp_camera({157,cam}, camera) && camera.position[0] == 1);
+        cam.push_back(2); check(aura::decode_samp_camera({158,cam}, camera) && camera.cut == 2);
+        check(!aura::decode_samp_camera({158,std::vector<std::uint8_t>(12)}, camera));
     }
     close(server);
     check(!connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0, 50));

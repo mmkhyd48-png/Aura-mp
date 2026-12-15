@@ -218,6 +218,12 @@ bool decode_samp_map_icon(const SampRpcMessage& rpc, SampMapIconUpdate& u) {
     return std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);}) && u.type < 64;
 }
 bool decode_samp_map_icon_remove(const SampRpcMessage& rpc, std::uint8_t& id) { if (rpc.id != 57 || rpc.payload.size()!=1) return false; id=rpc.payload[0]; return true; }
+bool decode_samp_camera(const SampRpcMessage& rpc, SampCameraUpdate& u) {
+    if (rpc.id == 157 && rpc.payload.size()==12) { u={}; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,i*4); return true; }
+    if (rpc.id == 158 && rpc.payload.size()==13) { u={}; for(unsigned i=0;i<3;++i) u.target[i]=get_float(rpc.payload,i*4); u.cut=rpc.payload[12]; return true; }
+    if (rpc.id == 82 && rpc.payload.size()==33) { u={}; u.position_set=(rpc.payload[0]&1)!=0; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,1+i*4); for(unsigned i=0;i<3;++i) u.target[i]=get_float(rpc.payload,13+i*4); u.time=static_cast<std::int32_t>(get_u32(rpc.payload,25)); u.cut=static_cast<std::uint8_t>(get_u32(rpc.payload,29)); return u.time>=0 && u.time<=600000; }
+    return false;
+}
 bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     if (rpc.id != 99 || rpc.payload.size() != 42) return false;
     o.id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)o.position[i]=get_float(rpc.payload,2+i*4);
