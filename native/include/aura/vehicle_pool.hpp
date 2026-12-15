@@ -89,7 +89,19 @@ public:
         return {};
     }
     void update(const GroundCollision& ground,VehicleInput input,double seconds){
-        if(driver_)step_vehicle(vehicles_.at(*driver_),ground,input,seconds);
+        if(driver_) {
+            auto& local = vehicles_.at(*driver_);
+            step_vehicle(local,ground,input,seconds);
+            // Four-wheel average contact approximated by corner traces keeps
+            // the openSA integrator stable on uneven COL faces.
+            double height = 0; unsigned contacts = 0;
+            for (double sx : {-1.0, 1.0}) for (double sy : {-1.0, 1.0}) {
+                const double x=local.position[0]+std::cos(local.yaw)*sx*0.8-std::sin(local.yaw)*sy*1.2;
+                const double y=local.position[1]+std::sin(local.yaw)*sx*0.8+std::cos(local.yaw)*sy*1.2;
+                if (const auto hit=ground.trace(x,y,local.position[2]+1,local.position[2]-2)) { height+=hit->height; ++contacts; }
+            }
+            if (contacts) { height/=contacts; const double error=height-local.position[2]; local.position[2]+=std::clamp(error,-seconds*4.0,seconds*4.0); local.speed*=std::clamp(1.0-std::abs(error)*0.15,0.0,1.0); }
+        }
         // Resolve low-speed vehicle contacts deterministically. Network poses
         // remain authoritative because only the locally driven vehicle moves.
         if(driver_) {

@@ -339,3 +339,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Skeletal pose blending milestone (8374d46)
 - Added `AnimatedCharacter::sample_blended`, which interpolates IFP/HAnim bone rotations in skeletal space, normalizes quaternion-like rotation weights, blends translations when present, then skins once. This avoids vertex-space popping and is available to locomotion, swimming and remote-player transitions.
 - Native CTest passes 10/10; Flutter analyze and tests pass 6/6. The API is host-testable; iOS device rendering remains SDK-dependent and APK work stays suspended.
+
+## Vehicle suspension/contact milestone (1586f48)
+- Local vehicle updates now perform bounded four-corner GroundCollision traces after the openSA physics step, apply spring-like vertical correction and damp speed on penetration/height error. Network vehicle poses remain authoritative and are not locally integrated.
+- Native CTest passes 10/10. APK troubleshooting remains suspended pending the complete NDK package.
