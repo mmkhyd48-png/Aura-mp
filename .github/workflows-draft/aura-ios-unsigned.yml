@@ -20,7 +20,11 @@ jobs:
           fetch-depth: 1
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version | tee build-xcode-version.log
+          xcrun --sdk iphoneos --show-sdk-version | tee build-ios-sdk-version.log
+          test "$(uname -m)" = arm64
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -29,10 +33,12 @@ jobs:
           cache: true
 
       - name: Resolve Flutter dependencies
-        run: flutter pub get
+        run: |
+          flutter --version | tee build-flutter-version.log
+          flutter pub get 2>&1 | tee build-flutter-pub.log
 
-      - name: Build unsigned Flutter iOS framework
-        run: flutter build ios --release --no-codesign
+      - name: Generate Flutter iOS configuration
+        run: flutter build ios --release --no-codesign --config-only 2>&1 | tee build-flutter-config.log
 
       - name: Archive ARM64 device app
         run: |
@@ -45,7 +51,7 @@ jobs:
             -archivePath "$PWD/build/AuraMP.xcarchive" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            archive
+            archive 2>&1 | tee build-xcode-archive.log
 
       - name: Package unsigned IPA
         run: |
@@ -53,7 +59,7 @@ jobs:
           rm -rf build/ipa-root
           mkdir -p build/ipa-root/Payload
           cp -R build/AuraMP.xcarchive/Products/Applications/Runner.app build/ipa-root/Payload/
-          (cd build/ipa-root && ditto -c -k --sequesterRsrc --keepParent Payload ../export/Runner.ipa)
+          (cd build/ipa-root && ditto -c -k --sequesterRsrc --keepParent Payload ../export/Runner.ipa) 2>&1 | tee build-ipa-package.log
 
       - name: Verify ARM64 Mach-O and package
         run: |
@@ -71,4 +77,5 @@ jobs:
           path: |
             build/export/Runner.ipa
             build/export/Runner.ipa.sha256
+            build-*.log
           if-no-files-found: error
