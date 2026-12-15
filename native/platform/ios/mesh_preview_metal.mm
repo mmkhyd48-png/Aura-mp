@@ -216,6 +216,9 @@ static void previewError(NSError** error, NSString* message) {
     _last = std::chrono::steady_clock::now();
     self.enableSetNeedsDisplay = NO;
     NSUserDefaults* prefs = NSUserDefaults.standardUserDefaults;
+    if (![prefs objectForKey:@"AuraTargetFPS"]) [prefs setInteger:60 forKey:@"AuraTargetFPS"];
+    if (![prefs objectForKey:@"AuraGraphicsQuality"]) [prefs setInteger:1 forKey:@"AuraGraphicsQuality"];
+    if (![prefs objectForKey:@"AuraRenderScale"]) [prefs setDouble:.85 forKey:@"AuraRenderScale"];
     NSInteger fps = [prefs integerForKey:@"AuraTargetFPS"];
     if (fps != 30 && fps != 60) fps = 60;
     self.preferredFramesPerSecond = fps;

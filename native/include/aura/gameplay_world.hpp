@@ -40,7 +40,7 @@ public:
             !std::isfinite(settings.draw_distance) || settings.draw_distance < 32 || settings.draw_distance > 1000 ||
             (settings.target_fps != 30 && settings.target_fps != 60)) throw std::invalid_argument("Invalid graphics settings");
         if (settings.quality != GraphicsQuality::custom) {
-            const double scale = settings.quality == GraphicsQuality::low ? .65 : settings.quality == GraphicsQuality::medium ? .8 : 1.0;
+            const double scale = settings.quality == GraphicsQuality::low ? .65 : settings.quality == GraphicsQuality::medium ? .85 : 1.0;
             settings.render_scale = scale;
             settings.draw_distance = settings.quality == GraphicsQuality::low ? 90 : settings.quality == GraphicsQuality::medium ? 150 : 300;
         }
