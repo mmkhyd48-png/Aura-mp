@@ -7,6 +7,8 @@ namespace aura {
 class VehiclePool {
 public:
     using Id=std::uint32_t;
+    enum class Transition : std::uint8_t { none, entering, seated, exiting };
+    Transition transition() const noexcept { return transition_; }
     void spawn(Id id,VehicleState state) {
         if(!id||vehicles_.size()>=256||vehicles_.count(id)||
            !std::isfinite(state.yaw)||!std::isfinite(state.speed)||
@@ -23,6 +25,7 @@ public:
         if (driver_ == id) driver_.reset();
         forget_passenger(id);
         vehicles_.erase(id);
+        if (!driver_ && !passenger_) transition_=Transition::none;
     }
     void select_driver(std::optional<Id> id) {
         if (!id || vehicles_.count(*id)) driver_ = id;
@@ -36,7 +39,7 @@ public:
             if (distance < nearest && std::abs(item.second.speed) < 1) { nearest = distance; candidate = item.first; }
         }
         if (!candidate) return false;
-        passenger_ = *candidate; passenger_seat_ = std::clamp<std::uint8_t>(seat, 1, 3); return true;
+        passenger_ = *candidate; passenger_seat_ = std::clamp<std::uint8_t>(seat, 1, 3); transition_=Transition::entering; transition_time_=0; return true;
     }
     std::optional<Id> passenger() const { return passenger_; }
     std::uint8_t passenger_seat() const { return passenger_seat_; }
@@ -47,7 +50,7 @@ public:
         const auto c=std::cos(v.yaw), s=std::sin(v.yaw);
         return std::array<double,3>{v.position[0]+c*o[1]-s*o[0],v.position[1]+s*o[1]+c*o[0],v.position[2]+o[2]};
     }
-    void exit_passenger() { passenger_.reset(); passenger_seat_ = 0; }
+    void exit_passenger() { if (passenger_) { transition_=Transition::exiting; transition_time_=0; } passenger_.reset(); passenger_seat_ = 0; }
     bool set_remote_pose(Id id, const std::array<double, 3>& position, double heading) {
         auto found = vehicles_.find(id);
         if (driver_ == id || found == vehicles_.end()) return false;
@@ -72,6 +75,7 @@ public:
             }
         }
         driver_=candidate;
+        if (driver_) { transition_=Transition::entering; transition_time_=0; }
         return driver_.has_value();
     }
     std::optional<WalkerState> exit(const GroundCollision& ground) {
@@ -83,13 +87,17 @@ public:
             const double y=v.position[1]+side*2*std::cos(v.yaw);
             const auto floor=ground.trace(x,y,v.position[2]+1,v.position[2]-2);
             if(floor&&floor->normal[2]>=0.65){
-                driver_.reset();
+                driver_.reset(); transition_=Transition::exiting; transition_time_=0;
                 return WalkerState{{x,y,floor->height},0,true};
             }
         }
         return {};
     }
     void update(const GroundCollision& ground,VehicleInput input,double seconds){
+        if (transition_ != Transition::none) {
+            transition_time_ += seconds;
+            if (transition_time_ >= 0.25) transition_ = (transition_ == Transition::entering) ? Transition::seated : Transition::none;
+        }
         if(driver_) {
             auto& local = vehicles_.at(*driver_);
             step_vehicle(local,ground,input,seconds);
@@ -139,5 +147,7 @@ private:
     std::optional<Id> driver_;
     std::optional<Id> passenger_;
     std::uint8_t passenger_seat_ = 0;
+    Transition transition_ = Transition::none;
+    double transition_time_ = 0;
 };
 }
