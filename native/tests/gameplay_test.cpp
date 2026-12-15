@@ -81,7 +81,9 @@ int main() {
     world.set_interior(1); check(world.interior() == 1);
     world.set_virtual_world(42); check(world.virtual_world() == 42);
     GameplayCheckpoint checkpoint; checkpoint.active = true; checkpoint.position = {1,2,3}; checkpoint.size = {4,5,6};
-    world.set_checkpoint(checkpoint); check(world.checkpoint().has_value());
+    world.set_checkpoint(checkpoint); check(world.checkpoint().has_value() && world.checkpoint_at_player());
+    world.set_pickup({9, 1240, 1, {0.5, 0.5, 0}}); check(world.pickup_at_player().value() == 9);
+    world.remove_pickup(9); check(!world.pickup_at_player());
     world.set_map_icon({3, 1, {2, 3, 0}, 0xffffffffu, true});
     check(world.map_icons().count(3) == 1); world.remove_map_icon(3); check(world.map_icons().empty());
     world.clear_checkpoint();

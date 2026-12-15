@@ -97,6 +97,17 @@ public:
     void set_pickup(GameplayPickup pickup) { if (pickup.id >= 0 && pickup.id < 4096) pickups_[pickup.id] = pickup; }
     void remove_pickup(std::int32_t id) noexcept { pickups_.erase(id); }
     const std::map<std::int32_t,GameplayPickup>& pickups() const noexcept { return pickups_; }
+    std::optional<std::int32_t> pickup_at_player(double radius = 1.5) const {
+        if (!std::isfinite(radius) || radius <= 0) return std::nullopt;
+        const auto p = controller_.walker().feet;
+        for (const auto& [id, pickup] : pickups_) if (std::hypot(pickup.position[0]-p[0], pickup.position[1]-p[1]) <= radius) return id;
+        return std::nullopt;
+    }
+    bool checkpoint_at_player() const {
+        if (!checkpoint_ || !checkpoint_->active) return false;
+        const auto p = controller_.walker().feet;
+        return std::hypot(checkpoint_->position[0]-p[0], checkpoint_->position[1]-p[1]) <= std::max(1.0, checkpoint_->size[0]);
+    }
 
     void update(GameplayInput input, double seconds) {
         if(input.enter_exit)toggle_vehicle();
@@ -357,7 +368,14 @@ public:
                 result.batches.push_back({texture, {x-s,y-s,z,1,0,0,1,0, x+s,y-s,z,1,1,0,1, x,y+s,z,1,.5f,1,1,0}});
             };
             if (checkpoint_) marker(checkpoint_->position[0], checkpoint_->position[1], checkpoint_->size[0], 0.04f);
-            for (const auto& [id, pickup] : pickups_) marker(pickup.position[0], pickup.position[1], 1.0, 0.035f);
+            for (const auto& [id, pickup] : pickups_) {
+                const auto* asset = window_.find_model_asset(pickup.model);
+                if (asset && !asset->scene.atomics.empty() && asset->scene.atomics.front().mesh < asset->scene.meshes.size()) {
+                    const auto& atomic = asset->scene.atomics.front();
+                    append_character_preview(result, character_preview(asset->scene.meshes[atomic.mesh], asset->textures,
+                        pickup.position, 0.0, camera));
+                } else marker(pickup.position[0], pickup.position[1], 1.0, 0.035f);
+            }
         }
         return result;
     }
