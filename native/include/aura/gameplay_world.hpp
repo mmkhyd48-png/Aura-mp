@@ -344,6 +344,21 @@ public:
                     ambient_mesh, character_textures_, agent.position, 0.0, camera));
             }
         }
+        // Checkpoints and pickups use a bounded, renderer-neutral marker mesh;
+        // model-backed pickup replacement can still be added through the
+        // existing network object model registry without changing this path.
+        if (checkpoint_ || !pickups_.empty()) {
+            if (result.textures.empty()) result.textures.push_back(rw::Texture{"__gameplay_markers",1,1,{255,255,255,255}});
+            const auto texture = result.textures.size()-1;
+            auto marker = [&](double px, double py, double scale, float z) {
+                const float x = static_cast<float>((px-camera.eye[0]) / std::max(1.0, limits_.radius));
+                const float y = static_cast<float>((py-camera.eye[1]) / std::max(1.0, limits_.radius));
+                const float s = static_cast<float>(std::clamp(scale / std::max(1.0, limits_.radius), 0.01, 0.15));
+                result.batches.push_back({texture, {x-s,y-s,z,1,0,0,1,0, x+s,y-s,z,1,1,0,1, x,y+s,z,1,.5f,1,1,0}});
+            };
+            if (checkpoint_) marker(checkpoint_->position[0], checkpoint_->position[1], checkpoint_->size[0], 0.04f);
+            for (const auto& [id, pickup] : pickups_) marker(pickup.position[0], pickup.position[1], 1.0, 0.035f);
+        }
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }

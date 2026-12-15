@@ -84,6 +84,7 @@ int main() {
     world.set_checkpoint(checkpoint); check(world.checkpoint().has_value());
     world.set_map_icon({3, 1, {2, 3, 0}, 0xffffffffu, true});
     check(world.map_icons().count(3) == 1); world.remove_map_icon(3); check(world.map_icons().empty());
+    world.clear_checkpoint();
     world.set_interior(0);
     world.update({0,1,0,false},0.1);
     check(near(world.walker().feet[0],0.35));
