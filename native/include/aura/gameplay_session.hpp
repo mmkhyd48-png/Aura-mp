@@ -524,7 +524,7 @@ private:
             try {
                 constexpr double radians_per_degree = 0.017453292519943295;
                 files_.stream_vehicle(stream.id, static_cast<int>(stream.model),
-                                      {stream.position, stream.heading * radians_per_degree});
+                                      [&] { VehicleState state; state.position=stream.position; state.yaw=stream.heading*radians_per_degree; state.colour1=stream.colour1; state.colour2=stream.colour2; state.paintjob=stream.paintjob; state.door_damage=stream.door_damage; state.panel_damage=stream.panel_damage; state.light_damage=stream.light_damage; state.tyre_damage=stream.tyre_damage; state.siren=stream.siren; state.body_colour1=stream.body_colour1; state.body_colour2=stream.body_colour2; state.speed=0; return state; }());
                 vehicle_health_[stream.id] = stream.health;
             } catch (const std::runtime_error&) {
                 vehicle_health_.erase(stream.id);
