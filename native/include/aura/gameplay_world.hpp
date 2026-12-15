@@ -187,6 +187,7 @@ public:
         if(changed){
             transition_from_=std::move(outgoing);
             animation_time_=0;
+            transition_duration_ = (next.locomotion()==Locomotion::swimming || next.locomotion()==Locomotion::airborne) ? 0.22 : 0.14;
         }else{
             animation_time_+=seconds;
             if(animation_time_>=transition_duration_)transition_from_.reset();
@@ -502,7 +503,7 @@ private:
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
     double animation_time_=0;
-    static constexpr double transition_duration_=0.15;
+    double transition_duration_=0.14;
     std::optional<rw::Mesh> transition_from_;
     std::vector<rw::Texture> character_textures_;
     std::vector<RemotePlayer> remote_players_;
