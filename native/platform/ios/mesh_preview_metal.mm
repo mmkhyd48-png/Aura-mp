@@ -215,7 +215,19 @@ static void previewError(NSError** error, NSString* message) {
     _game->set_resource_transport(_resourceTransport.get());
     _last = std::chrono::steady_clock::now();
     self.enableSetNeedsDisplay = NO;
-    self.preferredFramesPerSecond = 30;
+    NSUserDefaults* prefs = NSUserDefaults.standardUserDefaults;
+    NSInteger fps = [prefs integerForKey:@"AuraTargetFPS"];
+    if (fps != 30 && fps != 60) fps = 60;
+    self.preferredFramesPerSecond = fps;
+    aura::GraphicsSettings graphics;
+    NSInteger quality = [prefs integerForKey:@"AuraGraphicsQuality"];
+    graphics.quality = quality == 0 ? aura::GraphicsQuality::low : quality == 2 ? aura::GraphicsQuality::high : quality == 3 ? aura::GraphicsQuality::custom : aura::GraphicsQuality::medium;
+    graphics.target_fps = static_cast<unsigned>(fps);
+    if (graphics.quality == aura::GraphicsQuality::custom) {
+        graphics.render_scale = std::clamp([prefs doubleForKey:@"AuraRenderScale"], .5, 1.0);
+        graphics.draw_distance = std::clamp([prefs doubleForKey:@"AuraDrawDistance"], 32.0, 1000.0);
+    }
+    _game->set_graphics_settings(graphics);
 #if TARGET_OS_IOS
     // The source node pulls PCM from the shared openSA decoder once a host has
     // loaded/opened a radio track; no platform-specific decoder is duplicated.
