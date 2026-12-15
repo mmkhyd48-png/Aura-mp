@@ -1,15 +1,80 @@
 #import <Foundation/Foundation.h>
+#include "resource_transport.hpp"
+#include <atomic>
+#include <mutex>
+#include <unordered_map>
+#include <fstream>
+#include <vector>
 
-// NSURLSession adapter for the shared ResourceTransport contract. The bridge
-// is intentionally isolated from RakNet/render threads; native host wiring can
-// forward completion to the C++ callback and atomically rename the .part file.
+namespace {
+static constexpr std::uint32_t kMaxResourceSize = 64u * 1024u * 1024u;
+
 @interface AuraResourceDownload : NSObject<NSURLSessionDownloadDelegate>
 @property(nonatomic, copy) void (^completion)(NSURL*, NSError*);
+@property(nonatomic, copy) NSURL* destination;
 @end
 @implementation AuraResourceDownload
 - (void)URLSession:(NSURLSession*)session downloadTask:(NSURLSessionDownloadTask*)task
- didFinishDownloadingToURL:(NSURL*)location { if (self.completion) self.completion(location, nil); }
+ didFinishDownloadingToURL:(NSURL*)location {
+    NSError* error = nil;
+    [[NSFileManager defaultManager] removeItemAtURL:self.destination error:nil];
+    if (![[NSFileManager defaultManager] moveItemAtURL:location toURL:self.destination error:&error]) {
+        if (self.completion) self.completion(nil, error);
+        return;
+    }
+    if (self.completion) self.completion(self.destination, nil);
+}
 - (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task didCompleteWithError:(NSError*)error {
     if (error && self.completion) self.completion(nil, error);
 }
 @end
+
+class IosResourceTransport final : public aura::ResourceTransport {
+public:
+    IosResourceTransport() = default;
+    ~IosResourceTransport() override { cancel_all(); }
+    std::uint64_t fetch(aura::ResourceRequest request, Completion completion) override {
+        if (request.url.empty() || request.expected_size > kMaxResourceSize || !completion) return 0;
+        NSURL* url = [NSURL URLWithString:[NSString stringWithUTF8String:request.url.c_str()]];
+        if (!url || !url.scheme || !url.host) return 0;
+        const auto token = _next.fetch_add(1);
+        NSString* name = [NSString stringWithFormat:@"aura-%llu.part", (unsigned long long)token];
+        NSURL* destination = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
+        NSMutableURLRequest* http = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0];
+        AuraResourceDownload* delegate = [AuraResourceDownload new];
+        delegate.destination = destination;
+        __weak IosResourceTransport* weakSelf = this;
+        delegate.completion = ^(NSURL* file, NSError* error) {
+            IosResourceTransport* self = weakSelf;
+            if (!self) return;
+            aura::ResourceResult result;
+            if (file && !error) {
+                std::ifstream input(file.path.UTF8String, std::ios::binary | std::ios::ate);
+                const auto end = input.tellg();
+                if (end > 0 && static_cast<std::uint64_t>(end) <= kMaxResourceSize) {
+                    const auto size = static_cast<std::size_t>(end); input.seekg(0);
+                    std::vector<std::uint8_t> bytes(size); input.read((char*)bytes.data(), (std::streamsize)size);
+                    result.ok = static_cast<bool>(input) && (!request.expected_size || request.expected_size == size);
+                    result.size = static_cast<std::uint32_t>(size); result.checksum = aura::resource_crc32(bytes.data(), size);
+                    result.path = file.path.UTF8String ?: "";
+                }
+            }
+            self->finish(token, std::move(completion), std::move(result));
+        };
+        NSOperationQueue* queue = [[NSOperationQueue alloc] init]; queue.maxConcurrentOperationCount = 1;
+        NSURLSession* session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.defaultSessionConfiguration delegate:delegate delegateQueue:queue];
+        NSURLSessionDownloadTask* task = [session downloadTaskWithRequest:http];
+        { std::lock_guard<std::mutex> lock(_mutex); _sessions[token] = session; _delegates[token] = delegate; _tasks[token] = task; _callbacks[token] = std::move(completion); }
+        [task resume];
+        return token;
+    }
+    void cancel(std::uint64_t token) override { std::lock_guard<std::mutex> lock(_mutex); auto it=_tasks.find(token); if(it!=_tasks.end()){[it->second cancel]; _tasks.erase(it);} _delegates.erase(token); _callbacks.erase(token); }
+private:
+    void finish(std::uint64_t token, Completion cb, aura::ResourceResult result) { { std::lock_guard<std::mutex> lock(_mutex); [_sessions[token] invalidateAndCancel]; _sessions.erase(token); _tasks.erase(token); _delegates.erase(token); _callbacks.erase(token); } if (cb) cb(std::move(result)); }
+    void cancel_all() { std::lock_guard<std::mutex> lock(_mutex); for(auto& p:_tasks)[p.second cancel]; for(auto& p:_sessions)[p.second invalidateAndCancel]; _sessions.clear(); _tasks.clear(); _delegates.clear(); _callbacks.clear(); }
+    std::atomic<std::uint64_t> _next{1}; std::mutex _mutex;
+    std::unordered_map<std::uint64_t, NSURLSession*> _sessions;
+    std::unordered_map<std::uint64_t, NSURLSessionDownloadTask*> _tasks; std::unordered_map<std::uint64_t, AuraResourceDownload*> _delegates; std::unordered_map<std::uint64_t, Completion> _callbacks;
+};
+}
+namespace aura { std::unique_ptr<ResourceTransport> make_ios_resource_transport() { return std::make_unique<IosResourceTransport>(); } }

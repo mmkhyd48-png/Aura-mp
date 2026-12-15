@@ -13,9 +13,11 @@
 #include <cstring>
 #include "aura/gameplay_session.hpp"
 #include "aura/control_layout.hpp"
+#include "resource_transport.hpp"
 
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
     std::unique_ptr<aura::GameplaySession> _game;
+    std::unique_ptr<aura::ResourceTransport> _resourceTransport;
 #if TARGET_OS_IOS
     UITouch* __weak _moveTouch;
     UITouch* __weak _lookTouch;
@@ -162,6 +164,8 @@ static void previewError(NSError** error, NSString* message) {
 
 - (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game {
     _game = std::move(game);
+    _resourceTransport = aura::make_ios_resource_transport();
+    _game->set_resource_transport(_resourceTransport.get());
     _last = std::chrono::steady_clock::now();
     self.enableSetNeedsDisplay = NO;
     self.preferredFramesPerSecond = 30;
@@ -447,6 +451,11 @@ static void previewError(NSError** error, NSString* message) {
             _game->tick(std::chrono::duration<double>(now - _last).count());
             _last = now;
 #if TARGET_OS_IOS
+            if (_resourceTransport) {
+                NSArray* paths = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
+                NSString* cache = paths.firstObject ? [paths.firstObject stringByAppendingPathComponent:@"aura-models"] : NSTemporaryDirectory();
+                _game->install_resource_results(cache.UTF8String ?: "");
+            }
             if (_networkHud && now >= _nextHudUpdate) {
                 _nextHudUpdate = now + std::chrono::milliseconds(250);
                 for (int i = 0; i < 8; ++i) {
@@ -581,6 +590,8 @@ static void previewError(NSError** error, NSString* message) {
     _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2304 : label.tag), player);
 }
 - (void)dealloc {
+    if (_game) _game->disconnect_samp();
+    _resourceTransport.reset();
     [_audioEngine stop];
 }
 @end

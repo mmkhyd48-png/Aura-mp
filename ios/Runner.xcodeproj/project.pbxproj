@@ -42,6 +42,7 @@
 		A0A240000000000000000023 = {isa = PBXBuildFile; fileRef = A0A230000000000000000023; };
 		A0A240000000000000000024 = {isa = PBXBuildFile; fileRef = A0A230000000000000000024; };
 		A0A240000000000000000025 = {isa = PBXBuildFile; fileRef = A0A230000000000000000025; };
+		A0A240000000000000000026 = {isa = PBXBuildFile; fileRef = A0A230000000000000000026; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -111,6 +112,7 @@
 		A0A230000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/RadioStream.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000024 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/AudioBank.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000025 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_legacy.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "../native/platform/ios/resource_transport.mm"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,6 +199,7 @@
 				A0A230000000000000000023,
 				A0A230000000000000000024,
 				A0A230000000000000000025,
+				A0A230000000000000000026,
 				A0A230000000000000000008,
 				A0A230000000000000000003,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
@@ -383,6 +386,7 @@
 				A0A240000000000000000023,
 				A0A240000000000000000024,
 				A0A240000000000000000025,
+				A0A240000000000000000026,
 				A0A240000000000000000008,
 				A0A240000000000000000003,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
