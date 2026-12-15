@@ -90,6 +90,23 @@ bool GroundCollision::append(rw::Bytes col, const WorldObject& object) {
     index_dirty_=true;
     return true;
 }
+bool GroundCollision::append_dynamic(std::uint16_t id, rw::Bytes col, const WorldObject& object) {
+    if (id == 0 || dynamic_faces_.size() >= 512) return false;
+    if (!static_sealed_) { static_faces_ = faces_; static_sealed_ = true; }
+    const auto before = faces_.size();
+    if (!append(col, object)) return false;
+    dynamic_faces_[id] = std::vector<CollisionFace>(faces_.begin()+before, faces_.end());
+    faces_.resize(before); faces_ = static_faces_;
+    for (const auto& [key, faces] : dynamic_faces_) faces_.insert(faces_.end(), faces.begin(), faces.end());
+    index_dirty_ = true; return true;
+}
+void GroundCollision::remove_dynamic(std::uint16_t id) {
+    if (!dynamic_faces_.erase(id)) return;
+    faces_ = static_faces_;
+    for (const auto& [key, faces] : dynamic_faces_) faces_.insert(faces_.end(), faces.begin(), faces.end());
+    index_dirty_ = true;
+}
+void GroundCollision::clear_dynamic() { if (dynamic_faces_.empty()) return; dynamic_faces_.clear(); faces_=static_faces_; index_dirty_=true; }
 
 std::optional<GroundHit> GroundCollision::trace(double x, double y, double top, double bottom) const {
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(top) ||

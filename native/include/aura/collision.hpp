@@ -2,6 +2,7 @@
 #include "aura/world.hpp"
 #include <optional>
 #include <unordered_map>
+#include <map>
 
 namespace aura {
 struct CollisionFace {
@@ -20,6 +21,9 @@ public:
     // Import transformed COL2/3/4 triangle meshes for one placement model.
     // Returns false when the selected record has no indexed triangles.
     bool append(rw::Bytes col, const WorldObject& object);
+    bool append_dynamic(std::uint16_t id, rw::Bytes col, const WorldObject& object);
+    void remove_dynamic(std::uint16_t id);
+    void clear_dynamic();
     // Finds the highest triangle under the query, within the given vertical interval.
     std::optional<GroundHit> trace(double x, double y, double top, double bottom) const;
     // Resolve a bounded horizontal capsule against steep COL faces. The
@@ -31,6 +35,9 @@ private:
     mutable std::unordered_map<std::uint64_t,std::vector<std::size_t>> cells_;
     mutable std::vector<std::size_t> broad_;
     mutable bool index_dirty_=true;
+    std::vector<CollisionFace> static_faces_;
+    std::map<std::uint16_t, std::vector<CollisionFace>> dynamic_faces_;
+    bool static_sealed_=false;
     void rebuild_index() const;
 };
 struct WalkerState {
