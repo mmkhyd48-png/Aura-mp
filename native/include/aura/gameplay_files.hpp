@@ -50,6 +50,7 @@ public:
         if (cols.empty() || cols.size()>32 || interior>255 ||
             !std::all_of(spawn.begin(),spawn.end(),[](double v){return std::isfinite(v);}))
             throw std::runtime_error("Invalid gameplay spawn or collision inputs");
+        collision_paths_ = cols;
         if (!handling.empty() && !handling_cfg_.load(handling))
             throw std::runtime_error("Malformed handling.cfg");
         const auto definitions=read(ide,16*1024*1024);
@@ -219,6 +220,15 @@ public:
         }
         return false;
     }
+    bool load_standard_object_collision(std::uint16_t object_id, int model_id, const std::array<float,3>& position, const std::array<float,3>& rotation) {
+        const auto names = standard_object_model(model_id); if (!names) return false;
+        WorldObject object{model_id, 0, -1, names->first, names->second, 0, {{{1,0,0},{0,1,0},{0,0,1},{position[0],position[1],position[2]}}}};
+        const auto yaw = rotation[2]; object.world[0] = {std::cos(yaw), std::sin(yaw), 0}; object.world[1] = {-std::sin(yaw), std::cos(yaw), 0};
+        for (const auto& path : collision_paths_) { auto bytes=read(path,32*1024*1024); if (world_->append_dynamic_collision(object_id,{bytes.data(),bytes.size()},object)) return true; }
+        return false;
+    }
+    void remove_dynamic_collision(std::uint16_t id) { world_->remove_dynamic_collision(id); }
+    void clear_dynamic_collision() { world_->clear_dynamic_collision(); }
     static std::unique_ptr<GameplayFiles> discover(const std::string& root,
         std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
         const auto paths = discover_game_assets(root);
@@ -301,6 +311,7 @@ private:
     std::vector<std::unique_ptr<ImgArchive>> indexes_;
     HandlingCfg handling_cfg_;
     sa::IdeDb vehicle_definitions_;
+    std::vector<std::string> collision_paths_;
     std::unique_ptr<GameplayWorld> world_;
     EnvironmentData environment_;
 };

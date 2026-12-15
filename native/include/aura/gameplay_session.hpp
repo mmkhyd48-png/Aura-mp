@@ -295,13 +295,14 @@ public:
                 request_resource(std::move(request));
             }
             SampObjectUpdate object;
-            if (decode_samp_object(event.rpc, object)) network_objects_[object.id] = object;
-            if (decode_samp_object_move(event.rpc, object)) network_objects_[object.id] = object;
+            if (decode_samp_object(event.rpc, object)) { network_objects_[object.id] = object; (void)files_.load_standard_object_collision(object.id, object.model, object.position, object.rotation); }
+            if (decode_samp_object_move(event.rpc, object)) { network_objects_[object.id] = object; files_.remove_dynamic_collision(object.id); (void)files_.load_standard_object_collision(object.id, object.model, object.position, object.rotation); }
             std::uint16_t object_id = 0; std::array<float,3> transform{};
             if (decode_samp_object_id(event.rpc, object_id)) { network_objects_.erase(object_id); files_.world().remove_network_object(object_id); }
             if (decode_samp_object_transform(event.rpc, object_id, transform)) {
                 auto it = network_objects_.find(object_id); if (it != network_objects_.end()) {
                     if (event.rpc.id == 45) it->second.position = transform; else it->second.rotation = transform;
+                    files_.remove_dynamic_collision(object_id); (void)files_.load_standard_object_collision(object_id, it->second.model, it->second.position, it->second.rotation);
                 }
             }
             apply_vehicle_rpc(event.rpc);
@@ -356,6 +357,7 @@ public:
         spawn_error_ = false;
         chat_.clear();
         clear_samp_world();
+        files_.clear_dynamic_collision();
         network_objects_.clear(); standard_model_attempted_.clear();
     }
     void cancel_resource_downloads() noexcept {
