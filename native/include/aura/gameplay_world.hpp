@@ -12,6 +12,8 @@
 
 namespace aura {
 struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; };
+struct GameplayCheckpoint { bool active=false, race=false; std::array<double,3> position{}; std::array<double,3> size{}; std::uint32_t colour=0; };
+struct GameplayMapIcon { std::uint8_t id=0, type=0; std::array<double,3> position{}; std::uint32_t colour=0; bool active=false; };
 struct GameplayWorldLimits {
     double radius = 150;
     std::size_t objects = 64;
@@ -81,6 +83,16 @@ public:
             throw std::runtime_error("Invalid gameplay world");
         refresh(controller_);
     }
+    void set_interior(unsigned interior) { if (interior > 255) throw std::invalid_argument("Invalid interior"); interior_ = interior; }
+    unsigned interior() const noexcept { return interior_; }
+    void set_virtual_world(std::int32_t world) noexcept { virtual_world_ = world; }
+    std::int32_t virtual_world() const noexcept { return virtual_world_; }
+    void set_checkpoint(GameplayCheckpoint checkpoint) { if (!std::all_of(checkpoint.position.begin(), checkpoint.position.end(), [](double v){return std::isfinite(v);})) throw std::invalid_argument("Invalid checkpoint"); checkpoint_ = checkpoint; }
+    void clear_checkpoint() noexcept { checkpoint_.reset(); }
+    std::optional<GameplayCheckpoint> checkpoint() const { return checkpoint_; }
+    void set_map_icon(GameplayMapIcon icon) { if (!icon.active) map_icons_.erase(icon.id); else if (map_icons_.size() < 100 || map_icons_.count(icon.id)) map_icons_[icon.id] = icon; }
+    void remove_map_icon(std::uint8_t id) noexcept { map_icons_.erase(id); }
+    const std::map<std::uint8_t,GameplayMapIcon>& map_icons() const noexcept { return map_icons_; }
 
     void update(GameplayInput input, double seconds) {
         if(input.enter_exit)toggle_vehicle();
@@ -394,6 +406,9 @@ private:
     GameplayController controller_;
     WorldWindow window_;
     unsigned interior_;
+    std::int32_t virtual_world_ = 0;
+    std::optional<GameplayCheckpoint> checkpoint_;
+    std::map<std::uint8_t,GameplayMapIcon> map_icons_;
     GameplayWorldLimits limits_;
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;

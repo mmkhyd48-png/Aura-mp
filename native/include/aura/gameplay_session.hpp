@@ -192,6 +192,14 @@ public:
     std::vector<float> water_surface() const { return build_water_surface(files_.environment().water_polygons()); }
     WalkerState player() const {return files_.world().walker();}
     double player_heading() const noexcept { return files_.world().heading(); }
+    void set_interior(unsigned interior) { files_.world().set_interior(interior); }
+    unsigned interior() const noexcept { return files_.world().interior(); }
+    void set_virtual_world(std::int32_t world) noexcept { files_.world().set_virtual_world(world); }
+    std::int32_t virtual_world() const noexcept { return files_.world().virtual_world(); }
+    void set_checkpoint(GameplayCheckpoint checkpoint) { files_.world().set_checkpoint(std::move(checkpoint)); }
+    void clear_checkpoint() noexcept { files_.world().clear_checkpoint(); }
+    void set_map_icon(GameplayMapIcon icon) { files_.world().set_map_icon(std::move(icon)); }
+    void remove_map_icon(std::uint8_t id) noexcept { files_.world().remove_map_icon(id); }
     std::vector<std::array<float,2>> minimap_roads(double radius = 180.0) const { return files_.world().minimap_roads(files_.world().walker().feet, radius); }
     std::vector<MinimapMarker> minimap_markers(double radius = 180.0) const { return files_.world().minimap_markers(files_.world().walker().feet, radius); }
     void apply_remote_player(const SampPlayerSpawn& spawn) {

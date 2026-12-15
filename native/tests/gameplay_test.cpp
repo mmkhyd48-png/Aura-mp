@@ -78,6 +78,13 @@ int main() {
     GameplayWorld world({distant},{},{},ground,{{0,0,0},0,false},0);
     check(world.resident_count()==0);
     check(world.frame().batches.empty());
+    world.set_interior(1); check(world.interior() == 1);
+    world.set_virtual_world(42); check(world.virtual_world() == 42);
+    GameplayCheckpoint checkpoint; checkpoint.active = true; checkpoint.position = {1,2,3}; checkpoint.size = {4,5,6};
+    world.set_checkpoint(checkpoint); check(world.checkpoint().has_value());
+    world.set_map_icon({3, 1, {2, 3, 0}, 0xffffffffu, true});
+    check(world.map_icons().count(3) == 1); world.remove_map_icon(3); check(world.map_icons().empty());
+    world.set_interior(0);
     world.update({0,1,0,false},0.1);
     check(near(world.walker().feet[0],0.35));
     rw::Mesh triangle;
