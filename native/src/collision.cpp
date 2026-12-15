@@ -172,8 +172,7 @@ std::array<double, 2> GroundCollision::resolve_horizontal(double x, double y, do
     auto result=std::array<double,2>{x,y};
     for (unsigned pass=0; pass<3; ++pass) {
         bool moved=false;
-        auto test=[&](std::size_t index) {
-            const auto& f=faces_[index];
+        auto test=[&](const CollisionFace& f) {
             const auto ux=f.points[1][0]-f.points[0][0], uy=f.points[1][1]-f.points[0][1];
             const auto vx=f.points[2][0]-f.points[0][0], vy=f.points[2][1]-f.points[0][1];
             const auto nz=ux*vy-uy*vx;
@@ -200,9 +199,11 @@ std::array<double, 2> GroundCollision::resolve_horizontal(double x, double y, do
         std::int32_t cx,cy;
         if(cell_coord(result[0],cx)&&cell_coord(result[1],cy)) {
             const auto found=cells_.find(cell_key(cx,cy));
-            if(found!=cells_.end()) for(auto i:found->second)test(i);
-            for(auto i:broad_)test(i);
-        } else for(std::size_t i=0;i<faces_.size();++i)test(i);
+            if(found!=cells_.end()) for(auto i:found->second)test(faces_[i]);
+            for(auto i:broad_)test(faces_[i]);
+        } else for(const auto& f:faces_)test(f);
+        for (const auto& [id, dynamic] : dynamic_faces_)
+            for (const auto& face : dynamic) test(face);
         if(!moved)break;
     }
     return result;
