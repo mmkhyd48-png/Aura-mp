@@ -2,6 +2,7 @@
 
 #include <string>
 #include <vector>
+#include <exception>
 
 namespace aura {
 struct GameAssetPaths {
@@ -17,4 +18,8 @@ struct GameAssetPaths {
 };
 
 GameAssetPaths discover_game_assets(const std::string& root);
+inline std::string validate_game_assets(const std::string& root) noexcept {
+    try { (void)discover_game_assets(root); return {}; }
+    catch (const std::exception& e) { return e.what(); }
+}
 }
