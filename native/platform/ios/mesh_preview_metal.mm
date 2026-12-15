@@ -362,6 +362,17 @@ static void previewError(NSError** error, NSString* message) {
         [prefs setDouble:d/100 forKey:@"AuraDeadzone"];
         [prefs setDouble:s forKey:@"AuraSensitivity"];
     }]];
+    [dialog addAction:[UIAlertAction actionWithTitle:@"Graphics…" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        UIAlertController* menu=[UIAlertController alertControllerWithTitle:@"Graphics settings" message:@"Choose a preset or reset defaults." preferredStyle:UIAlertControllerStyleActionSheet];
+        NSArray* names=@[@"Low",@"Medium",@"High",@"Custom (85%)"];
+        for (NSInteger i=0;i<names.count;++i) [menu addAction:[UIAlertAction actionWithTitle:names[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction* a){
+            AuraMeshPreviewView* view=weakSelf; if(!view || !view->_game) return; NSUserDefaults* p=NSUserDefaults.standardUserDefaults;
+            [p setInteger:i forKey:@"AuraGraphicsQuality"]; if(i==3) [p setDouble:.85 forKey:@"AuraRenderScale"];
+            aura::GraphicsSettings g; g.quality=i==0?aura::GraphicsQuality::low:i==2?aura::GraphicsQuality::high:i==3?aura::GraphicsQuality::custom:aura::GraphicsQuality::medium; g.target_fps=[p integerForKey:@"AuraTargetFPS"]==30?30:60; if(i==3) g.render_scale=.85; view->_game->set_graphics_settings(g); view.preferredFramesPerSecond=g.target_fps;
+        }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Reset defaults" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* a){ NSUserDefaults* p=NSUserDefaults.standardUserDefaults; [p setInteger:1 forKey:@"AuraGraphicsQuality"]; [p setDouble:.85 forKey:@"AuraRenderScale"]; [p setInteger:60 forKey:@"AuraTargetFPS"]; }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; [host presentViewController:menu animated:YES completion:nil];
+    }]];
     [host presentViewController:dialog animated:YES completion:nil];
 }
 - (UIViewController*)gameplayPresenter {
