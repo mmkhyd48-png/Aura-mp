@@ -18,6 +18,7 @@ import android.text.InputType
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.AudioManager
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import com.auramp.preview.GameplayNative
@@ -46,6 +47,8 @@ class GameplayActivity : Activity() {
                         messages.addLast(line)
                     }
                 }
+                // Apply completed 0.3DL resources on the gameplay/render thread.
+                session.installResourceResults(File(cacheDir, "aura-models").absolutePath)
                 session.takeSampDialog()?.let { showSampDialog(session, it) }
                 session.takeSampTextDraw()?.let { showSampTextDraw(session, it) }
                 hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")

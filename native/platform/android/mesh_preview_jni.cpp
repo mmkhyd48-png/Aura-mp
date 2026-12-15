@@ -277,6 +277,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconn
     JNIEnv* env, jclass, jlong handle) {
     try { session(handle).disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
 }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_installResourceResults(
+    JNIEnv* env, jclass, jlong handle, jstring cacheDirectory) {
+    try { return static_cast<jint>(session(handle).install_resource_results(asset_path(env, cacheDirectory))); }
+    catch (const std::exception& e) { gameplay_error(env, e); return 0; }
+}
 
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioRate(JNIEnv*, jclass, jlong handle) {
     try { return session(handle).radio_rate(); } catch (...) { return 0; }

@@ -81,6 +81,10 @@ public final class GameplayNative implements AutoCloseable {
     public synchronized short[] readRadioFrames(int frames) { return readRadioFrames(requireHandle(), frames); }
     public synchronized short[] readMixedFrames(int frames) { return readMixedFrames(requireHandle(), frames); }
     public synchronized void disconnectSamp() { if (handle != 0) disconnectSamp(handle); }
+    /** Installs verified asynchronous 0.3DL downloads on the gameplay thread. */
+    public synchronized int installResourceResults(String cacheDirectory) {
+        return installResourceResults(requireHandle(), cacheDirectory);
+    }
     private static native void configureInput(long handle, double deadzone, double sensitivity);
     private static native boolean connectSamp(long handle, String host, int port, String nickname, long challenge, int timeoutMs);
     private static native String nativeSampStatus(long handle);
@@ -91,6 +95,7 @@ public final class GameplayNative implements AutoCloseable {
     private static native boolean selectSampTextDraw(long handle, int id, boolean player);
     private static native boolean nativeSendSampDialogResponse(long handle, int id, int response, int listItem, byte[] text);
     private static native void disconnectSamp(long handle);
+    private static native int installResourceResults(long handle, String cacheDirectory);
     private static native int radioRate(long handle);
     private static native boolean loadAudio(long handle, String directory);
     private static native boolean openRadioTrack(long handle, int track);
