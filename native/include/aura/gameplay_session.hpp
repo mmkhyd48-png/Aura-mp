@@ -118,6 +118,7 @@ public:
             const float alpha = static_cast<float>(std::min(1.0, step * std::max(1.0f, entry.second.move_speed)));
             for (unsigned i=0;i<3;++i) { entry.second.position[i] += (entry.second.target_position[i]-entry.second.position[i])*alpha; entry.second.rotation[i] += (entry.second.target_rotation[i]-entry.second.rotation[i])*alpha; }
         }
+        for (const auto& [id, object] : network_objects_) world.set_network_object(id, object.model, object.position, object.rotation);
         if (network_->state() == SampConnectionState::connected) {
             // Keep receive work bounded and avoid blocking the render thread.
             for (unsigned i = 0; i < 8; ++i)
@@ -290,7 +291,7 @@ public:
             if (decode_samp_object(event.rpc, object)) network_objects_[object.id] = object;
             if (decode_samp_object_move(event.rpc, object)) network_objects_[object.id] = object;
             std::uint16_t object_id = 0; std::array<float,3> transform{};
-            if (decode_samp_object_id(event.rpc, object_id)) network_objects_.erase(object_id);
+            if (decode_samp_object_id(event.rpc, object_id)) { network_objects_.erase(object_id); files_.world().remove_network_object(object_id); }
             if (decode_samp_object_transform(event.rpc, object_id, transform)) {
                 auto it = network_objects_.find(object_id); if (it != network_objects_.end()) {
                     if (event.rpc.id == 45) it->second.position = transform; else it->second.rotation = transform;

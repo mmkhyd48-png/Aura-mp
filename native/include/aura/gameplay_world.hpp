@@ -8,6 +8,7 @@
 #include "PathNodes.h"
 #include "PopCycle.h"
 #include "aura/traffic.hpp"
+#include <map>
 
 namespace aura {
 struct GameplayWorldLimits {
@@ -21,6 +22,9 @@ struct GameplayWorldLimits {
 // must outlive the session. Call from a single host/render thread.
 class GameplayWorld {
 public:
+    struct NetworkObject { std::array<float,3> position{}, rotation{}; std::int32_t model=0; };
+    void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) { network_objects_[id] = {position, rotation, model}; }
+    void remove_network_object(std::uint16_t id) { network_objects_.erase(id); }
     struct RemotePlayer {
         std::uint16_t id = 0;
         std::array<double, 3> position{};
@@ -245,6 +249,16 @@ public:
         auto result=window_.residents().empty() ? PreviewScene{} :
             window_.prepare_preview(objects_, &camera);
         result.water_vertices = water_surface_;
+        if (!network_objects_.empty()) {
+            if (result.textures.empty()) result.textures.push_back(rw::Texture{"__network_object",1,1,{255,255,255,255}});
+            const auto texture = result.textures.size()-1;
+            for (const auto& [id, object] : network_objects_) {
+                const float x = static_cast<float>((object.position[0]-camera.eye[0]) / std::max(1.0, limits_.radius));
+                const float y = static_cast<float>((object.position[1]-camera.eye[1]) / std::max(1.0, limits_.radius));
+                const float z = 0.02f;
+                result.batches.push_back({texture, {x-0.02f,y-0.02f,z,1,0,0,1,0, x+0.02f,y-0.02f,z,1,1,0,1,0, x,y+0.02f,z,1,.5f,1,1,0}});
+            }
+        }
         for(const auto& item:vehicles_.vehicles()) {
             const auto& v=item.second;
             if(std::hypot(v.position[0]-camera.eye[0],v.position[1]-camera.eye[1])>limits_.radius)continue;
@@ -328,6 +342,7 @@ private:
     struct VehicleModel {rw::Mesh mesh;std::vector<rw::Texture> textures;bool network;};
     VehiclePool vehicles_;
     std::map<VehiclePool::Id,VehicleModel> vehicle_models_;
+    std::map<std::uint16_t, NetworkObject> network_objects_;
     std::vector<WorldObject> objects_;
     GroundCollision ground_;
     GameplayController controller_;
