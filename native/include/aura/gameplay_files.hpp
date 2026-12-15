@@ -202,6 +202,10 @@ public:
     }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
+    std::optional<std::pair<std::string,std::string>> standard_object_model(int id) const {
+        if (const auto* object = vehicle_definitions_.Find(id)) return std::pair<std::string,std::string>{object->model, object->txd};
+        return {};
+    }
     static std::unique_ptr<GameplayFiles> discover(const std::string& root,
         std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
         const auto paths = discover_game_assets(root);
