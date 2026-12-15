@@ -363,3 +363,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Custom resource recovery hardening (01a7be2)
 - Persistent custom DFF/TXD installation now copies to `.part` files, rejects zero-length resources, and renames atomically into the cache before runtime parsing. Interrupted downloads therefore cannot replace a previously valid model; a later verified retry can safely recover.
 - No authoritative 0.3DL registration/download fixture or source is present locally, so wire integration remains intentionally gated rather than guessed. Native CTest remains 10/10.
+
+## Upstream protocol checkpoint (e7ae29a)
+- Official `raw.githubusercontent.com/openmultiplayer/open.mp` is reachable, but a depth-1 blob-filtered checkout stalled before yielding source files in this environment. No unverified 0.3DL or MTA packet layouts were copied or guessed.
+- Existing validated DFF/TXD runtime loading and atomic cache recovery remain intact. Native CTest passes 10/10; Flutter analyze and tests pass 6/6. APK troubleshooting remains suspended.
