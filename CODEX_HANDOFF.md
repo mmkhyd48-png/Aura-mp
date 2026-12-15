@@ -397,3 +397,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added Android `ResourceHttpTransport.kt`: bounded asynchronous `HttpURLConnection` downloads, timeout handling, cancellation tokens, non-2xx rejection and partial-file cleanup. It is isolated from RakNet/render threads and ready to bridge into the shared C++ contract.
 - Added iOS `resource_transport.mm` source adapter using `NSURLSessionDownloadDelegate`; completion receives a temporary URL/error for checksum validation and atomic cache rename by the host.
 - Native CTest remains 10/10. Android/iOS SDK compilation and C++ callback wiring remain host-integration work; APK troubleshooting stays suspended.
+
+## Resource transport integration status (6d53143)
+- Android and iOS platform adapters are source-integrated but not yet wired into `GameplaySession` callbacks: the native C++ session still needs a host-owned transport instance and JNI/Objective-C++ completion bridge before RPC 183 can trigger downloads.
+- Native CTest passes 10/10; Flutter analyze and tests pass 6/6. Platform compilation/device verification remains unavailable, so no completion RPC is sent speculatively.
