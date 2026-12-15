@@ -423,3 +423,6 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Android GLES now grows one persistent vertex buffer geometrically and updates it with `glBufferSubData`; water and world batches reuse the same allocation instead of issuing a fresh storage allocation every draw.
 - iOS Metal now reuses a shared `MTLBuffer` for world and water geometry, growing only when a larger batch requires it.
 - Added `performance_benchmark` (120 simulated 1 MiB streaming frames) to provide a repeatable host-side upload/streaming baseline. Run `/tmp/aura-native-build/performance_benchmark` for the measured milliseconds.
+- Latest host benchmark: `streaming_upload_sim_ms=7.91569` for 120 simulated 1 MiB frames (machine-dependent; rerun the binary for current hardware).
+- Added `GameplaySession::load_cached_character()` as a bounded runtime replacement entry point for validated cached character DFF/TXD pairs. World-object replacement remains gated on an authoritative model-registration fixture rather than guessed packet layouts.
+- JNI declaration audit found no missing Android native methods. MTA wire implementation remains intentionally separate from SA-MP; no GPL-3.0 client code has been copied.

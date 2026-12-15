@@ -383,6 +383,15 @@ public:
         }
         return installed;
     }
+    bool load_cached_character(const std::string& cache_dir) {
+        try {
+            const auto dff = std::filesystem::path(cache_dir) / "character.dff";
+            const auto txd = std::filesystem::path(cache_dir) / "character.txd";
+            if (!std::filesystem::is_regular_file(dff) || !std::filesystem::is_regular_file(txd)) return false;
+            files_.load_character(dff.string(), txd.string());
+            return true;
+        } catch (const std::runtime_error&) { return false; }
+    }
 private:
     struct CompletedResource { std::uint64_t token; ResourceResult result; };
     void clear_samp_world() {
