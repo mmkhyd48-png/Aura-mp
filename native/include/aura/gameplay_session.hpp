@@ -62,6 +62,10 @@ public:
         return files_.load_custom_vehicle(id,dff,txd);
     }
     bool load_custom_object_model(std::int32_t model, const std::string& dff, const std::string& txd) { return files_.load_custom_object_model(model, dff, txd); }
+    bool load_cached_object_model(std::int32_t model, const std::string& cache_dir) {
+        const auto base = std::filesystem::path(cache_dir) / std::to_string(model);
+        return load_custom_object_model(model, base.string() + ".dff", base.string() + ".txd");
+    }
     bool cache_and_load_custom_vehicle(VehiclePool::Id id, const std::string& dff,
                                        const std::string& txd, const std::string& cache_dir) {
         try {
@@ -408,13 +412,18 @@ public:
                 std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
                 input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
                 if (!input || (result.checksum && resource_crc32(bytes.data(), bytes.size()) != result.checksum)) continue;
-                const auto dst = std::filesystem::path(cache_dir) / source.filename();
+                auto dst = std::filesystem::path(cache_dir) / source.filename();
+                if (pending_model_request_ && pending_model_request_->new_id > 0 &&
+                    (source.extension() == ".dff" || source.extension() == ".txd"))
+                    dst = std::filesystem::path(cache_dir) / (std::to_string(pending_model_request_->new_id) + source.extension().string());
                 const auto part = dst.string() + ".part";
                 std::filesystem::copy_file(source, part, std::filesystem::copy_options::overwrite_existing);
                 std::filesystem::rename(part, dst);
                 ++installed;
             } catch (const std::filesystem::filesystem_error&) { }
         }
+        if (pending_model_request_ && pending_model_request_->new_id > 0)
+            (void)load_cached_object_model(pending_model_request_->new_id, cache_dir);
         return installed;
     }
     bool load_cached_character(const std::string& cache_dir) {
