@@ -212,6 +212,12 @@ bool decode_samp_pickup(const SampRpcMessage& rpc, SampPickupUpdate& u) {
     return u.id>=0 && u.id<4096 && std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);});
 }
 bool decode_samp_pickup_destroy(const SampRpcMessage& rpc, std::int32_t& id) { if (rpc.id != 63 || rpc.payload.size()!=4) return false; id=static_cast<std::int32_t>(get_u32(rpc.payload,0)); return id>=0 && id<4096; }
+bool decode_samp_map_icon(const SampRpcMessage& rpc, SampMapIconUpdate& u) {
+    if (rpc.id != 56 || rpc.payload.size() != 18) return false;
+    u.id=rpc.payload[0]; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,1+i*4); u.type=rpc.payload[13]; u.colour=get_u32(rpc.payload,14);
+    return std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);}) && u.type < 64;
+}
+bool decode_samp_map_icon_remove(const SampRpcMessage& rpc, std::uint8_t& id) { if (rpc.id != 57 || rpc.payload.size()!=1) return false; id=rpc.payload[0]; return true; }
 bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     if (rpc.id != 99 || rpc.payload.size() != 42) return false;
     o.id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)o.position[i]=get_float(rpc.payload,2+i*4);

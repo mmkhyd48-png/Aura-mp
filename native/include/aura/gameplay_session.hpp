@@ -333,6 +333,8 @@ public:
             SampPickupUpdate pickup;
             if (decode_samp_pickup(event.rpc, pickup)) files_.world().set_pickup({pickup.id,pickup.model,pickup.type,{pickup.position[0],pickup.position[1],pickup.position[2]}});
             std::int32_t pickup_id=0; if (decode_samp_pickup_destroy(event.rpc,pickup_id)) files_.world().remove_pickup(pickup_id);
+            SampMapIconUpdate icon; if (decode_samp_map_icon(event.rpc, icon)) files_.world().set_map_icon({icon.id, icon.type, {icon.position[0], icon.position[1], icon.position[2]}, icon.colour, true});
+            std::uint8_t icon_id=0; if (decode_samp_map_icon_remove(event.rpc, icon_id)) files_.world().remove_map_icon(icon_id);
         }
         if (event.movement) {
             const auto& sync = *event.movement;

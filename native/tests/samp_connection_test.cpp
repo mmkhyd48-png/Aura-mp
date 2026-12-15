@@ -406,6 +406,9 @@ int main() {
         aura::SampPickupUpdate pickup; std::vector<std::uint8_t> pp(24); std::uint32_t id=9, model=1240, type=1; std::memcpy(pp.data(),&id,4); std::memcpy(pp.data()+4,&model,4); std::memcpy(pp.data()+8,&type,4); std::memcpy(pp.data()+12,xyz,12);
         check(aura::decode_samp_pickup({95,pp}, pickup) && pickup.id == 9);
         check(!aura::decode_samp_pickup({95,std::vector<std::uint8_t>(3)}, pickup));
+        std::vector<std::uint8_t> icon(18); icon[0]=4; std::memcpy(icon.data()+1,xyz,12); icon[13]=22; std::uint32_t colour=0xff00ffffu; std::memcpy(icon.data()+14,&colour,4); aura::SampMapIconUpdate map{};
+        check(aura::decode_samp_map_icon({56,icon}, map) && map.id==4 && map.type==22);
+        check(!aura::decode_samp_map_icon({56,std::vector<std::uint8_t>(17)}, map));
     }
     close(server);
     check(!connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0, 50));
