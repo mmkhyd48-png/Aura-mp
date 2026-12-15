@@ -428,3 +428,5 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - JNI declaration audit found no missing Android native methods. MTA wire implementation remains intentionally separate from SA-MP; no GPL-3.0 client code has been copied.
 - Resource lifecycle cleanup is now explicit: `GameplaySession` cancels all pending transport tokens and advances the generation on SA-MP disconnect and destruction, preventing callbacks from a replaced session from reaching gameplay state.
 - Current benchmark rerun: `streaming_upload_sim_ms=8.02119` for 120 simulated 1 MiB frames.
+- SA-MP passenger broadcasts now retain the verified seat index (`drive_by_seat_weapon & 0x3`) in each remote-player state, so passenger rendering can distinguish driver/front/rear occupancy while preserving server-authoritative position updates.
+- Current benchmark rerun: `streaming_upload_sim_ms=9.47392` (120 simulated 1 MiB frames; host timing varies).

@@ -29,6 +29,7 @@ public:
         float target_yaw = 0;
         std::array<double,3> velocity{};
         std::optional<VehiclePool::Id> vehicle;
+        std::uint8_t passenger_seat = 0;
         std::uint16_t animation_id = 0;
         std::uint16_t animation_flags = 0;
         Locomotion locomotion() const {
@@ -230,6 +231,9 @@ public:
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
                                   [id](const RemotePlayer& player) { return player.id == id; });
         if (found != remote_players_.end()) found->vehicle = vehicle;
+    }
+    void set_remote_passenger_seat(std::uint16_t id, std::uint8_t seat) {
+        for (auto& player : remote_players_) if (player.id == id) player.passenger_seat = std::clamp<std::uint8_t>(seat, 0, 3);
     }
     void clear_remote_players() noexcept { remote_players_.clear(); }
     void remove_remote_player(std::uint16_t id) {
