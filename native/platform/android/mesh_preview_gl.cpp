@@ -176,6 +176,36 @@ void main() {
         glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / preview_vertex_floats));
     }
+    if (scene.water_vertices.size() >= 15) {
+        // Water vertices are XYZ + flowX/Y. Normalize the bounded surface to
+        // clip space for the preview camera and deform height from flow.
+        float minX=scene.water_vertices[0], maxX=minX, minY=scene.water_vertices[1], maxY=minY;
+        for (std::size_t i=0;i+4<scene.water_vertices.size();i+=5) {
+            minX=std::min(minX,scene.water_vertices[i]); maxX=std::max(maxX,scene.water_vertices[i]);
+            minY=std::min(minY,scene.water_vertices[i+1]); maxY=std::max(maxY,scene.water_vertices[i+1]);
+        }
+        const float sx=std::max(maxX-minX,1e-4f), sy=std::max(maxY-minY,1e-4f);
+        std::vector<float> water;
+        water.reserve(std::min<std::size_t>(scene.water_vertices.size()/5, 3072)*8);
+        const float phase=scene.lighting.water_phase;
+        for (std::size_t i=0;i+4<scene.water_vertices.size() && water.size()<24576;i+=5) {
+            const float x=(scene.water_vertices[i]-minX)/sx*1.8f-0.9f;
+            const float y=(scene.water_vertices[i+1]-minY)/sy*1.8f-0.9f;
+            const float wave=0.018f*std::sin(phase+scene.water_vertices[i+3]*x+scene.water_vertices[i+4]*y);
+            water.insert(water.end(),{x,y,0.88f,1.0f, x*0.5f, y*0.5f, 1.0f, 0.0f});
+            water[water.size()-6]+=wave;
+        }
+        const char* vs="#version 300 es\nlayout(location=0) in vec4 p; void main(){gl_Position=p;}";
+        const char* fs="#version 300 es\nprecision mediump float; uniform vec3 waterColor; out vec4 c; void main(){c=vec4(waterColor,0.48);}";
+        GLuint vp=shader(GL_VERTEX_SHADER,vs), fp=shader(GL_FRAGMENT_SHADER,fs), prog=glCreateProgram();
+        glAttachShader(prog,vp); glAttachShader(prog,fp); glLinkProgram(prog);
+        glUseProgram(prog); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
+        glUniform3f(glGetUniformLocation(prog,"waterColor"), scene.lighting.sky_bottom[0]*0.35f, scene.lighting.sky_bottom[1]*0.65f, scene.lighting.sky_bottom[2]);
+        glBufferData(GL_ARRAY_BUFFER,water.size()*sizeof(float),water.data(),GL_STREAM_DRAW);
+        glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,8*sizeof(float),nullptr); glEnableVertexAttribArray(0);
+        glDrawArrays(GL_TRIANGLES,0,static_cast<GLsizei>(water.size()/8));
+        glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDeleteProgram(prog); glDeleteShader(vp); glDeleteShader(fp);
+    }
     if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview GLES draw failed");
 }
 }  // namespace aura

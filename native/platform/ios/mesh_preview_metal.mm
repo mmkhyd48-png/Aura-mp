@@ -541,6 +541,20 @@ static void previewError(NSError** error, NSString* message) {
         [encoder setFragmentTexture:_textures[batch.texture] atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.size() / aura::preview_vertex_floats];
     }
+    if (_game && !_game->water_surface().empty() && _textures.count) {
+        const auto raw = _game->water_surface();
+        std::vector<float> water;
+        for (std::size_t i=0; i+4<raw.size() && water.size()<24576; i+=5) {
+            const float x = std::fmod(raw[i] * 0.01f, 1.8f) - 0.9f;
+            const float y = std::fmod(raw[i+1] * 0.01f, 1.8f) - 0.9f;
+            const float wave = 0.015f * std::sin(_game->frame().lighting.water_phase + raw[i+3]*x + raw[i+4]*y);
+            water.insert(water.end(), {x, y, 0.88f + wave, 1.0f, x, y, 0.65f, 0.0f});
+        }
+        id<MTLBuffer> buffer = [view.device newBufferWithBytes:water.data()
+            length:water.size()*sizeof(float) options:MTLResourceStorageModeShared];
+        if (buffer) { [encoder setVertexBuffer:buffer offset:0 atIndex:0]; [encoder setFragmentTexture:_textures[0] atIndex:0];
+            [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:water.size()/aura::preview_vertex_floats]; }
+    }
     [encoder endEncoding];
     [commands presentDrawable:drawable];
     [commands commit];

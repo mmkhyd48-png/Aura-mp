@@ -322,3 +322,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - `GameplayWorld::frame()` now carries the bounded WaterDat vertex stream in `PreviewScene.water_vertices`; `GameplayFiles` constructs it from the validated environment parser and `GameplaySession::water_surface()` remains available to host renderers.
 - Added a synthetic quad WaterDat regression fixture covering triangulation, height preservation and flow metadata. Native CTest passes 10/10.
 - Android GLES/iOS Metal buffer submission and swimming interaction remain the next host-specific consumers; APK work remains suspended pending a complete NDK package. No protocol layouts or proprietary assets were introduced.
+
+## GPU water rendering milestone (05fb623)
+- Android GLES now consumes `PreviewScene.water_vertices` through a bounded transient vertex buffer and dedicated translucent water shader. Parsed flow metadata drives phase-based wave displacement; depth writes are disabled only for the water pass and restored afterward, leaving world batches unchanged.
+- iOS Metal now submits the shared water stream through the existing preview pipeline with bounded allocation and flow/phase wave deformation. The host keeps existing texture/depth resources and scene lifecycle cleanup.
+- Native CTest passes 10/10. This is source-integrated host rendering; iOS device compilation remains unavailable. APK troubleshooting remains suspended pending the complete NDK package.
