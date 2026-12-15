@@ -8,6 +8,7 @@
 #include <deque>
 #include <future>
 #include <thread>
+#include <filesystem>
 
 namespace aura {
 // Host owns this session. Only input methods may be called from the UI thread;
@@ -52,6 +53,18 @@ public:
     }
     bool load_custom_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
         return files_.load_custom_vehicle(id,dff,txd);
+    }
+    bool cache_and_load_custom_vehicle(VehiclePool::Id id, const std::string& dff,
+                                       const std::string& txd, const std::string& cache_dir) {
+        try {
+            if (cache_dir.empty()) return false;
+            std::filesystem::create_directories(cache_dir);
+            const auto dff_dst=std::filesystem::path(cache_dir)/(std::to_string(id)+".dff");
+            const auto txd_dst=std::filesystem::path(cache_dir)/(std::to_string(id)+".txd");
+            std::filesystem::copy_file(dff,dff_dst,std::filesystem::copy_options::overwrite_existing);
+            std::filesystem::copy_file(txd,txd_dst,std::filesystem::copy_options::overwrite_existing);
+            return files_.load_custom_vehicle(id,dff_dst.string(),txd_dst.string());
+        } catch (const std::filesystem::filesystem_error&) { return false; }
     }
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
     bool toggle_passenger(){return files_.world().toggle_passenger();}
