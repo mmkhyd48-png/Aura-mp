@@ -147,6 +147,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_enterEx
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_isDriving(JNIEnv* env,jclass,jlong handle) {
     try{return session(handle).driving()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
 }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return session(handle).local_health(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return session(handle).local_armour(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return session(handle).local_money(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_drivingLayout(JNIEnv* env,jclass) {
     const auto layout=aura::default_controls(aura::ControlContext::driving);
     jfloat values[12]={};

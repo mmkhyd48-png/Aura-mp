@@ -19,6 +19,9 @@ public final class GameplayNative implements AutoCloseable {
     public static native float[] drivingLayout();
     private static native boolean isDriving(long handle);
     public synchronized boolean driving(){return isDriving(requireHandle());}
+    public synchronized int localHealth(){ return localHealth(requireHandle()); }
+    public synchronized int localArmour(){ return localArmour(requireHandle()); }
+    public synchronized long localMoney(){ return localMoney(requireHandle()); }
     public static native void resetContext();
     public GameplayNative(String ide, String ipl, String img, String[] cols,
                           double x, double y, double z, int interior, String dff, String txd, String ifp, String vehicleDff, String vehicleTxd) {
@@ -49,6 +52,9 @@ public final class GameplayNative implements AutoCloseable {
     }
     private static native long create(String ide, String ipl, String img, String[] cols,
                                       double x, double y, double z, int interior, String dff, String txd, String ifp, String vehicleDff, String vehicleTxd);
+    private static native int localHealth(long handle);
+    private static native int localArmour(long handle);
+    private static native long localMoney(long handle);
     public static native boolean gameDirectoryReady(String directory);
     private static native long createDiscovered(String directory, double x, double y, double z, int interior, boolean multiplayer);
     public synchronized void toggleVehicle() { enterExit(requireHandle()); }

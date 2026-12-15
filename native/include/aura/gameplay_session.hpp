@@ -79,6 +79,9 @@ public:
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
     bool toggle_passenger(){return files_.world().toggle_passenger();}
     bool driving() const{return files_.world().driving();}
+    std::uint8_t local_health() const noexcept { return local_health_; }
+    std::uint8_t local_armour() const noexcept { return local_armour_; }
+    std::uint32_t local_money() const noexcept { return local_money_; }
     bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
     bool play_sfx(int bank, int sound, float gain = 1.0f) {
         if (bank < 0 || sound < 0) return false;
@@ -255,6 +258,7 @@ public:
                     spawn_error_ = true;
                     return event.kind;
                 }
+                local_health_ = 100; local_armour_ = 0;
                 input_.reset();
             }
             SampChatMessage chat;
@@ -417,6 +421,8 @@ private:
     std::mutex resource_mutex_;
     std::deque<CompletedResource> completed_resources_;
     std::optional<SampModelRequest> pending_model_request_;
+    std::uint8_t local_health_ = 100, local_armour_ = 0;
+    std::uint32_t local_money_ = 0;
 
     void apply_vehicle_rpc(const SampRpcMessage& rpc) {
         SampVehicleStream stream;
