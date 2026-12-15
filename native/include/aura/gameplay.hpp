@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <optional>
 
 namespace aura {
 struct GameplayInput {
@@ -13,7 +14,7 @@ struct GameplayInput {
     bool enter_exit = false;
 };
 
-enum class Locomotion { idle, walk, sprint, crouch_idle, crouch_walk, airborne };
+enum class Locomotion { idle, walk, sprint, crouch_idle, crouch_walk, airborne, swimming };
 
 // Platform-neutral controller. Collision ownership and frame scheduling remain
 // with the host. Yaw is in radians; Z is up. No wall or camera obstruction yet.
@@ -21,6 +22,7 @@ class GameplayController {
 public:
     explicit GameplayController(WalkerState initial, double heading = 0)
         : walker_(initial), yaw_(heading), heading_(heading) {}
+    void set_water_level(std::optional<double> level) { water_level_ = level; }
     void update(const GroundCollision& ground, GameplayInput input, double seconds) {
         if (!std::isfinite(input.strafe) || !std::isfinite(input.forward) ||
             !std::isfinite(input.yaw_delta) || !std::isfinite(seconds) ||
@@ -35,6 +37,12 @@ public:
         const double x = (c * input.forward + s * input.strafe) / scale;
         const double y = (s * input.forward - c * input.strafe) / scale;
         auto next = walker_;
+        const bool in_water = water_level_ && next.feet[2] < *water_level_ + 0.75;
+        if (in_water) {
+            next.vertical_speed = 0;
+            next.grounded = false;
+            next.feet[2] = std::max(next.feet[2], *water_level_ - 0.35);
+        }
         step_walker(next, ground, {std::clamp(x,-1.0,1.0), std::clamp(y,-1.0,1.0)},
                     (input.jump_edge || (input.jump && !jump_held_)) && !input.crouch, seconds,
                     input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5);
@@ -45,7 +53,7 @@ public:
             const auto delta=std::remainder(std::atan2(y,x)-heading_,tau);
             heading_=std::remainder(heading_+std::clamp(delta,-12.0*seconds,12.0*seconds),tau);
         }
-        locomotion_=!next.grounded?Locomotion::airborne:input.crouch?(moving?Locomotion::crouch_walk:Locomotion::crouch_idle):moving?(input.sprint?Locomotion::sprint:Locomotion::walk):Locomotion::idle;
+        locomotion_=in_water?Locomotion::swimming:!next.grounded?Locomotion::airborne:input.crouch?(moving?Locomotion::crouch_walk:Locomotion::crouch_idle):moving?(input.sprint?Locomotion::sprint:Locomotion::walk):Locomotion::idle;
         crouched_ = input.crouch;
         jump_held_ = input.jump;
     }
@@ -63,5 +71,6 @@ private:
     double yaw_ = 0, heading_ = 0;
     Locomotion locomotion_=Locomotion::idle;
     bool jump_held_ = false, crouched_ = false;
+    std::optional<double> water_level_;
 };
 }

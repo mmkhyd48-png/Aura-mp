@@ -46,6 +46,11 @@ public:
           controller_(spawn), window_(std::move(archives), std::move(parents)),
           interior_(interior), limits_(limits), water_surface_(std::move(water_surface)) {
         window_.set_lighting(lighting);
+        if (water_surface_.size() >= 5) {
+            double level = water_surface_[2];
+            for (std::size_t i=2;i<water_surface_.size();i+=5) level = std::max(level, double(water_surface_[i]));
+            controller_.set_water_level(level);
+        }
         if (objects_.empty() || !limits_.objects || !limits_.loads || !limits_.bytes ||
             !std::isfinite(limits_.radius) || limits_.radius <= 0 ||
             !std::isfinite(spawn.vertical_speed) ||

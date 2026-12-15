@@ -327,3 +327,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Android GLES now consumes `PreviewScene.water_vertices` through a bounded transient vertex buffer and dedicated translucent water shader. Parsed flow metadata drives phase-based wave displacement; depth writes are disabled only for the water pass and restored afterward, leaving world batches unchanged.
 - iOS Metal now submits the shared water stream through the existing preview pipeline with bounded allocation and flow/phase wave deformation. The host keeps existing texture/depth resources and scene lifecycle cleanup.
 - Native CTest passes 10/10. This is source-integrated host rendering; iOS device compilation remains unavailable. APK troubleshooting remains suspended pending the complete NDK package.
+
+## Swimming and buoyancy milestone (ef06acc)
+- Added a shared water-aware locomotion state. `GameplayController` accepts a validated water level, applies bounded buoyancy/clamping, suppresses falling while submerged and reports `Locomotion::swimming` for animation selection. `GameplayWorld` derives the level from the active WaterDat surface stream.
+- Existing mobile controls and server-authoritative entity paths are unchanged; swimming is local movement state and does not override SA-MP/MTA remote authority. Native CTest remains 10/10. APK troubleshooting stays suspended.
