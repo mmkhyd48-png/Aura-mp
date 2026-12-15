@@ -251,7 +251,10 @@ std::size_t resident_size(const WorldAsset& asset) {
 void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
                          unsigned interior, double radius, std::size_t object_limit,
                          std::size_t load_limit, std::size_t decoded_byte_budget) {
-    const auto wanted = visible_world_objects(objects, eye, interior, radius, object_limit);
+    // Keep a small hysteresis ring around the visible radius so camera jitter does
+    // not repeatedly load/unload assets at the boundary. Residents are still
+    // capped by object_limit; the ring only warms the bounded cache.
+    const auto wanted = visible_world_objects(objects, eye, interior, radius * 1.15, object_limit);
     std::map<Key, Cached> next;
     std::set<Key> over_budget;
     std::vector<WorldResident> visible;
@@ -283,6 +286,15 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
             selected = next.emplace(key, std::move(resource)).first;
         }
         visible.push_back({index, selected->second.asset.get()});
+    }
+    // Retain previously decoded assets up to one additional budget. This makes
+    // short excursions reversible without unbounded memory growth.
+    std::size_t retained = bytes;
+    for (const auto& [key, resource] : cache_) {
+        if (next.count(key) || resource.bytes > decoded_byte_budget ||
+            retained > decoded_byte_budget * 2 - resource.bytes) continue;
+        next.emplace(key, resource);
+        retained += resource.bytes;
     }
     cache_.swap(next);
     residents_.swap(visible);
