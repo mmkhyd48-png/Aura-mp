@@ -40,6 +40,8 @@ public:
     }
     struct RemotePlayer {
         std::uint16_t id = 0;
+        std::uint32_t skin = 0;
+        std::uint32_t custom_skin = 0;
         std::array<double, 3> position{};
         std::array<double, 3> target{};
         float yaw = 0;
@@ -223,13 +225,18 @@ public:
         character_textures_=std::move(textures); animation_time_=0;
     }
     void clear_character() { transition_from_.reset(); animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
-    void apply_remote_player(std::uint16_t id, std::array<double,3> position, float yaw) {
+    void apply_remote_player(std::uint16_t id, std::array<double,3> position, float yaw, std::uint32_t skin = 0, std::uint32_t custom_skin = 0) {
         if (!std::all_of(position.begin(), position.end(), [](double value){ return std::isfinite(value); }) ||
             !std::isfinite(yaw)) throw std::runtime_error("Invalid remote player state");
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; });
-        if (found == remote_players_.end()) remote_players_.push_back({id,position,position,yaw,yaw,{}});
-        else { for (unsigned axis=0;axis<3;++axis) found->velocity[axis]=position[axis]-found->target[axis]; found->target = position; found->target_yaw = yaw; }
+        if (found == remote_players_.end()) remote_players_.push_back({id,skin,custom_skin,position,position,yaw,yaw,{}});
+        else { found->skin = skin; found->custom_skin = custom_skin; for (unsigned axis=0;axis<3;++axis) found->velocity[axis]=position[axis]-found->target[axis]; found->target = position; found->target_yaw = yaw; }
+    }
+    std::optional<std::pair<std::uint32_t,std::uint32_t>> remote_player_skin(std::uint16_t id) const {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(), [id](const RemotePlayer& p){ return p.id == id; });
+        if (found == remote_players_.end()) return std::nullopt;
+        return std::make_pair(found->skin, found->custom_skin);
     }
     void move_remote_player(std::uint16_t id, std::array<double, 3> position, float yaw) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),

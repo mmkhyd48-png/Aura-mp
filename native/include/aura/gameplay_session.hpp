@@ -197,7 +197,7 @@ public:
     void apply_remote_player(const SampPlayerSpawn& spawn) {
         constexpr float radians_per_degree = 0.017453292519943295f;
         files_.world().apply_remote_player(spawn.player_id, spawn.position,
-                                          spawn.yaw * radians_per_degree);
+                                          spawn.yaw * radians_per_degree, spawn.skin, spawn.custom_skin);
     }
     void remove_remote_player(std::uint16_t id) { files_.world().remove_remote_player(id); }
     bool connect_samp(const SampEndpoint& endpoint, const char* nickname,

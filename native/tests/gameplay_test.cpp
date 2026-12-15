@@ -86,11 +86,14 @@ int main() {
     triangle.vertices[2].position = {0, 0, 0.5f};
     triangle.triangles.push_back({{0, 1, 2}, 0});
     world.set_character(triangle, {});
-    world.apply_remote_player(7, {2, 0, 0}, 3.1f);
+    world.apply_remote_player(7, {2, 0, 0}, 3.1f, 23, 30001);
+    world.apply_remote_player(8, {2, 1, 0}, 1.1f, 24, 30002);
+    check(world.remote_player_skin(7).value() == std::make_pair<std::uint32_t,std::uint32_t>(23, 30001));
+    check(world.remote_player_skin(8).value() == std::make_pair<std::uint32_t,std::uint32_t>(24, 30002));
     world.move_remote_player(7, {4, 0, 0}, -3.1f);
     world.update({}, 0.05);
     const auto frame = world.frame();
-    check(frame.batches.size() == 2);
+    check(frame.batches.size() == 3);
     const auto expected_yaw = std::remainder(
         3.1f + std::remainder(-3.1f - 3.1f, 6.283185307179586) * 0.6,
         6.283185307179586);
@@ -103,7 +106,7 @@ int main() {
         check(std::abs(actual_vertices[i] - expected_vertices[i]) < 1e-6);
     world.remove_remote_player(7);
     world.move_remote_player(7, {5, 0, 0}, 0);
-    check(world.frame().batches.size() == 1);
+    check(world.frame().batches.size() == 2);
     GameplayController forward({{0,0,0},0,false});
     forward.update(ground,{0,1,0,false},0.1);
     check(near(forward.walker().feet[0],0.35));
