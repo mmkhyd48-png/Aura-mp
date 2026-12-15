@@ -431,3 +431,5 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - SA-MP passenger broadcasts now retain the verified seat index (`drive_by_seat_weapon & 0x3`) in each remote-player state, so passenger rendering can distinguish driver/front/rear occupancy while preserving server-authoritative position updates.
 - Current benchmark rerun: `streaming_upload_sim_ms=9.47392` (120 simulated 1 MiB frames; host timing varies).
 - Android gameplay host now exposes synchronized local health, armour and money state through JNI (`localHealth`, `localArmour`, `localMoney`) for HUD composition; spawn resets health/armour to authoritative defaults. Current benchmark rerun: `streaming_upload_sim_ms=9.3075`.
+- Android gameplay host now presents a visible multiplayer HUD (health/armour, money, local clock, connection status/chat) and a lightweight compass minimap overlay using only platform primitives; no proprietary GTA assets are copied. iOS can consume the same shared health/armour/money state through its existing GameplaySession bridge.
+- Latest benchmark: `streaming_upload_sim_ms=14.1517` for 120 simulated 1 MiB frames (host timing varies).

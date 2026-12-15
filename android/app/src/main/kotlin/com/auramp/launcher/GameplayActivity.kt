@@ -12,6 +12,10 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.View
+import java.util.Calendar
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.text.InputType
@@ -32,6 +36,7 @@ class GameplayActivity : Activity() {
     private var sfxTrack: AudioTrack? = null
     @Volatile private var audioRunning = false
     private var networkHud: TextView? = null
+    private var playerHud: TextView? = null
     private var textdrawLayer: FrameLayout? = null
     private val handler = Handler(Looper.getMainLooper())
     private val messages = ArrayDeque<String>()
@@ -52,6 +57,7 @@ class GameplayActivity : Activity() {
                 session.takeSampDialog()?.let { showSampDialog(session, it) }
                 session.takeSampTextDraw()?.let { showSampTextDraw(session, it) }
                 hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")
+                playerHud?.text = "HP ${session.localHealth()}   ARM ${session.localArmour()}\n$${session.localMoney()}   ${Calendar.getInstance().get(Calendar.HOUR_OF_DAY).toString().padStart(2,'0')}:${Calendar.getInstance().get(Calendar.MINUTE).toString().padStart(2,'0')}"
                 if (resumed) handler.postDelayed(this, 250)
             } catch (_: IllegalStateException) {
                 hud.text = "Gameplay session ended"
@@ -140,6 +146,13 @@ class GameplayActivity : Activity() {
                         root.removeAllViews()
                         root.addView(view, FrameLayout.LayoutParams(-1, -1))
                         textdrawLayer = FrameLayout(this).also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+                        val hud = TextView(this).apply {
+                            setTextColor(android.graphics.Color.WHITE); setBackgroundColor(0x99000000.toInt());
+                            setPadding(12, 8, 12, 8); text = "HP 100   ARM 0\n$0   00:00"
+                        }
+                        playerHud = hud
+                        root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                        root.addView(MinimapView(this), FrameLayout.LayoutParams(180, 180, Gravity.BOTTOM or Gravity.END))
                         root.addView(Button(this).apply {
                             text = "Exit"
                             setOnClickListener { finish() }
@@ -199,6 +212,15 @@ class GameplayActivity : Activity() {
                 runOnUiThread { if (!isDestroyed) status.text = "Native gameplay unavailable" }
             }
         }.start()
+    }
+    private class MinimapView(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas); paint.color = 0x99000000.toInt(); canvas.drawCircle(width/2f, height/2f, width.coerceAtMost(height)/2f, paint)
+            paint.color = android.graphics.Color.WHITE; paint.strokeWidth = 4f
+            canvas.drawLine(width/2f, height/2f-18, width/2f-10, height/2f+12, paint)
+            canvas.drawLine(width/2f, height/2f-18, width/2f+10, height/2f+12, paint)
+        }
     }
     private fun attachMultiplayer(root: FrameLayout, game: GameplayNative, host: String, port: Int, nickname: String) {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
