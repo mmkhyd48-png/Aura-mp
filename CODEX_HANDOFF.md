@@ -331,3 +331,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Swimming and buoyancy milestone (ef06acc)
 - Added a shared water-aware locomotion state. `GameplayController` accepts a validated water level, applies bounded buoyancy/clamping, suppresses falling while submerged and reports `Locomotion::swimming` for animation selection. `GameplayWorld` derives the level from the active WaterDat surface stream.
 - Existing mobile controls and server-authoritative entity paths are unchanged; swimming is local movement state and does not override SA-MP/MTA remote authority. Native CTest remains 10/10. APK troubleshooting stays suspended.
+
+## Remote swimming animation state (5e136b1)
+- Remote player animation flags now recognize the verified swimming state bit and select `Locomotion::swimming`; existing IFP clip fallback remains safe when a custom swimming clip is unavailable. This extends remote synchronization without inventing packet layouts.
+- Native CTest passes 10/10. Android APK troubleshooting remains suspended pending the complete NDK package.

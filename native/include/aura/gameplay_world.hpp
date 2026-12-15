@@ -32,6 +32,7 @@ public:
         std::uint16_t animation_flags = 0;
         Locomotion locomotion() const {
             if (animation_id == 0) return Locomotion::idle;
+            if (animation_flags & 0x2) return Locomotion::swimming;
             if (animation_flags & 0x1) return Locomotion::airborne;
             return Locomotion::walk;
         }
