@@ -19,7 +19,15 @@ public:
             for (char& c : line) if (c==',') c=' ';
             unsigned id=0,r=0,g=0,b=0; char extra=0;
             std::istringstream ss(line);
-            if (section==Section::cars) { unsigned second=0; if ((ss>>id>>r) && !(ss>>extra) && id<=611 && r<=255) combinations_[id].push_back({static_cast<std::uint8_t>(r),static_cast<std::uint8_t>(r)}); continue; }
+            if (section==Section::cars) {
+                std::vector<unsigned> values; unsigned value=0;
+                while (ss>>value) values.push_back(value);
+                if (values.size() < 3 || values.front() > 611 || values.size() > 33) continue;
+                for (std::size_t i=1; i+1<values.size(); i+=2)
+                    if (values[i] <= 255 && values[i+1] <= 255)
+                        combinations_[values.front()].push_back({static_cast<std::uint8_t>(values[i]), static_cast<std::uint8_t>(values[i+1])});
+                continue;
+            }
             if (!(ss>>id>>r>>g>>b) || (ss>>extra) || id>255 || r>255 || g>255 || b>255) continue;
             colours_[static_cast<std::uint8_t>(id)] = {static_cast<std::uint8_t>(r),static_cast<std::uint8_t>(g),static_cast<std::uint8_t>(b),255};
         }

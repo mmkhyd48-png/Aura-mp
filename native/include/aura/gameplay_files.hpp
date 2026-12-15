@@ -6,6 +6,7 @@
 #include "aura/skin_decode.hpp"
 #include "aura/environment.hpp"
 #include "aura/asset_discovery.hpp"
+#include "aura/carcols.hpp"
 #include "TextData.h"
 
 namespace aura {
@@ -19,6 +20,10 @@ public:
                         limits, assets.timecyc, assets.water, assets.handling, require_ground) {
         if (!assets.vehicle_definitions.empty())
             vehicle_definitions_.LoadFile(assets.vehicle_definitions);
+        if (!assets.carcols.empty()) {
+            std::ifstream input(assets.carcols);
+            if (input) carcols_.load(input);
+        }
     }
 
     GameplayFiles(const std::string& ide, const std::string& ipl,
@@ -203,6 +208,12 @@ public:
     }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
+    const Carcols& carcols() const noexcept { return carcols_; }
+    bool load_carcols(const std::string& path) {
+        if (path.empty()) return false;
+        std::ifstream input(path);
+        return input && carcols_.load(input);
+    }
     std::optional<std::pair<std::string,std::string>> standard_object_model(int id) const {
         if (const auto* object = vehicle_definitions_.Find(id)) return std::pair<std::string,std::string>{object->model, object->txd};
         return {};
@@ -232,8 +243,10 @@ public:
     static std::unique_ptr<GameplayFiles> discover(const std::string& root,
         std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
         const auto paths = discover_game_assets(root);
-        return std::make_unique<GameplayFiles>(paths.ide, paths.ipl, paths.imgs, paths.cols,
+        auto files = std::make_unique<GameplayFiles>(paths.ide, paths.ipl, paths.imgs, paths.cols,
             spawn, interior, limits, paths.timecyc, paths.water, paths.handling);
+        if (!paths.carcols.empty()) files->load_carcols(paths.carcols);
+        return files;
     }
 private:
     void apply_vehicle_handling(VehicleState& state, std::string model) const {
@@ -311,6 +324,7 @@ private:
     std::vector<std::unique_ptr<ImgArchive>> indexes_;
     HandlingCfg handling_cfg_;
     sa::IdeDb vehicle_definitions_;
+    Carcols carcols_;
     std::vector<std::string> collision_paths_;
     std::unique_ptr<GameplayWorld> world_;
     EnvironmentData environment_;

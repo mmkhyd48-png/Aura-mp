@@ -63,6 +63,7 @@ public:
     }
     bool load_custom_object_model(std::int32_t model, const std::string& dff, const std::string& txd) { return files_.load_custom_object_model(model, dff, txd); }
     std::optional<std::pair<std::string,std::string>> standard_object_model(std::int32_t model) const { return files_.standard_object_model(model); }
+    const Carcols& carcols() const noexcept { return files_.carcols(); }
     bool load_standard_object_model(std::int32_t model) { return files_.load_standard_object_model(model); }
     bool load_cached_object_model(std::int32_t model, const std::string& cache_dir) {
         const auto base = std::filesystem::path(cache_dir) / std::to_string(model);

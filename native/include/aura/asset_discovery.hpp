@@ -12,6 +12,7 @@ struct GameAssetPaths {
     std::string timecyc;
     std::string water;
     std::string handling;
+    std::string carcols;
     std::string vehicle_definitions;
 };
 

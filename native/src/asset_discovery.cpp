@@ -38,6 +38,7 @@ GameAssetPaths discover_game_assets(const std::string& root) {
         else if (name == "timecyc.dat") paths.timecyc = full;
         else if (name == "water.dat") paths.water = full;
         else if (name == "handling.cfg") paths.handling = full;
+        else if (name == "carcols.dat") paths.carcols = full;
     }
     std::sort(definitions.begin(), definitions.end());
     std::sort(placements.begin(), placements.end());
