@@ -470,7 +470,7 @@ static void previewError(NSError** error, NSString* message) {
     _networkHud.frame = CGRectMake(safe.origin.x + 8, safe.origin.y + 48,
                                    std::min<CGFloat>(safe.size.width - 16, 360), 104);
     _minimap.frame = CGRectMake(CGRectGetMaxX(safe)-120, CGRectGetMaxY(safe)-128, 112, 112);
-    const auto layout=aura::default_controls(_driving?aura::ControlContext::driving:aura::ControlContext::on_foot);
+    const auto layout=aura::default_controls(_driving?aura::ControlContext::driving:(_game && _game->swimming()?aura::ControlContext::swimming:aura::ControlContext::on_foot));
     for(unsigned i=0;i<layout.count;++i) {
         const auto& slot=layout.slots[i];
         CGPoint center=CGPointMake(safe.origin.x+slot.x*safe.size.width,safe.origin.y+slot.y*safe.size.height);
