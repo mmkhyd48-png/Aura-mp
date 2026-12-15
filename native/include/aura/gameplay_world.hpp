@@ -11,6 +11,7 @@
 #include <map>
 
 namespace aura {
+struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; };
 struct GameplayWorldLimits {
     double radius = 150;
     std::size_t objects = 64;
@@ -347,6 +348,25 @@ public:
     void set_traffic_authority(TrafficSimulation::Authority authority) { traffic_.set_authority(authority); }
     TrafficSimulation::Authority traffic_authority() const { return traffic_.authority(); }
     const std::vector<TrafficAgent>& traffic_agents() const { return traffic_.agents(); }
+    std::vector<std::array<float,2>> minimap_roads(std::array<double,3> center, double radius, std::size_t limit = 96) const {
+        std::vector<std::array<float,2>> out;
+        if (!paths_ || radius <= 0 || limit == 0) return out;
+        const auto& nodes = paths_->areas[0].nodes;
+        for (const auto& n : nodes) {
+            if (out.size() >= limit) break;
+            if (std::hypot(double(n.x)-center[0], double(n.y)-center[1]) <= radius)
+                out.push_back({n.x, n.y});
+        }
+        return out;
+    }
+    std::vector<MinimapMarker> minimap_markers(std::array<double,3> center, double radius, std::size_t limit = 32) const {
+        std::vector<MinimapMarker> out;
+        auto add = [&](double x,double y,double h,std::uint8_t type) { if (out.size()<limit && std::hypot(x-center[0],y-center[1])<=radius) out.push_back({x,y,h,type}); };
+        for (const auto& item : vehicles_.vehicles()) add(item.second.position[0], item.second.position[1], item.second.yaw, 1);
+        for (const auto& p : remote_players_) add(p.position[0], p.position[1], p.yaw, 2);
+        for (const auto& a : traffic_.agents()) add(a.position[0], a.position[1], a.heading, a.vehicle ? 1 : 2);
+        return out;
+    }
 private:
     rw::Mesh animated_mesh() const {
         auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);

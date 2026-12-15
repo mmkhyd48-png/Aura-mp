@@ -192,6 +192,8 @@ public:
     std::vector<float> water_surface() const { return build_water_surface(files_.environment().water_polygons()); }
     WalkerState player() const {return files_.world().walker();}
     double player_heading() const noexcept { return files_.world().heading(); }
+    std::vector<std::array<float,2>> minimap_roads(double radius = 180.0) const { return files_.world().minimap_roads(files_.world().walker().feet, radius); }
+    std::vector<MinimapMarker> minimap_markers(double radius = 180.0) const { return files_.world().minimap_markers(files_.world().walker().feet, radius); }
     void apply_remote_player(const SampPlayerSpawn& spawn) {
         constexpr float radians_per_degree = 0.017453292519943295f;
         files_.world().apply_remote_player(spawn.player_id, spawn.position,
