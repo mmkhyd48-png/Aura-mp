@@ -12,6 +12,7 @@ namespace aura {
 // Owns archive streams and the world built from explicit or discovered assets.
 class GameplayFiles {
 public:
+    const EnvironmentData& environment() const noexcept { return environment_; }
     GameplayFiles(const GameAssetPaths& assets, std::array<double,3> spawn,
                   unsigned interior, GameplayWorldLimits limits = {}, bool require_ground = true)
         : GameplayFiles(assets.ide, assets.ipl, assets.imgs, assets.cols, spawn, interior,

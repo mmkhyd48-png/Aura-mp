@@ -1,5 +1,6 @@
 #pragma once
 #include "aura/renderware.hpp"
+namespace sa { struct WaterPoly; }
 
 namespace aura {
 // Packed x, y, u, v floats for a flat, aspect-fitted inspection view.
@@ -22,7 +23,11 @@ struct PreviewScene {
     std::vector<rw::Texture> textures;
     std::vector<PreviewBatch> batches;
     PreviewLighting lighting{};
+    // Interleaved XYZ and flow data for bounded WaterDat surfaces.
+    std::vector<float> water_vertices;
 };
+std::vector<float> build_water_surface(const std::vector<sa::WaterPoly>& polygons,
+                                       std::size_t max_polygons = 512);
 struct PreviewCamera {
     std::array<double, 3> eye;
     std::array<double, 3> target;

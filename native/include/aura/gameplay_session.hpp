@@ -147,6 +147,7 @@ public:
         }
     }
     PreviewScene frame() const {return files_.world().frame();}
+    std::vector<float> water_surface() const { return build_water_surface(files_.environment().water_polygons()); }
     WalkerState player() const {return files_.world().walker();}
     void apply_remote_player(const SampPlayerSpawn& spawn) {
         constexpr float radians_per_degree = 0.017453292519943295f;

@@ -16,6 +16,7 @@ public:
     PreviewLighting lighting() const { return lighting_; }
     float water_height(float x, float y) const;
     bool has_water() const { return !water_.empty(); }
+    const std::vector<sa::WaterPoly>& water_polygons() const noexcept { return water_; }
     std::array<float,3> sky_top() const { return lighting_.sky_top; }
     std::array<float,3> sky_bottom() const { return lighting_.sky_bottom; }
 private:

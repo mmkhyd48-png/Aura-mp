@@ -1,4 +1,5 @@
 #include "aura/mesh_preview.hpp"
+#include "../third_party/opensa/WaterDat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,22 @@
 #include <utility>
 
 namespace aura {
+std::vector<float> build_water_surface(const std::vector<sa::WaterPoly>& polygons,
+                                       std::size_t max_polygons) {
+    std::vector<float> out;
+    const auto count = std::min(max_polygons, polygons.size());
+    for (std::size_t p = 0; p < count; ++p) {
+        const auto& poly = polygons[p];
+        if (poly.n < 3 || poly.n > 4) continue;
+        const auto emit = [&](int i) {
+            out.push_back(poly.x[i]); out.push_back(poly.y[i]); out.push_back(poly.z[i]);
+            out.push_back(poly.flowX[i]); out.push_back(poly.flowY[i]);
+        };
+        emit(0); emit(1); emit(2);
+        if (poly.n == 4) { emit(0); emit(2); emit(3); }
+    }
+    return out;
+}
 std::vector<float> preview_vertices(const rw::Mesh& mesh, double aspect) {
     if (mesh.vertices.empty() || mesh.triangles.empty() || mesh.vertices.size() > 65536 ||
         mesh.triangles.size() > 1000000 || !std::isfinite(aspect) || aspect <= 0) {

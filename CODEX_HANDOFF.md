@@ -312,3 +312,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Cross-platform environment/audio follow-up (0eb1e03)
 - iOS Metal scene clear colour now follows the shared sky lighting on initial and replacement scenes, keeping weather/timecyc transitions consistent with Android. The iOS audio source node now consumes the shared mixed PCM API, so SFX/engine voices use the same AVAudioEngine path as radio data; Apple SDK/device compilation remains unavailable here.
 - Native CTest remains 10/10. True WaterDat polygon geometry is still pending a scene-level water surface contract; no guessed geometry or proprietary assets were introduced. Android APK troubleshooting remains suspended pending the complete NDK package.
+
+## Water surface contract milestone (5038be9)
+- Added validated `EnvironmentData::water_polygons()` exposure and bounded `build_water_surface()` generation. WaterDat triangles and quads are triangulated into interleaved XYZ/flow vertices (maximum 512 polygons), preserving parsed coordinates and wave-flow metadata.
+- Exposed the generated surface through `GameplayFiles`/`GameplaySession::water_surface()` for Android GLES, iOS Metal and future MTA scene consumers. This is a shared contract; hosts can animate vertices using `PreviewLighting.water_phase` without duplicating WaterDat parsing.
+- Native CTest passes 10/10; Flutter analyze and tests pass 6/6. APK troubleshooting remains suspended pending the complete NDK package. Metal/GLES draw submission of the new water vertex stream remains the next host-renderer slice; no proprietary assets or guessed protocol layouts were added.
