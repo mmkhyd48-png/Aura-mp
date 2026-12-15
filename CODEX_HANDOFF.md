@@ -347,3 +347,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Remote interpolation stability (fd81461)
 - Remote players now retain a bounded snapshot velocity estimate and apply a small capped extrapolation during interpolation. This reduces visible stutter between SA-MP snapshots while keeping server positions authoritative and preventing unbounded prediction.
 - Native CTest passes 10/10. APK troubleshooting remains suspended.
+
+## GLES frame allocation optimization (deed097)
+- Android GLES now reuses a thread-local vertex scratch buffer for fitted world batches, eliminating repeated per-batch vector allocations while preserving bounded texture-cache limits and existing draw ordering.
+- Native CTest passes 10/10. APK troubleshooting remains suspended pending the complete NDK package; no build retry was made.

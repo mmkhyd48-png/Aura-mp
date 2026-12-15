@@ -29,6 +29,7 @@ thread_local Pipeline cached;
 struct CachedTexture { rw::Texture source; GLuint id; };
 thread_local std::list<CachedTexture> textureCache;
 thread_local std::size_t textureBytes=0;
+thread_local std::vector<float> vertexScratch;
 constexpr std::size_t textureBudget=32u*1024u*1024u;
 void uploadTexture(const rw::Texture& texture, GLuint id) {
     glBindTexture(GL_TEXTURE_2D,id);
@@ -156,7 +157,8 @@ void main() {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     for (const auto& batch : scene.batches) {
         const auto& texture = scene.textures.at(batch.texture);
-        const auto vertices = fit_preview_batch(batch, double(width) / height);
+        vertexScratch = fit_preview_batch(batch, double(width) / height);
+        const auto& vertices = vertexScratch;
         if(persistent && texture.rgba.size()<=textureBudget) {
             bindCachedTexture(texture);
         } else {
