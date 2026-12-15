@@ -15,6 +15,7 @@ struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; std::uin
 struct GameplayCheckpoint { bool active=false, race=false; std::array<double,3> position{}; std::array<double,3> size{}; std::uint32_t colour=0; };
 struct GameplayMapIcon { std::uint8_t id=0, type=0; std::array<double,3> position{}; std::uint32_t colour=0; bool active=false; };
 struct GameplayPickup { std::int32_t id=0, model=0, type=0; std::array<double,3> position{}; };
+struct GameplayCameraOverride { PreviewCamera current{}, target{}; double blend=1.0; bool active=false; };
 struct GameplayWorldLimits {
     double radius = 150;
     std::size_t objects = 64;
@@ -112,6 +113,11 @@ public:
     void update(GameplayInput input, double seconds) {
         if(input.enter_exit)toggle_vehicle();
         const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
+        if (camera_override_.active) {
+            const double camera_blend = std::min(1.0, std::max(0.0, seconds * 8.0));
+            for (unsigned i=0;i<3;++i) { camera_override_.current.eye[i] += (camera_override_.target.eye[i]-camera_override_.current.eye[i])*camera_blend; camera_override_.current.target[i] += (camera_override_.target.target[i]-camera_override_.current.target[i])*camera_blend; }
+            camera_override_.current.fov_degrees += (camera_override_.target.fov_degrees-camera_override_.current.fov_degrees)*camera_blend;
+        }
         for (auto& remote : remote_players_) {
             for (unsigned axis = 0; axis < 3; ++axis) {
                 remote.position[axis] += (remote.target[axis] - remote.position[axis]) * blend;
@@ -235,11 +241,15 @@ public:
         return controller_.walker().grounded && vehicles_.enter_passenger(controller_.walker().feet);
     }
     PreviewCamera camera() const {
+        if (camera_override_.active) return camera_override_.current;
         if(!driving())return controller_.camera();
         const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
         const auto& p=v.position;
         return {{p[0]-7*std::cos(v.yaw),p[1]-7*std::sin(v.yaw),p[2]+3.5},{p[0],p[1],p[2]+1}};
     }
+    void set_camera_override(PreviewCamera camera, bool interpolate=true) { if (!std::isfinite(camera.fov_degrees) || camera.fov_degrees <= 1 || camera.fov_degrees >= 179) throw std::invalid_argument("Invalid camera"); if (!camera_override_.active || !interpolate) camera_override_.current = camera; camera_override_.target = camera; camera_override_.active = true; }
+    void clear_camera_override() noexcept { camera_override_.active = false; }
+    bool camera_override_active() const noexcept { return camera_override_.active; }
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
         (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
         animated_.reset(); transition_from_.reset();
@@ -448,6 +458,7 @@ private:
     std::optional<GameplayCheckpoint> checkpoint_;
     std::map<std::uint8_t,GameplayMapIcon> map_icons_;
     std::map<std::int32_t,GameplayPickup> pickups_;
+    GameplayCameraOverride camera_override_;
     GameplayWorldLimits limits_;
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;

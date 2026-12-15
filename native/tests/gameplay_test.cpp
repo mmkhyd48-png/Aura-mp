@@ -80,6 +80,9 @@ int main() {
     check(world.frame().batches.empty());
     world.set_interior(1); check(world.interior() == 1);
     world.set_virtual_world(42); check(world.virtual_world() == 42);
+    PreviewCamera cinematic{{5,5,4},{0,0,1},{0,0,1},70,0.1,500};
+    world.set_camera_override(cinematic, false); check(world.camera_override_active() && world.camera().eye[0] == 5);
+    world.clear_camera_override(); check(!world.camera_override_active());
     GameplayCheckpoint checkpoint; checkpoint.active = true; checkpoint.position = {1,2,3}; checkpoint.size = {4,5,6};
     world.set_checkpoint(checkpoint); check(world.checkpoint().has_value() && world.checkpoint_at_player());
     world.set_pickup({9, 1240, 1, {0.5, 0.5, 0}}); check(world.pickup_at_player().value() == 9);

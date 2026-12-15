@@ -202,6 +202,9 @@ public:
     void remove_map_icon(std::uint8_t id) noexcept { files_.world().remove_map_icon(id); }
     std::optional<std::int32_t> pickup_at_player() const { return files_.world().pickup_at_player(); }
     bool checkpoint_at_player() const { return files_.world().checkpoint_at_player(); }
+    void set_camera_override(PreviewCamera camera, bool interpolate=true) { files_.world().set_camera_override(camera, interpolate); }
+    void clear_camera_override() noexcept { files_.world().clear_camera_override(); }
+    bool camera_override_active() const noexcept { return files_.world().camera_override_active(); }
     std::vector<std::array<float,2>> minimap_roads(double radius = 180.0) const { return files_.world().minimap_roads(files_.world().walker().feet, radius); }
     std::vector<MinimapMarker> minimap_markers(double radius = 180.0) const { return files_.world().minimap_markers(files_.world().walker().feet, radius); }
     void apply_remote_player(const SampPlayerSpawn& spawn) {
