@@ -411,3 +411,9 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Completion callbacks are mutex-protected and exposed through `take_resource_results()` for application on the gameplay thread; no downloader callback mutates world/render state directly.
 - Shared `resource_crc32` implements the protocol CRC32 polynomial for host-side size/checksum verification before cache installation. Platform adapters remain source-integrated (Android `HttpURLConnection`, iOS `NSURLSession`) and require their respective SDK builds for compilation.
 - Selective MTA retrieval remains license-gated: the upstream tree API identified `CDownloadableResource` and `CResourceFileDownloadManager` as the relevant GPL-3.0 client resource code. No GPL source was copied into Aura (GPL-3.0 project integration approval is still required).
+
+## Resource installation completion
+- `install_resource_results(cache_dir)` now consumes the completion queue on the gameplay thread, enforces non-zero file size, expected size and CRC32 (when supplied), then installs through a `.part` file followed by an atomic rename.
+- RPC 183 metadata is retained long enough to dispatch DFF/TXD downloads; duplicate URLs are suppressed and RPC 184/185 send paths remain in `SampClientSession` for the verified finish/completed sequence.
+- Character/world-object runtime replacement is not enabled by this batch: the existing shared loader supports atomic character and vehicle replacement, while world-object model registration still needs a verified open.mp fixture and a world object replacement API.
+- Added `resource_transport_test` for deterministic CRC/request fixtures. Platform adapters remain source-integrated and require Android/iOS SDK compilation for host callback registration.

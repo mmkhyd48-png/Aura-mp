@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <mutex>
 #include <memory>
+#include <fstream>
 
 namespace aura {
 // Host owns this session. Only input methods may be called from the UI thread;
@@ -356,6 +357,31 @@ public:
         std::lock_guard<std::mutex> lock(resource_mutex_);
         while (!completed_resources_.empty()) { out.push_back(std::move(completed_resources_.front().result)); completed_resources_.pop_front(); }
         return out;
+    }
+    // Verifies and atomically installs completed files on the gameplay thread.
+    // The returned paths are stable cache paths and may be passed to model loaders.
+    std::size_t install_resource_results(const std::string& cache_dir) {
+        if (cache_dir.empty()) return 0;
+        std::filesystem::create_directories(cache_dir);
+        std::size_t installed = 0;
+        for (auto result : take_resource_results()) {
+            try {
+                const auto source = std::filesystem::path(result.path);
+                if (!std::filesystem::is_regular_file(source)) continue;
+                const auto size = std::filesystem::file_size(source);
+                if (size == 0 || (result.size && size != result.size)) continue;
+                std::ifstream input(source, std::ios::binary);
+                std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+                input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                if (!input || (result.checksum && resource_crc32(bytes.data(), bytes.size()) != result.checksum)) continue;
+                const auto dst = std::filesystem::path(cache_dir) / source.filename();
+                const auto part = dst.string() + ".part";
+                std::filesystem::copy_file(source, part, std::filesystem::copy_options::overwrite_existing);
+                std::filesystem::rename(part, dst);
+                ++installed;
+            } catch (const std::filesystem::filesystem_error&) { }
+        }
+        return installed;
     }
 private:
     struct CompletedResource { std::uint64_t token; ResourceResult result; };
