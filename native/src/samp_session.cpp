@@ -131,6 +131,9 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         event.kind = SampPacketKind::rpc;
         event.rpc.id = packet[8];
         event.rpc.payload.assign(packet.begin() + 9, packet.begin() + 7 + body_size);
+        SampModelRequest model{}; SampModelUrl url{};
+        if (decode_samp_model_request(event.rpc, model)) event.model_request = model;
+        if (decode_samp_model_url(event.rpc, url)) event.model_url = std::move(url);
         highest_received_ = event.sequence;
         received_any_ = true;
     }
@@ -474,6 +477,16 @@ bool SampClientSession::send_textdraw_selection(std::uint16_t id, bool player_te
     if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing || id >= 2304) return false;
     const auto wire_id = static_cast<std::uint16_t>(id + (player_textdraw ? 2304 : 0));
     return send_rpc({83, {static_cast<std::uint8_t>(wire_id), static_cast<std::uint8_t>(wire_id >> 8)}});
+}
+
+bool SampClientSession::send_model_file_request(std::uint32_t checksum, bool txd) {
+    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;
+    std::vector<std::uint8_t> body(4); for (unsigned i=0;i<4;++i) body[i]=static_cast<std::uint8_t>(checksum>>(8*i));
+    return send_rpc({static_cast<std::uint8_t>(txd ? 182 : 181), std::move(body)});
+}
+bool SampClientSession::send_model_download_completed() {
+    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;
+    return send_rpc({185, {}});
 }
 
 std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::uint8_t max_attempts) {

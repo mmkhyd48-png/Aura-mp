@@ -375,3 +375,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Verified custom-model RPC decoding (6a4711d)
 - Added bounded decoders for open.mp RPC 179 `ModelRequest` (39-byte field layout, checksums/sizes/time/world metadata) and RPC 183 `ModelUrl` (marker, file type, CRC32 and dynstr8 URL). Oversized, malformed or zero-sized resources are rejected before cache/runtime handling.
 - Native CTest remains 10/10. Download queue/session installation and synthetic round-trip fixtures remain the next step; no proprietary assets or unverified layouts were introduced.
+
+## Active custom-model session integration (52e9dfe)
+- `SampPacketEvent` now surfaces verified RPC 179 model metadata and RPC 183 download URLs during active session decode.
+- `SampClientSession` now emits verified RPC 181/182 checksum requests and RPC 185 download-completed signaling, gated on connected/playing state and bounded to 32-bit checksums.
+- Native CTest remains 10/10. Asynchronous HTTP transport and custom character/world-object installation still require host resource-manager wiring; no packet layouts were guessed.

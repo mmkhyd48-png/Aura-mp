@@ -77,6 +77,8 @@ struct SampPacketEvent {
     std::optional<SampFootSync> movement;
     std::optional<SampVehicleSync> vehicle_movement;
     std::optional<SampPassengerSync> passenger_movement;
+    std::optional<SampModelRequest> model_request;
+    std::optional<SampModelUrl> model_url;
 };
 
 // Bounded connected RakNet framing used after SampConnection completes. This
@@ -118,6 +120,8 @@ public:
     bool send_chat(const char* message);
     bool send_dialog_response(const SampDialogResponse& response);
     bool send_textdraw_selection(std::uint16_t id, bool player_textdraw = false);
+    bool send_model_file_request(std::uint32_t checksum, bool txd);
+    bool send_model_download_completed();
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,
                                std::uint8_t max_attempts = 3);
     void disconnect() noexcept;
