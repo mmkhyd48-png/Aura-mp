@@ -304,3 +304,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Verified the installed package metadata is exactly `Pkg.Revision = 28.2.13676358` and the installation is approximately 1.7 GB. ARM64 API-level startup objects are present under the LLVM sysroot.
 - The installed package has no `sysroot/usr/lib/arm-linux-androideabi` directory or ARMv7 startup objects. No official NDK archive is cached locally, so restoring only those files was not possible without re-downloading the full package. The temporary `jni` pub-cache ABI filter was reverted.
 - One single-architecture `flutter build apk --debug --target-platform android-arm64 --no-pub` attempt was made after reverting the temporary edit; it did not reach packaging. Native CTest remains 10/10. No APK is claimed.
+
+## Shared environment lighting milestone (bbb5b17)
+- Extended `PreviewLighting` with fog colour and density derived from authoritative timecyc sky-bottom values and weather index. Android GLES now applies depth-based atmospheric fog in the textured fragment shader while preserving the existing sky gradient and water phase inputs.
+- Native CMake/CTest passes 10/10; Flutter analyze passes and Flutter tests pass 6/6. Android APK work remains suspended until a complete official NDK package is available. iOS Metal/audio and true water geometry still require platform host implementation; no proprietary assets or guessed 0.3DL layouts were added.

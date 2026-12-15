@@ -24,7 +24,13 @@ void EnvironmentData::set_time(float hour, int weather) {
     for (unsigned i=0;i<3;++i) {
         lighting_.sky_top[i] = std::clamp(key.skyTop[i] / 255.0f, 0.0f, 1.0f);
         lighting_.sky_bottom[i] = std::clamp(key.skyBottom[i] / 255.0f, 0.0f, 1.0f);
+        lighting_.fog_color[i] = lighting_.sky_bottom[i];
     }
+    // Weather keys are authoritative for colour; weather index only adjusts
+    // atmospheric density, keeping transitions smooth without inventing
+    // protocol state.
+    lighting_.fog_density = std::clamp(0.0015f + 0.00035f * float(std::abs(weather_ % 8)),
+                                       0.001f, 0.006f);
     lighting_.water_phase = std::fmod(hour_ * 0.35f, 6.2831853f);
 }
 

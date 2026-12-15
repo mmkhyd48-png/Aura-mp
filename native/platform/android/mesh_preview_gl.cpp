@@ -101,8 +101,14 @@ precision mediump float;
 in mediump vec2 uv;
 in mediump float light;
 uniform sampler2D atlas;
+uniform vec3 fogColor;
+uniform float fogDensity;
 out vec4 color;
-void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
+void main() {
+    vec4 base = texture(atlas, uv) * vec4(vec3(light), 1.0);
+    float fog = clamp((gl_FragCoord.z - 0.45) * fogDensity * 180.0, 0.0, 0.85);
+    color = mix(base, vec4(fogColor, 1.0), fog);
+}
 )");
     resources.program = glCreateProgram();
     glAttachShader(resources.program, resources.vertex);
@@ -129,6 +135,8 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
     glActiveTexture(GL_TEXTURE0);
     glUseProgram(resources.program);
     glUniform1i(glGetUniformLocation(resources.program, "atlas"), 0);
+    glUniform3fv(glGetUniformLocation(resources.program, "fogColor"), 1, scene.lighting.fog_color.data());
+    glUniform1f(glGetUniformLocation(resources.program, "fogDensity"), scene.lighting.fog_density);
     glViewport(0, 0, width, height);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);

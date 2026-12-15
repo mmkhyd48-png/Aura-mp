@@ -15,6 +15,8 @@ struct PreviewLighting {
     std::array<float,3> sky_top{0.18f,0.32f,0.62f};
     std::array<float,3> sky_bottom{0.62f,0.72f,0.88f};
     float water_phase = 0;
+    std::array<float,3> fog_color{0.62f,0.72f,0.88f};
+    float fog_density = 0.0025f;
 };
 struct PreviewScene {
     std::vector<rw::Texture> textures;
