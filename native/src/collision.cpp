@@ -95,17 +95,18 @@ bool GroundCollision::append_dynamic(std::uint16_t id, rw::Bytes col, const Worl
     if (id == 0 || dynamic_faces_.size() >= 512) return false;
     if (!static_sealed_) { static_faces_ = faces_; static_sealed_ = true; }
     const auto before = faces_.size();
+    const bool static_dirty = index_dirty_;
     if (!append(col, object)) return false;
     dynamic_faces_[id] = std::vector<CollisionFace>(faces_.begin()+before, faces_.end());
-    faces_.resize(before); faces_ = static_faces_;
-    for (const auto& [key, faces] : dynamic_faces_) faces_.insert(faces_.end(), faces.begin(), faces.end());
-    index_dirty_ = true; return true;
+    faces_.resize(before);
+    // Dynamic geometry is kept out of the static spatial index. Moving one
+    // synchronized object now replaces only its own face vector; static cells
+    // remain valid and do not require a full rebuild.
+    index_dirty_ = static_dirty; return true;
 }
 void GroundCollision::remove_dynamic(std::uint16_t id) {
     if (!dynamic_faces_.erase(id)) return;
     faces_ = static_faces_;
-    for (const auto& [key, faces] : dynamic_faces_) faces_.insert(faces_.end(), faces.begin(), faces.end());
-    index_dirty_ = true;
 }
 void GroundCollision::clear_dynamic() { if (dynamic_faces_.empty()) return; dynamic_faces_.clear(); faces_=static_faces_; index_dirty_=true; }
 
@@ -147,6 +148,21 @@ std::optional<GroundHit> GroundCollision::trace(double x, double y, double top, 
             }
         }
     }
+    // Dynamic objects are bounded to 512 instances and queried separately so
+    // updates never invalidate/rebuild the static spatial index.
+    for (const auto& [id, dynamic] : dynamic_faces_)
+        for (std::size_t i=0; i<dynamic.size(); ++i) {
+            const auto& face=dynamic[i];
+            const auto& a=face.points[0]; const auto& b=face.points[1]; const auto& c=face.points[2];
+            const auto ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+            const auto area=ux*vy-uy*vx; if (std::abs(area)<1e-12) continue;
+            const auto px=x-a[0], py=y-a[1], u=(px*vy-py*vx)/area, v=(ux*py-uy*px)/area;
+            if (u<0 || v<0 || u+v>1) continue;
+            const auto height=a[2]+u*uz+v*vz; if (height<bottom || height>top || (hit && height<=hit->height)) continue;
+            std::array<double,3> normal{uy*vz-uz*vy, uz*vx-ux*vz, area}; const auto length=std::hypot(normal[0],normal[1],normal[2]); if (!std::isfinite(length)) continue;
+            for (auto& component:normal) component /= area<0 ? -length : length;
+            hit=GroundHit{height,normal,face.material};
+        }
     return hit;
 }
 std::array<double, 2> GroundCollision::resolve_horizontal(double x, double y, double z, double radius) const {
