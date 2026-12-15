@@ -14,6 +14,7 @@ namespace aura {
 struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; };
 struct GameplayCheckpoint { bool active=false, race=false; std::array<double,3> position{}; std::array<double,3> size{}; std::uint32_t colour=0; };
 struct GameplayMapIcon { std::uint8_t id=0, type=0; std::array<double,3> position{}; std::uint32_t colour=0; bool active=false; };
+struct GameplayPickup { std::int32_t id=0, model=0, type=0; std::array<double,3> position{}; };
 struct GameplayWorldLimits {
     double radius = 150;
     std::size_t objects = 64;
@@ -93,6 +94,9 @@ public:
     void set_map_icon(GameplayMapIcon icon) { if (!icon.active) map_icons_.erase(icon.id); else if (map_icons_.size() < 100 || map_icons_.count(icon.id)) map_icons_[icon.id] = icon; }
     void remove_map_icon(std::uint8_t id) noexcept { map_icons_.erase(id); }
     const std::map<std::uint8_t,GameplayMapIcon>& map_icons() const noexcept { return map_icons_; }
+    void set_pickup(GameplayPickup pickup) { if (pickup.id >= 0 && pickup.id < 4096) pickups_[pickup.id] = pickup; }
+    void remove_pickup(std::int32_t id) noexcept { pickups_.erase(id); }
+    const std::map<std::int32_t,GameplayPickup>& pickups() const noexcept { return pickups_; }
 
     void update(GameplayInput input, double seconds) {
         if(input.enter_exit)toggle_vehicle();
@@ -409,6 +413,7 @@ private:
     std::int32_t virtual_world_ = 0;
     std::optional<GameplayCheckpoint> checkpoint_;
     std::map<std::uint8_t,GameplayMapIcon> map_icons_;
+    std::map<std::int32_t,GameplayPickup> pickups_;
     GameplayWorldLimits limits_;
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;

@@ -324,6 +324,13 @@ public:
             if (decode_samp_quit(event.rpc, player_id, reason)) remove_remote_player(player_id);
             if (event.rpc.id == 163 && event.rpc.payload.size() == 2)
                 remove_remote_player(event.rpc.payload[0] | (event.rpc.payload[1] << 8));
+            SampCheckpointUpdate checkpoint;
+            if (decode_samp_checkpoint(event.rpc, checkpoint)) {
+                GameplayCheckpoint value; value.active=true; value.race=checkpoint.race; value.position={checkpoint.position[0],checkpoint.position[1],checkpoint.position[2]}; value.size={checkpoint.size,checkpoint.size,checkpoint.size}; set_checkpoint(value);
+            } else if (event.rpc.id == 37 || event.rpc.id == 39) clear_checkpoint();
+            SampPickupUpdate pickup;
+            if (decode_samp_pickup(event.rpc, pickup)) files_.world().set_pickup({pickup.id,pickup.model,pickup.type,{pickup.position[0],pickup.position[1],pickup.position[2]}});
+            std::int32_t pickup_id=0; if (decode_samp_pickup_destroy(event.rpc,pickup_id)) files_.world().remove_pickup(pickup_id);
         }
         if (event.movement) {
             const auto& sync = *event.movement;

@@ -199,6 +199,19 @@ bool decode_samp_object(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     o.draw_distance=get_float(rpc.payload,30);
     return o.id < 1000 && std::all_of(o.position.begin(),o.position.end(),[](float v){return std::isfinite(v);}) && std::isfinite(o.draw_distance) && o.draw_distance>=0;
 }
+bool decode_samp_checkpoint(const SampRpcMessage& rpc, SampCheckpointUpdate& u) {
+    if (rpc.id == 37 || rpc.id == 39) return false;
+    if (rpc.id == 107 && rpc.payload.size() == 16) { u = {}; u.race=false; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,i*4); u.size=get_float(rpc.payload,12); }
+    else if (rpc.id == 38 && rpc.payload.size() == 29) { u = {}; u.race=true; u.type=rpc.payload[0]; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,1+i*4); for(unsigned i=0;i<3;++i) u.next_position[i]=get_float(rpc.payload,13+i*4); u.size=get_float(rpc.payload,25); }
+    else return false;
+    return std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);}) && std::isfinite(u.size) && u.size>0 && u.size<=1000;
+}
+bool decode_samp_pickup(const SampRpcMessage& rpc, SampPickupUpdate& u) {
+    if (rpc.id != 95 || rpc.payload.size() != 24) return false;
+    u.id=static_cast<std::int32_t>(get_u32(rpc.payload,0)); u.model=static_cast<std::int32_t>(get_u32(rpc.payload,4)); u.type=static_cast<std::int32_t>(get_u32(rpc.payload,8)); for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,12+i*4);
+    return u.id>=0 && u.id<4096 && std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);});
+}
+bool decode_samp_pickup_destroy(const SampRpcMessage& rpc, std::int32_t& id) { if (rpc.id != 63 || rpc.payload.size()!=4) return false; id=static_cast<std::int32_t>(get_u32(rpc.payload,0)); return id>=0 && id<4096; }
 bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     if (rpc.id != 99 || rpc.payload.size() != 42) return false;
     o.id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)o.position[i]=get_float(rpc.payload,2+i*4);
