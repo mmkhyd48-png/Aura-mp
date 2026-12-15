@@ -12,8 +12,17 @@ static constexpr std::uint32_t kMaxResourceSize = 64u * 1024u * 1024u;
 @interface AuraResourceDownload : NSObject<NSURLSessionDownloadDelegate>
 @property(nonatomic, copy) void (^completion)(NSURL*, NSError*);
 @property(nonatomic, copy) NSURL* destination;
+@property(nonatomic) NSUInteger maximumBytes;
 @end
 @implementation AuraResourceDownload
+- (void)URLSession:(NSURLSession*)session downloadTask:(NSURLSessionDownloadTask*)task
+ didWriteData:(int64_t)bytesWritten totalBytesWritten:(int64_t)totalBytesWritten
+ totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite {
+    if (totalBytesWritten > (int64_t)self.maximumBytes ||
+        (totalBytesExpectedToWrite > 0 && totalBytesExpectedToWrite > (int64_t)self.maximumBytes)) {
+        [task cancel];
+    }
+}
 - (void)URLSession:(NSURLSession*)session downloadTask:(NSURLSessionDownloadTask*)task
  didFinishDownloadingToURL:(NSURL*)location {
     NSError* error = nil;
@@ -43,6 +52,7 @@ public:
         NSMutableURLRequest* http = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0];
         AuraResourceDownload* delegate = [AuraResourceDownload new];
         delegate.destination = destination;
+        delegate.maximumBytes = request.expected_size ? request.expected_size : kMaxResourceSize;
         __weak IosResourceTransport* weakSelf = this;
         delegate.completion = ^(NSURL* file, NSError* error) {
             IosResourceTransport* self = weakSelf;

@@ -173,6 +173,11 @@ static void previewError(NSError** error, NSString* message) {
     // The source node pulls PCM from the shared openSA decoder once a host has
     // loaded/opened a radio track; no platform-specific decoder is duplicated.
     _audioEngine = [[AVAudioEngine alloc] init];
+    AVAudioSession* audioSession = AVAudioSession.sharedInstance;
+    [audioSession setCategory:AVAudioSessionCategoryPlayback
+                          mode:AVAudioSessionModeDefault
+                       options:AVAudioSessionCategoryOptionMixWithOthers error:nil];
+    [audioSession setActive:YES error:nil];
     __weak AuraMeshPreviewView* weakSelf = self;
     _audioSource = [[AVAudioSourceNode alloc] initWithRenderBlock:^OSStatus(BOOL* isSilence, const AudioTimeStamp*, AVAudioFrameCount frames, AudioBufferList* list) {
         AuraMeshPreviewView* strongSelf = weakSelf;
@@ -185,6 +190,8 @@ static void previewError(NSError** error, NSString* message) {
         *isSilence = got == 0; return noErr;
     }];
     if (_audioSource) { [_audioEngine attachNode:_audioSource]; [_audioEngine connect:_audioSource to:_audioEngine.mainMixerNode format:nil]; [_audioEngine startAndReturnError:nil]; }
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(audioInterrupted:)
+        name:AVAudioSessionInterruptionNotification object:audioSession];
     self.multipleTouchEnabled = YES;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayInactive:)
         name:UIApplicationWillResignActiveNotification object:nil];
@@ -242,6 +249,13 @@ static void previewError(NSError** error, NSString* message) {
     _resumeAfterInactive = NO;
     _last = std::chrono::steady_clock::now();
     self.paused = NO;
+}
+- (void)audioInterrupted:(NSNotification*)note {
+    NSNumber* type = note.userInfo[AVAudioSessionInterruptionTypeKey];
+    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded && _audioEngine && !_audioEngine.isRunning)
+        [_audioEngine startAndReturnError:nil];
+    else if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan)
+        [_audioEngine pause];
 }
 - (UILabel*)stanceLabel:(NSString*)title {
     UILabel* label=[[UILabel alloc] initWithFrame:CGRectMake(0,0,64,64)];
@@ -590,9 +604,11 @@ static void previewError(NSError** error, NSString* message) {
     _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2304 : label.tag), player);
 }
 - (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     if (_game) _game->disconnect_samp();
     _resourceTransport.reset();
     [_audioEngine stop];
+    [AVAudioSession.sharedInstance setActive:NO error:nil];
 }
 @end
 
