@@ -30,6 +30,7 @@ struct CachedTexture { rw::Texture source; GLuint id; };
 thread_local std::list<CachedTexture> textureCache;
 thread_local std::size_t textureBytes=0;
 thread_local std::vector<float> vertexScratch;
+thread_local std::size_t vertexCapacity = 0;
 constexpr std::size_t textureBudget=32u*1024u*1024u;
 void uploadTexture(const rw::Texture& texture, GLuint id) {
     glBindTexture(GL_TEXTURE_2D,id);
@@ -79,7 +80,15 @@ struct FrameResources : Pipeline {
 };
 }  // namespace
 
-void reset_gl_gameplay_context() { cached = {}; textureCache.clear(); textureBytes=0; }
+void reset_gl_gameplay_context() { cached = {}; textureCache.clear(); textureBytes=0; vertexCapacity=0; }
+
+void uploadVertices(GLenum target, const void* data, std::size_t bytes) {
+    if (bytes > vertexCapacity) {
+        vertexCapacity = std::max(bytes, vertexCapacity ? vertexCapacity * 2 : std::size_t(4096));
+        glBufferData(target, static_cast<GLsizeiptr>(vertexCapacity), nullptr, GL_DYNAMIC_DRAW);
+    }
+    glBufferSubData(target, 0, static_cast<GLsizeiptr>(bytes), data);
+}
 
 void draw_gl_preview(const PreviewScene& scene, int width, int height, bool persistent) {
     if (!glGetString(GL_VERSION) || width <= 0 || height <= 0) {
@@ -175,7 +184,7 @@ void main() {
             glBindTexture(GL_TEXTURE_2D, entry.first->second);
         }
         }
-        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STREAM_DRAW);
+        uploadVertices(GL_ARRAY_BUFFER, vertices.data(), vertices.size() * sizeof(float));
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / preview_vertex_floats));
     }
     if (scene.water_vertices.size() >= 15) {
@@ -203,7 +212,7 @@ void main() {
         glAttachShader(prog,vp); glAttachShader(prog,fp); glLinkProgram(prog);
         glUseProgram(prog); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
         glUniform3f(glGetUniformLocation(prog,"waterColor"), scene.lighting.sky_bottom[0]*0.35f, scene.lighting.sky_bottom[1]*0.65f, scene.lighting.sky_bottom[2]);
-        glBufferData(GL_ARRAY_BUFFER,water.size()*sizeof(float),water.data(),GL_STREAM_DRAW);
+        uploadVertices(GL_ARRAY_BUFFER, water.data(), water.size()*sizeof(float));
         glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,8*sizeof(float),nullptr); glEnableVertexAttribArray(0);
         glDrawArrays(GL_TRIANGLES,0,static_cast<GLsizei>(water.size()/8));
         glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDeleteProgram(prog); glDeleteShader(vp); glDeleteShader(fp);

@@ -418,3 +418,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Character/world-object runtime replacement is not enabled by this batch: the existing shared loader supports atomic character and vehicle replacement, while world-object model registration still needs a verified open.mp fixture and a world object replacement API.
 - Added `resource_transport_test` for deterministic CRC/request fixtures. Platform adapters remain source-integrated and require Android/iOS SDK compilation for host callback registration.
 - Android now exposes `GameplayNative.installResourceResults()` through JNI and the gameplay activity drains verified completions into its app cache on the periodic gameplay tick. The actual Java transport object injection remains pending the dedicated platform SDK bridge build; no APK build was attempted.
+
+## Mobile rendering performance (e5a43e4 follow-up)
+- Android GLES now grows one persistent vertex buffer geometrically and updates it with `glBufferSubData`; water and world batches reuse the same allocation instead of issuing a fresh storage allocation every draw.
+- iOS Metal now reuses a shared `MTLBuffer` for world and water geometry, growing only when a larger batch requires it.
+- Added `performance_benchmark` (120 simulated 1 MiB streaming frames) to provide a repeatable host-side upload/streaming baseline. Run `/tmp/aura-native-build/performance_benchmark` for the measured milliseconds.
