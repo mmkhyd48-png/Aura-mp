@@ -34,7 +34,9 @@ struct VehicleSeat {
 };
 struct VehicleState {
     std::array<double,3> position{};
+    std::array<double,3> target_position{};
     double yaw=0, speed=0;
+    double target_yaw=0, target_age=0;
     std::uint8_t colour1=0, colour2=0, paintjob=0, light_damage=0, tyre_damage=0, siren=0;
     std::uint32_t door_damage=0, panel_damage=0, body_colour1=0, body_colour2=0;
     VehicleHandling handling{};

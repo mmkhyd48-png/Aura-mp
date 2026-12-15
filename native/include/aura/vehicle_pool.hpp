@@ -12,6 +12,7 @@ public:
            !std::isfinite(state.yaw)||!std::isfinite(state.speed)||
            !std::all_of(state.position.begin(),state.position.end(),[](double v){return std::isfinite(v);}))
             throw std::runtime_error("Invalid vehicle spawn");
+        state.target_position = state.position; state.target_yaw = state.yaw;
         vehicles_.emplace(id,state);
     }
     bool remove(Id id) {
@@ -50,9 +51,9 @@ public:
     bool set_remote_pose(Id id, const std::array<double, 3>& position, double heading) {
         auto found = vehicles_.find(id);
         if (driver_ == id || found == vehicles_.end()) return false;
-        found->second.position = position;
-        found->second.yaw = heading;
-        found->second.open_sa_physics.reset();
+        found->second.target_position = position;
+        found->second.target_yaw = heading;
+        found->second.target_age = 0;
         return true;
     }
     bool enter(const std::array<double,3>& feet) {
@@ -101,6 +102,17 @@ public:
                 if (const auto hit=ground.trace(x,y,local.position[2]+1,local.position[2]-2)) { height+=hit->height; ++contacts; }
             }
             if (contacts) { height/=contacts; const double error=height-local.position[2]; local.position[2]+=std::clamp(error,-seconds*4.0,seconds*4.0); local.speed*=std::clamp(1.0-std::abs(error)*0.15,0.0,1.0); }
+        }
+        for (auto& item : vehicles_) if (!driver_ || item.first != *driver_) {
+            auto& remote = item.second;
+            remote.target_age = std::min(2.0, remote.target_age + seconds);
+            const double blend = std::clamp(seconds * (remote.target_age > .25 ? 8.0 : 12.0), 0.0, 1.0);
+            for (unsigned axis=0; axis<3; ++axis) {
+                remote.position[axis] += (remote.target_position[axis]-remote.position[axis])*blend;
+                remote.position[axis] += std::clamp((remote.target_position[axis]-remote.position[axis])/std::max(seconds,1e-3),-30.0,30.0)*seconds*std::min(.2,remote.target_age);
+            }
+            const double delta=std::remainder(remote.target_yaw-remote.yaw,6.283185307179586);
+            remote.yaw += delta*blend;
         }
         // Resolve low-speed vehicle contacts deterministically. Network poses
         // remain authoritative because only the locally driven vehicle moves.
