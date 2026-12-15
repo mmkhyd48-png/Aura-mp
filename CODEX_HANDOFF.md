@@ -392,3 +392,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Shared async resource transport contract (c8ce424)
 - Added `aura/resource_transport.hpp`, a host-neutral asynchronous fetch contract with bounded request metadata, completion results and cancellation tokens. Flutter/Dio, Android `HttpURLConnection` JNI and iOS `NSURLSession` can implement it without blocking RakNet polling or rendering.
 - Native CTest remains 10/10. The contract is source-integrated; platform bridge wiring and mock transport fixtures are the next host milestone. RPC 185 remains gated on verified completion.
+
+## Platform resource transport adapters (fd959de)
+- Added Android `ResourceHttpTransport.kt`: bounded asynchronous `HttpURLConnection` downloads, timeout handling, cancellation tokens, non-2xx rejection and partial-file cleanup. It is isolated from RakNet/render threads and ready to bridge into the shared C++ contract.
+- Added iOS `resource_transport.mm` source adapter using `NSURLSessionDownloadDelegate`; completion receives a temporary URL/error for checksum validation and atomic cache rename by the host.
+- Native CTest remains 10/10. Android/iOS SDK compilation and C++ callback wiring remain host-integration work; APK troubleshooting stays suspended.
