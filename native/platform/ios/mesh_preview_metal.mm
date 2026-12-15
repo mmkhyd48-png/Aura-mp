@@ -80,7 +80,7 @@ static void previewError(NSError** error, NSString* message) {
     self.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
     self.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
     self.clearDepth = 1;
-    self.clearColor = MTLClearColorMake(0.06, 0.04, 0.09, 1);
+    self.clearColor = MTLClearColorMake(scene.lighting.sky_top[0], scene.lighting.sky_top[1], scene.lighting.sky_top[2], 1);
     self.paused = YES;
     self.enableSetNeedsDisplay = YES;
     _batches = scene.batches;
@@ -125,6 +125,7 @@ static void previewError(NSError** error, NSString* message) {
 }
 
 - (BOOL)replaceScene:(const aura::PreviewScene&)scene error:(NSError**)error {
+    self.clearColor = MTLClearColorMake(scene.lighting.sky_top[0], scene.lighting.sky_top[1], scene.lighting.sky_top[2], 1);
     id<MTLDevice> device = self.device;
     NSMutableArray<id<MTLTexture>>* textures = [NSMutableArray array];
     std::vector<bool> used(_textureSnapshot.size(),false);
@@ -168,10 +169,10 @@ static void previewError(NSError** error, NSString* message) {
     __weak AuraMeshPreviewView* weakSelf = self;
     _audioSource = [[AVAudioSourceNode alloc] initWithRenderBlock:^OSStatus(BOOL* isSilence, const AudioTimeStamp*, AVAudioFrameCount frames, AudioBufferList* list) {
         AuraMeshPreviewView* strongSelf = weakSelf;
-        if (!strongSelf || !strongSelf->_game || strongSelf->_game->radio_channels() <= 0) { *isSilence = YES; return noErr; }
-        const int channels = strongSelf->_game->radio_channels();
-        std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames) * channels);
-        const auto got = strongSelf->_game->read_radio_frames(pcm.data(), frames);
+        if (!strongSelf || !strongSelf->_game) { *isSilence = YES; return noErr; }
+        constexpr int channels = 1;
+        std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames));
+        const auto got = strongSelf->_game->read_mixed_frames(pcm.data(), frames);
         for (UInt32 i = 0; i < frames; ++i) for (int c = 0; c < channels; ++c)
             static_cast<float*>(list->mBuffers[c].mData)[i] = i < got ? pcm[static_cast<std::size_t>(i) * channels + c] / 32768.0f : 0.0f;
         *isSilence = got == 0; return noErr;

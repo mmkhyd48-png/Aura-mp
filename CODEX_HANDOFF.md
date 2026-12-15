@@ -308,3 +308,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Shared environment lighting milestone (bbb5b17)
 - Extended `PreviewLighting` with fog colour and density derived from authoritative timecyc sky-bottom values and weather index. Android GLES now applies depth-based atmospheric fog in the textured fragment shader while preserving the existing sky gradient and water phase inputs.
 - Native CMake/CTest passes 10/10; Flutter analyze passes and Flutter tests pass 6/6. Android APK work remains suspended until a complete official NDK package is available. iOS Metal/audio and true water geometry still require platform host implementation; no proprietary assets or guessed 0.3DL layouts were added.
+
+## Cross-platform environment/audio follow-up (0eb1e03)
+- iOS Metal scene clear colour now follows the shared sky lighting on initial and replacement scenes, keeping weather/timecyc transitions consistent with Android. The iOS audio source node now consumes the shared mixed PCM API, so SFX/engine voices use the same AVAudioEngine path as radio data; Apple SDK/device compilation remains unavailable here.
+- Native CTest remains 10/10. True WaterDat polygon geometry is still pending a scene-level water surface contract; no guessed geometry or proprietary assets were introduced. Android APK troubleshooting remains suspended pending the complete NDK package.
