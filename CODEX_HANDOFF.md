@@ -455,3 +455,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 3. Restore the official NDK 28.2.13676358 package with `sdkmanager --install "ndk;28.2.13676358"` after licenses/network are available; do not substitute another NDK.
 4. Restore the Gradle 9.5.0 distribution in `/tmp/aura-gradle-home/wrapper/dists/gradle-9.5.0-bin/`; the current `.part` is incomplete and the wrapper fails with `java.net.ConnectException: Connection refused` before compilation.
 5. Re-run `flutter build apk --debug --target-platform android-arm64 --no-pub`, then verify `apksigner verify`, `zipalign -c -P 16 4`, ARM64 `libaura_gl_preview.so`, manifest activity registration, and SHA-256.
+-
+## iOS priority recovery
+- Current execution host is Linux x86_64 (`6.18.64`); `xcodebuild` and `xcrun` are unavailable, and no macOS/Xcode/iOS SDK paths exist. A genuine ARM64 IPA cannot be compiled or signed here.
+- iOS source integration remains present in `native/platform/ios/mesh_preview_metal.mm` and `resource_transport.mm`; device/Xcode compilation is the remaining verification blocker. Android recovery is suspended indefinitely per the current priority.
