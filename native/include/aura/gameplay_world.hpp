@@ -47,6 +47,7 @@ public:
         graphics_ = settings; limits_.radius = settings.draw_distance;
     }
     const GraphicsSettings& graphics_settings() const noexcept { return graphics_; }
+    void trim_memory() noexcept { window_.trim_memory(); }
     struct NetworkObject { std::array<float,3> position{}, rotation{}; std::int32_t model=0; };
     struct NetworkObjectModel { rw::Mesh mesh; std::vector<rw::Texture> textures; };
     void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) { network_objects_[id] = {position, rotation, model}; }

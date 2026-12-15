@@ -119,9 +119,14 @@ public:
     std::size_t traffic_node_count() const noexcept { return files_.world().traffic_node_count(); }
     void clear_character() { files_.world().clear_character(); }
     MobileInput& input() {return input_;}
+    void suspend() noexcept { suspended_ = true; input_.reset(); }
+    void resume() noexcept { suspended_ = false; }
+    bool suspended() const noexcept { return suspended_; }
+    void memory_warning() noexcept { files_.world().trim_memory(); diagnostics_.add("memory warning: released streamed assets"); }
     void tick(double elapsed) {
         if(!std::isfinite(elapsed)||elapsed<0)
             throw std::runtime_error("Invalid frame interval");
+        if (suspended_) return;
         finish_samp_connection();
         if(elapsed==0)return;
         // Drop excessive elapsed time after suspension rather than simulating
@@ -607,5 +612,6 @@ private:
     RadioStream radio_;
     AudioMixer mixer_;
     std::vector<SfxBank> sfx_cache_;
+    bool suspended_ = false;
 };
 }

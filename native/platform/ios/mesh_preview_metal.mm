@@ -92,6 +92,7 @@
     std::chrono::steady_clock::time_point _nextHudUpdate;
     AVAudioEngine* _audioEngine;
     AVAudioSourceNode* _audioSource;
+    BOOL _multiplayerEnabled;
 #endif
     std::chrono::steady_clock::time_point _last;
     std::vector<aura::PreviewBatch> _batches;
@@ -262,6 +263,8 @@ static void previewError(NSError** error, NSString* message) {
         name:UIApplicationWillResignActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayActive:)
         name:UIApplicationDidBecomeActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayMemoryWarning:)
+        name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     _stickBase = [[UIView alloc] initWithFrame:CGRectMake(0,0,104,104)];
     _stickBase.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.45];
     _stickBase.layer.cornerRadius = 52;
@@ -303,6 +306,8 @@ static void previewError(NSError** error, NSString* message) {
     (void)note;
     if (!_game) return;
     _resumeAfterInactive = !self.paused;
+    [_audioEngine pause];
+    _game->suspend();
     self.paused = YES;
     _moveTouch=nil; _lookTouch=nil; _jumpTouch=nil; _sprintTouch=nil; _crouchTouch=nil;
     _game->input().reset();
@@ -313,7 +318,17 @@ static void previewError(NSError** error, NSString* message) {
     if (!_resumeAfterInactive) return;
     _resumeAfterInactive = NO;
     _last = std::chrono::steady_clock::now();
+    _game->resume();
+    if (_multiplayerEnabled) {
+        try { if (std::string(_game->samp_status()).find("Disconnected") != std::string::npos)
+            _game->start_samp(_endpoint, _nickname); } catch (...) { }
+    }
+    if (_audioEngine && !_audioEngine.isRunning) [_audioEngine startAndReturnError:nil];
     self.paused = NO;
+}
+- (void)gameplayMemoryWarning:(NSNotification*)note {
+    (void)note;
+    if (_game) { _game->memory_warning(); NSLog(@"Aura memory warning: streamed assets released"); }
 }
 - (void)audioInterrupted:(NSNotification*)note {
     NSNumber* type = note.userInfo[AVAudioSessionInterruptionTypeKey];
@@ -430,6 +445,7 @@ static void previewError(NSError** error, NSString* message) {
     _minimap.layer.cornerRadius = 56; _minimap.clipsToBounds = YES;
     [self addSubview:_minimap];
     _game->start_samp(_endpoint, _nickname);
+    _multiplayerEnabled = YES;
     [self setNeedsLayout];
 }
 

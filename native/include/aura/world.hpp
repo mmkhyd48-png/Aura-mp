@@ -64,6 +64,9 @@ public:
                                  const PreviewCamera* camera = nullptr) const;
     const std::vector<WorldResident>& residents() const { return residents_; }
     std::size_t decoded_bytes() const { return decoded_bytes_; }
+    // Drop nonresident decoded assets under memory pressure; archives remain
+    // available and the next streaming update reloads what is visible.
+    void trim_memory() noexcept { residents_.clear(); cache_.clear(); decoded_bytes_ = 0; }
     const WorldAsset* find_model_asset(int model_id) const;
 private:
     struct Cached {
