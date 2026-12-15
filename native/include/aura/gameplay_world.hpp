@@ -52,6 +52,7 @@ public:
         float yaw = 0;
         float target_yaw = 0;
         std::array<double,3> velocity{};
+        double target_age = 0;
         std::optional<VehiclePool::Id> vehicle;
         std::uint8_t passenger_seat = 0;
         std::uint16_t animation_id = 0;
@@ -128,9 +129,12 @@ public:
             camera_override_.current.fov_degrees += (camera_override_.target.fov_degrees-camera_override_.current.fov_degrees)*camera_blend;
         }
         for (auto& remote : remote_players_) {
+            remote.target_age = std::min(2.0, remote.target_age + seconds);
+            const double adaptive = std::clamp(seconds * (remote.target_age > 0.25 ? 8.0 : 12.0), 0.0, 1.0);
             for (unsigned axis = 0; axis < 3; ++axis) {
-                remote.position[axis] += (remote.target[axis] - remote.position[axis]) * blend;
-                remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * 0.15;
+                remote.position[axis] += (remote.target[axis] - remote.position[axis]) * adaptive;
+                const double horizon = std::min(0.20, remote.target_age);
+                remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * horizon;
             }
             constexpr double tau = 6.283185307179586;
             const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);
@@ -280,8 +284,8 @@ public:
             !std::isfinite(yaw)) throw std::runtime_error("Invalid remote player state");
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; });
-        if (found == remote_players_.end()) remote_players_.push_back({id,skin,custom_skin,position,position,yaw,yaw,{}});
-        else { found->skin = skin; found->custom_skin = custom_skin; for (unsigned axis=0;axis<3;++axis) found->velocity[axis]=position[axis]-found->target[axis]; found->target = position; found->target_yaw = yaw; }
+        if (found == remote_players_.end()) remote_players_.push_back({id,skin,custom_skin,position,position,yaw,yaw,{},0.0});
+        else { found->skin = skin; found->custom_skin = custom_skin; for (unsigned axis=0;axis<3;++axis) found->velocity[axis]=position[axis]-found->target[axis]; found->target = position; found->target_yaw = yaw; found->target_age = 0; }
     }
     std::optional<std::pair<std::uint32_t,std::uint32_t>> remote_player_skin(std::uint16_t id) const {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(), [id](const RemotePlayer& p){ return p.id == id; });
