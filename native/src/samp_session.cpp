@@ -173,6 +173,22 @@ bool decode_samp_player_spawn(const SampRpcMessage& rpc, SampPlayerSpawn& spawn)
            std::isfinite(spawn.yaw);
 }
 
+bool decode_samp_model_request(const SampRpcMessage& rpc, SampModelRequest& m) {
+    if (rpc.id != 179 || rpc.payload.size() != 39) return false;
+    const auto& p=rpc.payload; std::size_t o=0;
+    m.pool_id=get_u32(p,o); o+=4; m.count=static_cast<std::int32_t>(get_u32(p,o)); o+=4;
+    m.type=p[o++]; m.virtual_world=static_cast<std::int32_t>(get_u32(p,o)); o+=4;
+    m.base_id=static_cast<std::int32_t>(get_u32(p,o)); o+=4; m.new_id=static_cast<std::int32_t>(get_u32(p,o)); o+=4;
+    m.dff_checksum=get_u32(p,o); o+=4; m.txd_checksum=get_u32(p,o); o+=4; m.dff_size=get_u32(p,o); o+=4; m.txd_size=get_u32(p,o); o+=4;
+    m.time_on=p[o++]; m.time_off=p[o++]; return m.dff_size>0 && m.txd_size>0 && m.dff_size<=64*1024*1024 && m.txd_size<=64*1024*1024;
+}
+bool decode_samp_model_url(const SampRpcMessage& rpc, SampModelUrl& m) {
+    if (rpc.id != 183 || rpc.payload.size()<6 || rpc.payload[0]!=6) return false;
+    m.file_type=rpc.payload[1]; m.checksum=get_u32(rpc.payload,2); const auto n=rpc.payload[6];
+    if (n==0 || n>255 || rpc.payload.size()!=7+n) return false;
+    m.url.assign(reinterpret_cast<const char*>(rpc.payload.data()+7), n); return true;
+}
+
 bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle) {
     if (rpc.id != 164 || rpc.payload.size() < 28) return false;
     const auto& body = rpc.payload;

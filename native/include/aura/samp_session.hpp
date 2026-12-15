@@ -34,6 +34,10 @@ struct SampVehicleStream {
     std::array<double, 3> position{};
     float heading = 0, health = 0;
 };
+struct SampModelRequest { std::uint32_t pool_id=0, dff_checksum=0, txd_checksum=0, dff_size=0, txd_size=0; std::int32_t count=0, virtual_world=0, base_id=0, new_id=0; std::uint8_t type=0, time_on=0, time_off=0; };
+struct SampModelUrl { std::string url; std::uint8_t file_type=0; std::uint32_t checksum=0; };
+bool decode_samp_model_request(const SampRpcMessage& rpc, SampModelRequest& model);
+bool decode_samp_model_url(const SampRpcMessage& rpc, SampModelUrl& model);
 bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle);
 bool decode_samp_vehicle_health(const SampRpcMessage& rpc, std::uint16_t& id, float& health);
 

@@ -371,3 +371,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## open.mp custom-model definitions (c2cb578)
 - Used the GitHub tree API and retrieved only `Shared/NetCode/custommodels.hpp` plus the server custom-model implementation. The source is MPL-2.0 and verifies RPC IDs 179 (ModelRequest), 181/182 (DFF/TXD requests), 183 (ModelUrl), 184 (FinishDownload) and 185 (DownloadCompleted), including checksum/size fields and model metadata.
 - Added `aura/samp_custom_models.hpp` with those verified IDs and bounded metadata types. Full transport queue/download integration remains the next implementation slice; no packet layout was guessed beyond the authoritative header. Native/Flutter suites remain green and APK troubleshooting is suspended.
+
+## Verified custom-model RPC decoding (6a4711d)
+- Added bounded decoders for open.mp RPC 179 `ModelRequest` (39-byte field layout, checksums/sizes/time/world metadata) and RPC 183 `ModelUrl` (marker, file type, CRC32 and dynstr8 URL). Oversized, malformed or zero-sized resources are rejected before cache/runtime handling.
+- Native CTest remains 10/10. Download queue/session installation and synthetic round-trip fixtures remain the next step; no proprietary assets or unverified layouts were introduced.
