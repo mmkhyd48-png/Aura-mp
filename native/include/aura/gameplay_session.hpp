@@ -345,6 +345,8 @@ public:
                 else if (event.rpc.id == 158) { copy3(camera_target_, camera.target); set_camera_override({camera_position_, camera_target_, {0,0,1}, 70, 0.1, 1000}, camera.cut != 0); }
                 else if (event.rpc.id == 82) { if (camera.position_set) copy3(camera_position_, camera.position); copy3(camera_target_, camera.target); set_camera_override({camera_position_, camera_target_, {0,0,1}, 70, 0.1, 1000}, camera.cut == 0); }
             } else if (event.rpc.id == 162) clear_camera_override();
+            if (event.rpc.id == 81 && event.rpc.payload.size() == 2) files_.world().attach_camera_object(static_cast<std::uint16_t>(event.rpc.payload[0] | (event.rpc.payload[1] << 8)));
+            if (event.rpc.id == 126 && event.rpc.payload.size() == 3) files_.world().spectate_player(static_cast<std::uint16_t>(event.rpc.payload[0] | (event.rpc.payload[1] << 8)));
         }
         if (event.movement) {
             const auto& sync = *event.movement;

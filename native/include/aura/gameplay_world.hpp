@@ -16,6 +16,7 @@ struct GameplayCheckpoint { bool active=false, race=false; std::array<double,3> 
 struct GameplayMapIcon { std::uint8_t id=0, type=0; std::array<double,3> position{}; std::uint32_t colour=0; bool active=false; };
 struct GameplayPickup { std::int32_t id=0, model=0, type=0; std::array<double,3> position{}; };
 struct GameplayCameraOverride { PreviewCamera current{}, target{}; double blend=1.0; bool active=false; };
+enum class CameraAttachment : std::uint8_t { none, object, player, vehicle };
 struct GameplayWorldLimits {
     double radius = 150;
     std::size_t objects = 64;
@@ -114,6 +115,14 @@ public:
         if(input.enter_exit)toggle_vehicle();
         const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
         if (camera_override_.active) {
+            if (camera_attachment_ != CameraAttachment::none) {
+                std::array<double,3> p{}; bool found=false;
+                if (camera_attachment_ == CameraAttachment::object) { auto it=network_objects_.find(camera_attachment_id_); if (it!=network_objects_.end()) { p={it->second.position[0],it->second.position[1],it->second.position[2]}; found=true; } }
+                else if (camera_attachment_ == CameraAttachment::player) { auto it=std::find_if(remote_players_.begin(),remote_players_.end(),[&](const RemotePlayer& r){return r.id==camera_attachment_id_;}); if (it!=remote_players_.end()) { p=it->position; found=true; } }
+                else if (camera_attachment_ == CameraAttachment::vehicle) { auto it=vehicles_.vehicles().find(camera_attachment_id_); if (it!=vehicles_.vehicles().end()) { p=it->second.position; found=true; } }
+                if (found) { camera_override_.target.eye={p[0]-6.0,p[1]-6.0,p[2]+3.0}; camera_override_.target.target={p[0],p[1],p[2]+1.0}; }
+                else { camera_attachment_=CameraAttachment::none; camera_override_.active=false; }
+            }
             const double camera_blend = std::min(1.0, std::max(0.0, seconds * 8.0));
             for (unsigned i=0;i<3;++i) { camera_override_.current.eye[i] += (camera_override_.target.eye[i]-camera_override_.current.eye[i])*camera_blend; camera_override_.current.target[i] += (camera_override_.target.target[i]-camera_override_.current.target[i])*camera_blend; }
             camera_override_.current.fov_degrees += (camera_override_.target.fov_degrees-camera_override_.current.fov_degrees)*camera_blend;
@@ -250,6 +259,10 @@ public:
     void set_camera_override(PreviewCamera camera, bool interpolate=true) { if (!std::isfinite(camera.fov_degrees) || camera.fov_degrees <= 1 || camera.fov_degrees >= 179) throw std::invalid_argument("Invalid camera"); if (!camera_override_.active || !interpolate) camera_override_.current = camera; camera_override_.target = camera; camera_override_.active = true; }
     void clear_camera_override() noexcept { camera_override_.active = false; }
     bool camera_override_active() const noexcept { return camera_override_.active; }
+    void attach_camera_object(std::uint16_t id) { camera_attachment_=CameraAttachment::object; camera_attachment_id_=id; camera_override_.active=true; }
+    void spectate_player(std::uint16_t id) { camera_attachment_=CameraAttachment::player; camera_attachment_id_=id; camera_override_.active=true; }
+    void spectate_vehicle(std::uint16_t id) { camera_attachment_=CameraAttachment::vehicle; camera_attachment_id_=id; camera_override_.active=true; }
+    void clear_camera_attachment() noexcept { camera_attachment_=CameraAttachment::none; camera_override_.active=false; }
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
         (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
         animated_.reset(); transition_from_.reset();
@@ -459,6 +472,8 @@ private:
     std::map<std::uint8_t,GameplayMapIcon> map_icons_;
     std::map<std::int32_t,GameplayPickup> pickups_;
     GameplayCameraOverride camera_override_;
+    CameraAttachment camera_attachment_ = CameraAttachment::none;
+    std::uint16_t camera_attachment_id_ = 0;
     GameplayWorldLimits limits_;
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
