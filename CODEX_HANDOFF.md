@@ -278,3 +278,9 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Reproduction command:
   `GRADLE_USER_HOME=/home/agent/.gradle /home/agent/.gradle/wrapper/dists/gradle-9.5.0-bin/bvnork1r7n8i6kp5cnkibsc9q/gradle-9.5.0/bin/gradle -p android assembleDebug --offline`
 - Disk space was approximately 1.1 GB free; `/tmp`, `/workspace` and `/home/agent` are writable. No Gradle/dependency versions were changed.
+
+## ARM64-only Flutter build follow-up (5f9bd43)
+- Android has no ABI filter that would safely eliminate Flutter's engine resolution; the requested `-Ptarget-platform=android-arm64` is passed by Flutter and the native module remains unchanged. No ARMv7/x86 artifacts were downloaded or fabricated.
+- Cached engine Maven artifacts were inspected: `io.flutter:arm64_v8a_release` is present, while `io.flutter:arm64_v8a_debug`, `io.flutter:armeabi_v7a_debug` and `io.flutter:x86_64_debug` are absent. The exact debug blocker remains the latter two artifacts reported by Gradle plus the missing ARM64 debug artifact.
+- The exact command `flutter build apk --debug --target-platform android-arm64 --split-per-abi --no-pub` therefore cannot resolve a debug engine offline. A release attempt using the cached ARM64 release artifact was started with `GRADLE_OPTS=-Dorg.gradle.offline=true`; it did not reach packaging in the available run and produced no APK. No release binary was substituted into debug and no artifact is claimed.
+- Preserve the writable cache recovery: recreate `/dev/shm/aura-gradle-transforms/.internal/locks` for the existing symlink and use `GRADLE_USER_HOME=/home/agent/.gradle`.
