@@ -87,6 +87,8 @@ public:
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
     bool toggle_passenger(){return files_.world().toggle_passenger();}
     bool driving() const{return files_.world().driving();}
+    void set_graphics_settings(GraphicsSettings settings) { files_.world().set_graphics_settings(settings); }
+    const GraphicsSettings& graphics_settings() const noexcept { return files_.world().graphics_settings(); }
     std::uint8_t local_health() const noexcept { return local_health_; }
     std::uint8_t local_armour() const noexcept { return local_armour_; }
     std::uint32_t local_money() const noexcept { return local_money_; }

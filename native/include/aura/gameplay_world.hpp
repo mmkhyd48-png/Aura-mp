@@ -23,11 +23,30 @@ struct GameplayWorldLimits {
     std::size_t loads = 8;
     std::size_t bytes = 96 * 1024 * 1024;
 };
+enum class GraphicsQuality : std::uint8_t { low, medium, high, custom };
+struct GraphicsSettings {
+    GraphicsQuality quality = GraphicsQuality::medium;
+    double render_scale = 1.0;
+    double draw_distance = 150.0;
+    unsigned target_fps = 60;
+};
 
 // Owns the placement list and collision snapshot. Archive streams and indexes
 // must outlive the session. Call from a single host/render thread.
 class GameplayWorld {
 public:
+    void set_graphics_settings(GraphicsSettings settings) {
+        if (!std::isfinite(settings.render_scale) || settings.render_scale < .5 || settings.render_scale > 1.0 ||
+            !std::isfinite(settings.draw_distance) || settings.draw_distance < 32 || settings.draw_distance > 1000 ||
+            (settings.target_fps != 30 && settings.target_fps != 60)) throw std::invalid_argument("Invalid graphics settings");
+        if (settings.quality != GraphicsQuality::custom) {
+            const double scale = settings.quality == GraphicsQuality::low ? .65 : settings.quality == GraphicsQuality::medium ? .8 : 1.0;
+            settings.render_scale = scale;
+            settings.draw_distance = settings.quality == GraphicsQuality::low ? 90 : settings.quality == GraphicsQuality::medium ? 150 : 300;
+        }
+        graphics_ = settings; limits_.radius = settings.draw_distance;
+    }
+    const GraphicsSettings& graphics_settings() const noexcept { return graphics_; }
     struct NetworkObject { std::array<float,3> position{}, rotation{}; std::int32_t model=0; };
     struct NetworkObjectModel { rw::Mesh mesh; std::vector<rw::Texture> textures; };
     void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) { network_objects_[id] = {position, rotation, model}; }
@@ -479,6 +498,7 @@ private:
     CameraAttachment camera_attachment_ = CameraAttachment::none;
     std::uint16_t camera_attachment_id_ = 0;
     GameplayWorldLimits limits_;
+    GraphicsSettings graphics_{};
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
     double animation_time_=0;
