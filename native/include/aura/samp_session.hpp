@@ -33,6 +33,8 @@ struct SampVehicleStream {
     std::uint32_t model = 0;
     std::array<double, 3> position{};
     float heading = 0, health = 0;
+    std::uint8_t colour1=0, colour2=0, interior=0, paintjob=0, light_damage=0, tyre_damage=0, siren=0;
+    std::uint32_t door_damage=0, panel_damage=0, body_colour1=0, body_colour2=0;
 };
 struct SampModelRequest { std::uint32_t pool_id=0, dff_checksum=0, txd_checksum=0, dff_size=0, txd_size=0; std::int32_t count=0, virtual_world=0, base_id=0, new_id=0; std::uint8_t type=0, time_on=0, time_off=0; };
 struct SampModelUrl { std::string url; std::uint8_t file_type=0; std::uint32_t checksum=0; };

@@ -249,7 +249,9 @@ bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& ve
     vehicle.model = get_u32(body, 2);
     vehicle.position = {get_float(body, 6), get_float(body, 10), get_float(body, 14)};
     vehicle.heading = get_float(body, 18);
+    vehicle.colour1 = body[22]; vehicle.colour2 = body[23];
     vehicle.health = get_float(body, 24);
+    if (body.size() >= 43) { vehicle.interior=body[28]; vehicle.door_damage=get_u32(body,29); vehicle.panel_damage=get_u32(body,33); vehicle.light_damage=body[37]; vehicle.tyre_damage=body[38]; vehicle.siren=body[39]; }
     return vehicle.id != 0 && vehicle.model >= 400 && vehicle.model <= 611 &&
            std::all_of(vehicle.position.begin(), vehicle.position.end(),
                        [](double x) { return std::isfinite(x); }) &&
