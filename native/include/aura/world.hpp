@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <map>
 
 namespace aura {
 struct WorldObject {
@@ -63,6 +64,7 @@ public:
                                  const PreviewCamera* camera = nullptr) const;
     const std::vector<WorldResident>& residents() const { return residents_; }
     std::size_t decoded_bytes() const { return decoded_bytes_; }
+    const WorldAsset* find_model_asset(int model_id) const;
 private:
     struct Cached {
         std::shared_ptr<const WorldAsset> asset;

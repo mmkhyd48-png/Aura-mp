@@ -288,6 +288,12 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
     residents_.swap(visible);
     decoded_bytes_ = bytes;
 }
+
+const WorldAsset* WorldWindow::find_model_asset(int model_id) const {
+    const auto key = folded_asset(std::to_string(model_id));
+    for (const auto& [name, cached] : cache_) if (name.first == key) return cached.asset.get();
+    return nullptr;
+}
 PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& objects,
                                           const PreviewCamera* camera) const {
     rw::Scene scene;

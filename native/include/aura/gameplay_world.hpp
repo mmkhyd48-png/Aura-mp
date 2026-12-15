@@ -27,6 +27,13 @@ public:
     void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) { network_objects_[id] = {position, rotation, model}; }
     void remove_network_object(std::uint16_t id) { network_objects_.erase(id); }
     void set_network_object_model(std::int32_t model, rw::Mesh mesh, std::vector<rw::Texture> textures) { network_models_[model] = {std::move(mesh), std::move(textures)}; }
+    void bind_standard_network_model(std::int32_t model) {
+        if (network_models_.count(model)) return;
+        const auto* asset = window_.find_model_asset(model); if (!asset || asset->scene.atomics.empty()) return;
+        const auto& atomic = asset->scene.atomics.front();
+        if (atomic.mesh >= asset->scene.meshes.size()) return;
+        network_models_[model] = {asset->scene.meshes[atomic.mesh], asset->textures};
+    }
     struct RemotePlayer {
         std::uint16_t id = 0;
         std::array<double, 3> position{};

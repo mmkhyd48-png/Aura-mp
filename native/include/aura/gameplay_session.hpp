@@ -123,7 +123,7 @@ public:
             const float alpha = static_cast<float>(std::min(1.0, step * std::max(1.0f, entry.second.move_speed)));
             for (unsigned i=0;i<3;++i) { entry.second.position[i] += (entry.second.target_position[i]-entry.second.position[i])*alpha; entry.second.rotation[i] += (entry.second.target_rotation[i]-entry.second.rotation[i])*alpha; }
         }
-        for (const auto& [id, object] : network_objects_) world.set_network_object(id, object.model, object.position, object.rotation);
+        for (const auto& [id, object] : network_objects_) { world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
         if (network_->state() == SampConnectionState::connected) {
             // Keep receive work bounded and avoid blocking the render thread.
             for (unsigned i = 0; i < 8; ++i)
