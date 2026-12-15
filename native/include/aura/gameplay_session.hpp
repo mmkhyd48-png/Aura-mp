@@ -282,6 +282,15 @@ public:
                     u.file_type};
                 request_resource(std::move(request));
             }
+            SampObjectUpdate object;
+            if (decode_samp_object(event.rpc, object)) network_objects_[object.id] = object;
+            std::uint16_t object_id = 0; std::array<float,3> transform{};
+            if (decode_samp_object_id(event.rpc, object_id)) network_objects_.erase(object_id);
+            if (decode_samp_object_transform(event.rpc, object_id, transform)) {
+                auto it = network_objects_.find(object_id); if (it != network_objects_.end()) {
+                    if (event.rpc.id == 45) it->second.position = transform; else it->second.rotation = transform;
+                }
+            }
             apply_vehicle_rpc(event.rpc);
             SampPlayerSpawn spawn;
             if (decode_samp_player_spawn(event.rpc, spawn)) apply_remote_player(spawn);
@@ -429,6 +438,7 @@ private:
     std::uint8_t local_health_ = 100, local_armour_ = 0;
     std::uint32_t local_money_ = 0;
     bool local_dead_ = false;
+    std::unordered_map<std::uint16_t, SampObjectUpdate> network_objects_;
 
     void apply_vehicle_rpc(const SampRpcMessage& rpc) {
         SampVehicleStream stream;

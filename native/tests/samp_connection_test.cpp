@@ -169,6 +169,13 @@ void check_legacy_loss_and_vehicle_sync() {
           dialog.body == "Name:\t_");
     const auto response = aura::encode_samp_dialog_response({42, 1, 3, "Ada"});
     check(response == std::vector<std::uint8_t>({62, 42, 0, 1, 3, 0, 3, 'A', 'd', 'a'}));
+    aura::SampObjectUpdate object;
+    std::vector<std::uint8_t> create{1,0, 0x10,0x02,0,0};
+    auto putf=[&](float v){std::uint32_t b;std::memcpy(&b,&v,4);for(unsigned i=0;i<4;++i)create.push_back(static_cast<std::uint8_t>(b>>(8*i)));};
+    for(float v:{1.f,2.f,3.f,0.f,0.f,90.f}) putf(v); putf(50.f); create.push_back(0);
+    check(aura::decode_samp_object({44,create},object) && object.id==1 && object.model==528 && object.position[0]==1);
+    check(aura::decode_samp_object_id({47,{1,0}}, object.id));
+    check(aura::decode_samp_object_transform({45,{1,0,0,0,0,0,0,0,0,0,0,0,0,0}}, object.id, object.position));
 }
 
 int main() {

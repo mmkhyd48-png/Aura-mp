@@ -191,6 +191,21 @@ bool decode_samp_model_url(const SampRpcMessage& rpc, SampModelUrl& m) {
     if (n==0 || n>255 || rpc.payload.size()!=7+n) return false;
     m.url.assign(reinterpret_cast<const char*>(rpc.payload.data()+7), n); return true;
 }
+bool decode_samp_object(const SampRpcMessage& rpc, SampObjectUpdate& o) {
+    if (rpc.id != 44 || rpc.payload.size() < 35) return false;
+    o.id=get_u16(rpc.payload,0); o.model=static_cast<std::int32_t>(get_u32(rpc.payload,2));
+    for (unsigned i=0;i<3;++i) o.position[i]=get_float(rpc.payload,6+i*4);
+    for (unsigned i=0;i<3;++i) o.rotation[i]=get_float(rpc.payload,18+i*4);
+    o.draw_distance=get_float(rpc.payload,30);
+    return o.id < 1000 && std::all_of(o.position.begin(),o.position.end(),[](float v){return std::isfinite(v);}) && std::isfinite(o.draw_distance) && o.draw_distance>=0;
+}
+bool decode_samp_object_id(const SampRpcMessage& rpc, std::uint16_t& id) {
+    if ((rpc.id!=47 && rpc.id!=122) || rpc.payload.size()!=2) return false; id=get_u16(rpc.payload,0); return id<1000;
+}
+bool decode_samp_object_transform(const SampRpcMessage& rpc, std::uint16_t& id, std::array<float,3>& value) {
+    if ((rpc.id!=45 && rpc.id!=46) || rpc.payload.size()!=14) return false; id=get_u16(rpc.payload,0);
+    for(unsigned i=0;i<3;++i)value[i]=get_float(rpc.payload,2+i*4); return id<1000 && std::all_of(value.begin(),value.end(),[](float v){return std::isfinite(v);});
+}
 
 bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle) {
     if (rpc.id != 164 || rpc.payload.size() < 28) return false;
