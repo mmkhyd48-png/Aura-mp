@@ -299,3 +299,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - NDK `28.2.13676358` is complete for ARM64: startup objects are present under `toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/<api>/` (including `crtbegin_so.o` for API 21). The NDK has no `arm-linux-androideabi` sysroot startup objects, so the prior `armeabi-v7a` failure is expected for this installed r28 package, not a corrupt download.
 - Generated JNI CMake caches confirm `ANDROID_ABI=arm64-v8a` and `ANDROID_PLATFORM=android-21` for the valid configuration. The failing cache was the separate `armeabi-v7a` configuration, whose sysroot path cannot exist in this NDK.
 - The JNI plugin's cached Gradle script was locally tested with `ndk.abiFilters 'arm64-v8a'`, but this is a pub-cache modification and is not part of the repository. The requested single-architecture Flutter build still did not reach packaging in this environment, so no APK is claimed and no plugin source was removed or committed.
+
+## Focused NDK recovery (b76aea8)
+- Verified the installed package metadata is exactly `Pkg.Revision = 28.2.13676358` and the installation is approximately 1.7 GB. ARM64 API-level startup objects are present under the LLVM sysroot.
+- The installed package has no `sysroot/usr/lib/arm-linux-androideabi` directory or ARMv7 startup objects. No official NDK archive is cached locally, so restoring only those files was not possible without re-downloading the full package. The temporary `jni` pub-cache ABI filter was reverted.
+- One single-architecture `flutter build apk --debug --target-platform android-arm64 --no-pub` attempt was made after reverting the temporary edit; it did not reach packaging. Native CTest remains 10/10. No APK is claimed.
