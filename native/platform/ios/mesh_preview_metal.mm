@@ -517,9 +517,9 @@ static void previewError(NSError** error, NSString* message) {
 #endif
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
-    (void)view;
-    (void)size;
-
+    if (!view) return;
+    const double scale = std::clamp([NSUserDefaults.standardUserDefaults doubleForKey:@"AuraRenderScale"], .5, 1.0);
+    view.drawableSize = CGSizeMake(std::max(1.0, size.width * scale), std::max(1.0, size.height * scale));
 }
 
 - (void)drawInMTKView:(MTKView*)view {
