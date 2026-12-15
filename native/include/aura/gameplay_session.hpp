@@ -114,6 +114,10 @@ public:
         // a large backlog on the render thread.
         auto& world = files_.world();
         const double step = std::min(elapsed, 0.1);
+        for (auto& entry : network_objects_) if (entry.second.moving) {
+            const float alpha = static_cast<float>(std::min(1.0, step * std::max(1.0f, entry.second.move_speed)));
+            for (unsigned i=0;i<3;++i) { entry.second.position[i] += (entry.second.target_position[i]-entry.second.position[i])*alpha; entry.second.rotation[i] += (entry.second.target_rotation[i]-entry.second.rotation[i])*alpha; }
+        }
         if (network_->state() == SampConnectionState::connected) {
             // Keep receive work bounded and avoid blocking the render thread.
             for (unsigned i = 0; i < 8; ++i)
@@ -284,6 +288,7 @@ public:
             }
             SampObjectUpdate object;
             if (decode_samp_object(event.rpc, object)) network_objects_[object.id] = object;
+            if (decode_samp_object_move(event.rpc, object)) network_objects_[object.id] = object;
             std::uint16_t object_id = 0; std::array<float,3> transform{};
             if (decode_samp_object_id(event.rpc, object_id)) network_objects_.erase(object_id);
             if (decode_samp_object_transform(event.rpc, object_id, transform)) {

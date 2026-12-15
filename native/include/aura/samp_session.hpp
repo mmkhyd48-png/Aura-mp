@@ -36,10 +36,11 @@ struct SampVehicleStream {
 };
 struct SampModelRequest { std::uint32_t pool_id=0, dff_checksum=0, txd_checksum=0, dff_size=0, txd_size=0; std::int32_t count=0, virtual_world=0, base_id=0, new_id=0; std::uint8_t type=0, time_on=0, time_off=0; };
 struct SampModelUrl { std::string url; std::uint8_t file_type=0; std::uint32_t checksum=0; };
-struct SampObjectUpdate { std::uint16_t id=0; std::int32_t model=0; std::array<float,3> position{}; std::array<float,3> rotation{}; float draw_distance=0; };
+struct SampObjectUpdate { std::uint16_t id=0; std::int32_t model=0; std::array<float,3> position{}; std::array<float,3> rotation{}; std::array<float,3> target_position{}; std::array<float,3> target_rotation{}; float draw_distance=0, move_speed=0; bool moving=false; };
 bool decode_samp_object(const SampRpcMessage& rpc, SampObjectUpdate& object);
 bool decode_samp_object_id(const SampRpcMessage& rpc, std::uint16_t& id);
 bool decode_samp_object_transform(const SampRpcMessage& rpc, std::uint16_t& id, std::array<float,3>& value);
+bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& object);
 bool decode_samp_model_request(const SampRpcMessage& rpc, SampModelRequest& model);
 bool decode_samp_model_url(const SampRpcMessage& rpc, SampModelUrl& model);
 bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle);

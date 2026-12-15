@@ -199,6 +199,13 @@ bool decode_samp_object(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     o.draw_distance=get_float(rpc.payload,30);
     return o.id < 1000 && std::all_of(o.position.begin(),o.position.end(),[](float v){return std::isfinite(v);}) && std::isfinite(o.draw_distance) && o.draw_distance>=0;
 }
+bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& o) {
+    if (rpc.id != 99 || rpc.payload.size() != 42) return false;
+    o.id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)o.position[i]=get_float(rpc.payload,2+i*4);
+    for(unsigned i=0;i<3;++i)o.target_position[i]=get_float(rpc.payload,14+i*4); o.move_speed=get_float(rpc.payload,26);
+    for(unsigned i=0;i<3;++i)o.target_rotation[i]=get_float(rpc.payload,30+i*4); o.moving=true;
+    return o.id<1000 && std::isfinite(o.move_speed) && o.move_speed>=0;
+}
 bool decode_samp_object_id(const SampRpcMessage& rpc, std::uint16_t& id) {
     if ((rpc.id!=47 && rpc.id!=122) || rpc.payload.size()!=2) return false; id=get_u16(rpc.payload,0); return id<1000;
 }
