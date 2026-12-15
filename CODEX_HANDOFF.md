@@ -268,3 +268,13 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Android `GameplayActivity` now streams `GameplaySession::readMixedFrames()` to a dedicated mono `AudioTrack` in addition to radio playback, with lifecycle cleanup. This connects openSA SFX/vehicle mixer output to the actual Android host. iOS continues to use the source-integrated AVAudioEngine bridge and awaits Apple SDK/device verification.
 - Native CMake/CTest suites pass 10/10; Flutter analyze is clean and Flutter tests pass 6/6. The ARM64 APK build was attempted with the restored SDK, but Gradle could not create `/home/agent/.gradle/caches/9.5.0/transforms/.internal/locks`; a separate writable Gradle home lacks the cached distribution and network access is refused. No APK artifact is claimed from this run.
 - 0.3DL remains intentionally unimplemented pending an authorized open.mp synthetic model fixture; no packet layout was guessed and no proprietary model data was added.
+
+## Gradle cache recovery (37caa6a)
+- The restored Gradle 9.5 distribution is already installed at `/home/agent/.gradle/wrapper/dists/gradle-9.5.0-bin/bvnork1r7n8i6kp5cnkibsc9q/gradle-9.5.0`. Do not change the wrapper version.
+- The previous cache failure was caused by `/home/agent/.gradle/caches/9.5.0/transforms` being a broken symlink to `/dev/shm/aura-gradle-transforms`. Recover it with:
+  `mkdir -p /dev/shm/aura-gradle-transforms/.internal/locks`
+  and keep `GRADLE_USER_HOME=/home/agent/.gradle`.
+- Offline Gradle configuration now proceeds through project configuration and Android tasks. The exact remaining missing artifacts are `io.flutter:armeabi_v7a_debug:1.0.0-95122026668d749d712dbdb069255e7385e5029f` and `io.flutter:x86_64_debug:1.0.0-95122026668d749d712dbdb069255e7385e5029f`. Cached Flutter engine Maven artifacts include `arm64_v8a_release`, but no debug ABI artifacts are present. Network access is refused, so no APK was produced in this recovery attempt.
+- Reproduction command:
+  `GRADLE_USER_HOME=/home/agent/.gradle /home/agent/.gradle/wrapper/dists/gradle-9.5.0-bin/bvnork1r7n8i6kp5cnkibsc9q/gradle-9.5.0/bin/gradle -p android assembleDebug --offline`
+- Disk space was approximately 1.1 GB free; `/tmp`, `/workspace` and `/home/agent` are writable. No Gradle/dependency versions were changed.
