@@ -15,6 +15,32 @@
 #include "aura/control_layout.hpp"
 #include "resource_transport.hpp"
 
+#if TARGET_OS_IOS
+@interface AuraMinimapView : UIView
+@property(nonatomic) CGFloat worldX;
+@property(nonatomic) CGFloat worldY;
+@property(nonatomic) CGFloat heading;
+@end
+@implementation AuraMinimapView
+- (void)drawRect:(CGRect)rect {
+    CGContextRef c = UIGraphicsGetCurrentContext();
+    CGContextSetFillColorWithColor(c, [UIColor colorWithWhite:0 alpha:.62].CGColor);
+    CGContextFillEllipseInRect(c, rect);
+    CGContextSaveGState(c); CGContextSetClipToMask(c, rect, nil);
+    CGContextSetStrokeColorWithColor(c, [UIColor colorWithWhite:1 alpha:.18].CGColor);
+    CGContextSetLineWidth(c, 1.0);
+    CGFloat midX=CGRectGetMidX(rect), midY=CGRectGetMidY(rect);
+    for (CGFloat x=0; x<rect.size.width; x+=18) { CGContextMoveToPoint(c,x,0); CGContextAddLineToPoint(c,x,rect.size.height); }
+    for (CGFloat y=0; y<rect.size.height; y+=18) { CGContextMoveToPoint(c,0,y); CGContextAddLineToPoint(c,rect.size.width,y); }
+    CGContextStrokePath(c);
+    CGContextTranslateCTM(c, midX, midY); CGContextRotateCTM(c, -self.heading);
+    CGContextSetFillColorWithColor(c, UIColor.systemBlueColor.CGColor);
+    const CGFloat s=7; CGPoint p[]={{0,-s},{s,s},{0,s/2},{-s,s}}; CGContextAddLines(c,p,4); CGContextFillPath(c);
+    CGContextRestoreGState(c);
+}
+@end
+#endif
+
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
     std::unique_ptr<aura::GameplaySession> _game;
     std::unique_ptr<aura::ResourceTransport> _resourceTransport;
@@ -38,6 +64,7 @@
     UIButton* _sessionButton;
     UIButton* _chatButton;
     UILabel* _networkHud;
+    AuraMinimapView* _minimap;
     NSMutableArray<NSString*>* _chatLines;
     aura::SampEndpoint _endpoint;
     std::string _nickname;
@@ -331,6 +358,10 @@ static void previewError(NSError** error, NSString* message) {
     _networkHud.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
     _networkHud.numberOfLines = 5;
     [self addSubview:_networkHud];
+    _minimap = [[AuraMinimapView alloc] initWithFrame:CGRectZero];
+    _minimap.backgroundColor = UIColor.clearColor;
+    _minimap.layer.cornerRadius = 56; _minimap.clipsToBounds = YES;
+    [self addSubview:_minimap];
     _game->start_samp(_endpoint, _nickname);
     [self setNeedsLayout];
 }
@@ -392,6 +423,7 @@ static void previewError(NSError** error, NSString* message) {
     _chatButton.frame = CGRectMake(CGRectGetMaxX(safe) - 68, safe.origin.y + 8, 60, 36);
     _networkHud.frame = CGRectMake(safe.origin.x + 8, safe.origin.y + 48,
                                    std::min<CGFloat>(safe.size.width - 16, 360), 104);
+    _minimap.frame = CGRectMake(CGRectGetMaxX(safe)-120, CGRectGetMaxY(safe)-128, 112, 112);
     const auto layout=aura::default_controls(_driving?aura::ControlContext::driving:aura::ControlContext::on_foot);
     for(unsigned i=0;i<layout.count;++i) {
         const auto& slot=layout.slots[i];
@@ -527,6 +559,10 @@ static void previewError(NSError** error, NSString* message) {
                 NSString* stats = [NSString stringWithFormat:@"HP %u  ARM %u  $%u", _game->local_health(), _game->local_armour(), _game->local_money()];
                 _networkHud.text = [[@[status, stats] arrayByAddingObjectsFromArray:_chatLines]
                     componentsJoinedByString:@"\n"];
+                const auto player = _game->player();
+                _minimap.worldX = player.feet[0]; _minimap.worldY = player.feet[1];
+                _minimap.heading = _game->player_heading();
+                [_minimap setNeedsDisplay];
             }
             if(_driving!=_game->driving()) {
                 _driving=_game->driving();
