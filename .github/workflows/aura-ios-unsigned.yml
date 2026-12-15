@@ -1,0 +1,84 @@
+name: Aura MP iOS ARM64
+
+# Manual-only build of the pinned iOS candidate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ios-arm64-unsigned:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - name: Checkout pinned source
+        uses: actions/checkout@v4
+        with:
+          ref: 4ec63b104eae9d279cf7be177516ede16ddacd10
+          fetch-depth: 1
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version | tee build-xcode-version.log
+          xcrun --sdk iphoneos --show-sdk-version | tee build-ios-sdk-version.log
+          test "$(uname -m)" = arm64
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve Flutter dependencies
+        run: |
+          flutter --version | tee build-flutter-version.log
+          flutter pub get 2>&1 | tee build-flutter-pub.log
+
+      - name: Generate Flutter iOS configuration
+        run: flutter build ios --release --no-codesign --config-only 2>&1 | tee build-flutter-config.log
+
+      - name: Archive ARM64 device app
+        run: |
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/AuraMP.xcarchive" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            archive 2>&1 | tee build-xcode-archive.log
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/export
+          rm -rf build/ipa-root
+          mkdir -p build/ipa-root/Payload
+          cp -R build/AuraMP.xcarchive/Products/Applications/Runner.app build/ipa-root/Payload/
+          (cd build/ipa-root && ditto -c -k --sequesterRsrc --keepParent Payload ../export/Runner.ipa) 2>&1 | tee build-ipa-package.log
+
+      - name: Verify ARM64 Mach-O and package
+        run: |
+          APP="$PWD/build/AuraMP.xcarchive/Products/Applications/Runner.app"
+          file "$APP/Runner"
+          lipo -info "$APP/Runner"
+          test "$(lipo -archs "$APP/Runner")" = "arm64"
+          test -f build/export/Runner.ipa
+          shasum -a 256 build/export/Runner.ipa | tee build/export/Runner.ipa.sha256
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-mp-ios-arm64-unsigned
+          path: |
+            build/export/Runner.ipa
+            build/export/Runner.ipa.sha256
+            build-*.log
+          if-no-files-found: error
