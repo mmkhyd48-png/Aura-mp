@@ -21,7 +21,7 @@
 @property(nonatomic) CGFloat worldY;
 @property(nonatomic) CGFloat heading;
 @property(nonatomic, copy) NSArray<NSValue*>* roads;
-@property(nonatomic, copy) NSArray<NSValue*>* markers;
+@property(nonatomic, copy) NSArray<NSDictionary*>* markers;
 @end
 @implementation AuraMinimapView
 - (void)drawRect:(CGRect)rect {
@@ -45,9 +45,11 @@
     }
     CGContextStrokePath(c);
     CGContextSaveGState(c); CGContextTranslateCTM(c,midX,midY); CGContextRotateCTM(c,-self.heading);
-    for (NSValue* value in self.markers) {
-        CGPoint q=value.CGPointValue;
-        CGContextSetFillColorWithColor(c, UIColor.systemRedColor.CGColor);
+    for (NSDictionary* marker in self.markers) {
+        CGPoint q=[marker[@"point"] CGPointValue];
+        const uint32_t colour=[marker[@"colour"] unsignedIntValue];
+        UIColor* tint=[UIColor colorWithRed:((colour>>24)&255)/255.0 green:((colour>>16)&255)/255.0 blue:((colour>>8)&255)/255.0 alpha:(colour&255)/255.0];
+        CGContextSetFillColorWithColor(c, tint.CGColor);
         CGContextFillEllipseInRect(c, CGRectMake(q.x*scale-3, -q.y*scale-3, 6, 6));
     }
     CGContextRestoreGState(c);
@@ -586,7 +588,7 @@ static void previewError(NSError** error, NSString* message) {
                 _minimap.roads=roadValues;
                 const auto markers = _game->minimap_markers();
                 NSMutableArray* markerValues=[NSMutableArray arrayWithCapacity:markers.size()];
-                for (const auto& m : markers) [markerValues addObject:[NSValue valueWithCGPoint:CGPointMake(m.x-_minimap.worldX,m.y-_minimap.worldY)]];
+                for (const auto& m : markers) [markerValues addObject:@{ @"point": [NSValue valueWithCGPoint:CGPointMake(m.x-_minimap.worldX,m.y-_minimap.worldY)], @"colour": @(m.colour) }];
                 _minimap.markers=markerValues;
                 [_minimap setNeedsDisplay];
             }

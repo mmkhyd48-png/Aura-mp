@@ -11,7 +11,7 @@
 #include <map>
 
 namespace aura {
-struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; };
+struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; std::uint32_t colour=0xffffffffu; };
 struct GameplayCheckpoint { bool active=false, race=false; std::array<double,3> position{}; std::array<double,3> size{}; std::uint32_t colour=0; };
 struct GameplayMapIcon { std::uint8_t id=0, type=0; std::array<double,3> position{}; std::uint32_t colour=0; bool active=false; };
 struct GameplayPickup { std::int32_t id=0, model=0, type=0; std::array<double,3> position{}; };
@@ -417,10 +417,11 @@ public:
     }
     std::vector<MinimapMarker> minimap_markers(std::array<double,3> center, double radius, std::size_t limit = 32) const {
         std::vector<MinimapMarker> out;
-        auto add = [&](double x,double y,double h,std::uint8_t type) { if (out.size()<limit && std::hypot(x-center[0],y-center[1])<=radius) out.push_back({x,y,h,type}); };
+        auto add = [&](double x,double y,double h,std::uint8_t type,std::uint32_t colour=0xffffffffu) { if (out.size()<limit && std::hypot(x-center[0],y-center[1])<=radius) out.push_back({x,y,h,type,colour}); };
         for (const auto& item : vehicles_.vehicles()) add(item.second.position[0], item.second.position[1], item.second.yaw, 1);
         for (const auto& p : remote_players_) add(p.position[0], p.position[1], p.yaw, 2);
         for (const auto& a : traffic_.agents()) add(a.position[0], a.position[1], a.heading, a.vehicle ? 1 : 2);
+        for (const auto& [id, icon] : map_icons_) add(icon.position[0], icon.position[1], 0.0, static_cast<std::uint8_t>(16 + icon.type), icon.colour);
         return out;
     }
 private:
