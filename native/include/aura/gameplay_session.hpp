@@ -6,6 +6,7 @@
 #include "RadioStream.h"
 #include "aura/audio_mixer.hpp"
 #include "aura/resource_transport.hpp"
+#include "aura/diagnostics.hpp"
 #include <deque>
 #include <future>
 #include <thread>
@@ -25,9 +26,11 @@ public:
     GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior,
                     bool multiplayer = false)
         : files_(discover_game_assets(game_dir), spawn, interior, {}, !multiplayer),
-          multiplayer_(multiplayer) {
+          multiplayer_(multiplayer) { diagnostics_.add("engine initialized"); diagnostics_.add("game resources discovered");
         if (multiplayer_) files_.load_default_character();
     }
+    std::string diagnostic_log() const { return diagnostics_.copy(); }
+    void diagnostic_event(const std::string& event) { diagnostics_.add(event); }
     GameplaySession(const std::string& ide,const std::string& ipl,
                     const std::string& img,const std::vector<std::string>& cols,
                     std::array<double,3> spawn,unsigned interior,
@@ -594,6 +597,7 @@ private:
     std::optional<VehiclePool::Id> announced_vehicle_;
     std::map<VehiclePool::Id, float> vehicle_health_;
     bool multiplayer_ = false;
+    DiagnosticLog diagnostics_;
     bool connecting_ = false;
     bool connection_error_ = false;
     bool spawn_error_ = false;
