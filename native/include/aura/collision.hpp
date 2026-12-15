@@ -30,6 +30,7 @@ public:
     // returned position is the nearest non-penetrating point.
     std::array<double, 2> resolve_horizontal(double x, double y, double z,
                                               double radius = 0.35) const;
+    std::size_t index_rebuilds() const noexcept { return index_rebuilds_; }
 private:
     std::vector<CollisionFace> faces_;
     mutable std::unordered_map<std::uint64_t,std::vector<std::size_t>> cells_;
@@ -38,6 +39,7 @@ private:
     std::vector<CollisionFace> static_faces_;
     std::map<std::uint16_t, std::vector<CollisionFace>> dynamic_faces_;
     bool static_sealed_=false;
+    mutable std::size_t index_rebuilds_=0;
     void rebuild_index() const;
 };
 struct WalkerState {

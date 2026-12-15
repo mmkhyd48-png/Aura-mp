@@ -21,6 +21,7 @@ std::uint64_t cell_key(std::int32_t x,std::int32_t y) {
 }
 void GroundCollision::rebuild_index() const {
     if(!index_dirty_)return;
+    ++index_rebuilds_;
     cells_.clear();broad_.clear();
     std::size_t references=0;
     for(std::size_t i=0;i<faces_.size();++i){
