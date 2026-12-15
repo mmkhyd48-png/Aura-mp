@@ -426,3 +426,5 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Latest host benchmark: `streaming_upload_sim_ms=7.91569` for 120 simulated 1 MiB frames (machine-dependent; rerun the binary for current hardware).
 - Added `GameplaySession::load_cached_character()` as a bounded runtime replacement entry point for validated cached character DFF/TXD pairs. World-object replacement remains gated on an authoritative model-registration fixture rather than guessed packet layouts.
 - JNI declaration audit found no missing Android native methods. MTA wire implementation remains intentionally separate from SA-MP; no GPL-3.0 client code has been copied.
+- Resource lifecycle cleanup is now explicit: `GameplaySession` cancels all pending transport tokens and advances the generation on SA-MP disconnect and destruction, preventing callbacks from a replaced session from reaching gameplay state.
+- Current benchmark rerun: `streaming_upload_sim_ms=8.02119` for 120 simulated 1 MiB frames.

@@ -21,6 +21,7 @@ namespace aura {
 // tick, frame and destruction must be serialized on the render thread.
 class GameplaySession {
 public:
+    ~GameplaySession() { cancel_resource_downloads(); }
     GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior,
                     bool multiplayer = false)
         : files_(discover_game_assets(game_dir), spawn, interior, {}, !multiplayer),
@@ -316,12 +317,19 @@ public:
         return event.kind;
     }
     void disconnect_samp() noexcept {
+        cancel_resource_downloads();
         network_->disconnect();
         connecting_ = false;
         connection_error_ = false;
         spawn_error_ = false;
         chat_.clear();
         clear_samp_world();
+    }
+    void cancel_resource_downloads() noexcept {
+        std::lock_guard<std::mutex> lock(resource_mutex_);
+        if (resource_transport_) for (const auto token : pending_resources_) resource_transport_->cancel(token);
+        pending_resources_.clear(); pending_urls_.clear(); completed_resources_.clear();
+        ++resource_generation_;
     }
     void set_resource_transport(ResourceTransport* transport) noexcept { std::lock_guard<std::mutex> lock(resource_mutex_); resource_transport_ = transport; ++resource_generation_; pending_resources_.clear(); pending_urls_.clear(); completed_resources_.clear(); }
     void resource_result(std::uint64_t generation, std::uint64_t token, ResourceResult result) {
