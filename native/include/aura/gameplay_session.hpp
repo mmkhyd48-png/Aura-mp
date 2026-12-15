@@ -424,9 +424,9 @@ public:
                 if (pending_model_request_ && pending_model_request_->new_id > 0 &&
                     (source.extension() == ".dff" || source.extension() == ".txd"))
                     dst = std::filesystem::path(cache_dir) / (std::to_string(pending_model_request_->new_id) + source.extension().string());
-                if (pending_model_request_ && pending_model_request_->type == 1 &&
+                if (pending_model_request_ && pending_model_request_->type == 1 && pending_model_request_->new_id > 0 &&
                     (source.extension() == ".dff" || source.extension() == ".txd"))
-                    dst = std::filesystem::path(cache_dir) / (std::string("character") + source.extension().string());
+                    dst = std::filesystem::path(cache_dir) / (std::to_string(pending_model_request_->new_id) + source.extension().string());
                 const auto part = dst.string() + ".part";
                 std::filesystem::copy_file(source, part, std::filesystem::copy_options::overwrite_existing);
                 std::filesystem::rename(part, dst);
@@ -435,14 +435,24 @@ public:
         }
         if (pending_model_request_ && pending_model_request_->new_id > 0)
             (void)load_cached_object_model(pending_model_request_->new_id, cache_dir);
-        if (pending_model_request_ && pending_model_request_->type == 1)
-            (void)load_cached_character(cache_dir);
+        if (pending_model_request_ && pending_model_request_->type == 1 && pending_model_request_->new_id > 0)
+            (void)load_cached_character(pending_model_request_->new_id, cache_dir);
         return installed;
     }
     bool load_cached_character(const std::string& cache_dir) {
+        return load_cached_character(0, cache_dir);
+    }
+    static std::filesystem::path cached_character_path(std::int32_t model_id, const std::string& cache_dir, const char* extension) {
+        const auto stem = model_id > 0 ? std::to_string(model_id) : std::string("character");
+        return std::filesystem::path(cache_dir) / (stem + extension);
+    }
+    // Character resources are keyed by model ID so distinct 0.3DL skins do
+    // not overwrite one another. ID zero retains the legacy character.dff
+    // fallback used by older servers.
+    bool load_cached_character(std::int32_t model_id, const std::string& cache_dir) {
         try {
-            const auto dff = std::filesystem::path(cache_dir) / "character.dff";
-            const auto txd = std::filesystem::path(cache_dir) / "character.txd";
+            const auto dff = cached_character_path(model_id, cache_dir, ".dff");
+            const auto txd = cached_character_path(model_id, cache_dir, ".txd");
             if (!std::filesystem::is_regular_file(dff) || !std::filesystem::is_regular_file(txd)) return false;
             files_.load_character(dff.string(), txd.string());
             return true;
