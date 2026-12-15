@@ -37,3 +37,4 @@ shasum -a 256 AuraMP.ipa
 - Run an Xcode AddressSanitizer/UndefinedBehaviorSanitizer scheme on device.
 
 This Linux workspace cannot compile or sign an IPA; no IPA artifact is claimed.
+- Stress validation: the deterministic multiplayer fixture passes under ASan/UBSan leak detection. Non-sanitized RSS and sanitizer RSS are not directly comparable because sanitizer shadow memory inflates process usage.
