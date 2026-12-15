@@ -416,6 +416,9 @@ public:
                 if (pending_model_request_ && pending_model_request_->new_id > 0 &&
                     (source.extension() == ".dff" || source.extension() == ".txd"))
                     dst = std::filesystem::path(cache_dir) / (std::to_string(pending_model_request_->new_id) + source.extension().string());
+                if (pending_model_request_ && pending_model_request_->type == 1 &&
+                    (source.extension() == ".dff" || source.extension() == ".txd"))
+                    dst = std::filesystem::path(cache_dir) / (std::string("character") + source.extension().string());
                 const auto part = dst.string() + ".part";
                 std::filesystem::copy_file(source, part, std::filesystem::copy_options::overwrite_existing);
                 std::filesystem::rename(part, dst);
@@ -424,6 +427,8 @@ public:
         }
         if (pending_model_request_ && pending_model_request_->new_id > 0)
             (void)load_cached_object_model(pending_model_request_->new_id, cache_dir);
+        if (pending_model_request_ && pending_model_request_->type == 1)
+            (void)load_cached_character(cache_dir);
         return installed;
     }
     bool load_cached_character(const std::string& cache_dir) {
