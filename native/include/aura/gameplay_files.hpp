@@ -170,6 +170,16 @@ public:
             return true;
         } catch (const std::runtime_error&) { return false; }
     }
+    bool load_custom_object_model(std::int32_t model, const std::string& dff, const std::string& txd) {
+        try {
+            if (model <= 0 || model > 20000 || std::filesystem::path(dff).extension() != ".dff" || std::filesystem::path(txd).extension() != ".txd") return false;
+            auto geometry=read(dff,16*1024*1024); auto dictionary=read(txd,32*1024*1024);
+            auto scene=rw::read_dff_scene({geometry.data(),geometry.size()}); auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
+            if (scene.atomics.empty()) return false;
+            auto mesh=scene.meshes.at(scene.atomics.front().mesh);
+            world_->set_network_object_model(model,std::move(mesh),std::move(textures)); return true;
+        } catch (const std::runtime_error&) { return false; }
+    }
     void stream_vehicle(VehiclePool::Id id, int model, VehicleState state) {
         world_->remove_network_vehicle(id);
         if (const auto* def = vehicle_definitions_.FindVehicle(model)) {

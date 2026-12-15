@@ -23,8 +23,10 @@ struct GameplayWorldLimits {
 class GameplayWorld {
 public:
     struct NetworkObject { std::array<float,3> position{}, rotation{}; std::int32_t model=0; };
+    struct NetworkObjectModel { rw::Mesh mesh; std::vector<rw::Texture> textures; };
     void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) { network_objects_[id] = {position, rotation, model}; }
     void remove_network_object(std::uint16_t id) { network_objects_.erase(id); }
+    void set_network_object_model(std::int32_t model, rw::Mesh mesh, std::vector<rw::Texture> textures) { network_models_[model] = {std::move(mesh), std::move(textures)}; }
     struct RemotePlayer {
         std::uint16_t id = 0;
         std::array<double, 3> position{};
@@ -253,6 +255,12 @@ public:
             if (result.textures.empty()) result.textures.push_back(rw::Texture{"__network_object",1,1,{255,255,255,255}});
             const auto texture = result.textures.size()-1;
             for (const auto& [id, object] : network_objects_) {
+                const auto model = network_models_.find(object.model);
+                if (model != network_models_.end() && !model->second.mesh.triangles.empty()) {
+                    const std::array<double,3> position{object.position[0],object.position[1],object.position[2]};
+                    append_character_preview(result, character_preview(model->second.mesh, model->second.textures, position, object.rotation[2], camera));
+                    continue;
+                }
                 const float x = static_cast<float>((object.position[0]-camera.eye[0]) / std::max(1.0, limits_.radius));
                 const float y = static_cast<float>((object.position[1]-camera.eye[1]) / std::max(1.0, limits_.radius));
                 const float z = 0.02f;
@@ -343,6 +351,7 @@ private:
     VehiclePool vehicles_;
     std::map<VehiclePool::Id,VehicleModel> vehicle_models_;
     std::map<std::uint16_t, NetworkObject> network_objects_;
+    std::map<std::int32_t, NetworkObjectModel> network_models_;
     std::vector<WorldObject> objects_;
     GroundCollision ground_;
     GameplayController controller_;

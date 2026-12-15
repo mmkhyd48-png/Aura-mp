@@ -61,6 +61,7 @@ public:
     bool load_custom_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
         return files_.load_custom_vehicle(id,dff,txd);
     }
+    bool load_custom_object_model(std::int32_t model, const std::string& dff, const std::string& txd) { return files_.load_custom_object_model(model, dff, txd); }
     bool cache_and_load_custom_vehicle(VehiclePool::Id id, const std::string& dff,
                                        const std::string& txd, const std::string& cache_dir) {
         try {
