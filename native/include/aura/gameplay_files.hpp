@@ -197,6 +197,7 @@ public:
                         {{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
                     auto asset = read_world_asset(*streams_[i], *indexes_[i], object);
                     auto mesh = merge_vehicle(asset.scene, asset.textures);
+                    apply_carcols(mesh, state.colour1, state.colour2);
                     world_->spawn_vehicle(id, state, std::move(mesh), std::move(asset.textures), true);
                     return;
                 } catch (const std::runtime_error&) {
@@ -289,6 +290,13 @@ private:
         }
         if(merged.vertices.empty()||merged.triangles.empty())throw std::runtime_error("Empty vehicle");
         return merged;
+    }
+    void apply_carcols(rw::Mesh& mesh, std::uint8_t primary, std::uint8_t secondary) const {
+        const auto a=carcols_.colour(primary), b=carcols_.colour(secondary);
+        for (std::size_t i=0;i<mesh.vertices.size();++i) {
+            const auto& c=(i&1)?b:a;
+            mesh.vertices[i].color={c[0],c[1],c[2],255};
+        }
     }
 
     void install_character(rw::Scene scene, std::vector<rw::Texture> textures) {
