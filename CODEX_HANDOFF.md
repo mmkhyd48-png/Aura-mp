@@ -317,3 +317,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Added validated `EnvironmentData::water_polygons()` exposure and bounded `build_water_surface()` generation. WaterDat triangles and quads are triangulated into interleaved XYZ/flow vertices (maximum 512 polygons), preserving parsed coordinates and wave-flow metadata.
 - Exposed the generated surface through `GameplayFiles`/`GameplaySession::water_surface()` for Android GLES, iOS Metal and future MTA scene consumers. This is a shared contract; hosts can animate vertices using `PreviewLighting.water_phase` without duplicating WaterDat parsing.
 - Native CTest passes 10/10; Flutter analyze and tests pass 6/6. APK troubleshooting remains suspended pending the complete NDK package. Metal/GLES draw submission of the new water vertex stream remains the next host-renderer slice; no proprietary assets or guessed protocol layouts were added.
+
+## Water scene integration milestone (98b7c2c)
+- `GameplayWorld::frame()` now carries the bounded WaterDat vertex stream in `PreviewScene.water_vertices`; `GameplayFiles` constructs it from the validated environment parser and `GameplaySession::water_surface()` remains available to host renderers.
+- Added a synthetic quad WaterDat regression fixture covering triangulation, height preservation and flow metadata. Native CTest passes 10/10.
+- Android GLES/iOS Metal buffer submission and swimming interaction remain the next host-specific consumers; APK work remains suspended pending a complete NDK package. No protocol layouts or proprietary assets were introduced.

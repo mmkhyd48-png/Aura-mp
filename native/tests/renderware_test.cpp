@@ -406,4 +406,11 @@ int main() {
     check(read_txd(view(compressed_txd(false, true)))[0].rgba == Buffer({0, 0, 0, 0}));
     check(read_txd(view(compressed_txd(true)))[0].rgba == Buffer({255, 0, 0, 64}));
     rejects([] { read_txd(view(txd(0x31545844))); });
+    std::vector<sa::WaterPoly> water(1);
+    water[0].n = 4;
+    water[0].x[1] = 4; water[0].y[2] = 4; water[0].x[2] = 4; water[0].x[3] = 0;
+    water[0].z[0] = water[0].z[1] = water[0].z[2] = water[0].z[3] = 2;
+    water[0].flowX[0] = 1; water[0].flowY[0] = -1;
+    const auto waterMesh = aura::build_water_surface(water);
+    check(waterMesh.size() == 30 && waterMesh[2] == 2 && waterMesh[15] == 0);
 }

@@ -86,7 +86,8 @@ public:
         world_=std::make_unique<GameplayWorld>(std::move(doc.objects),
             std::move(archives),
             std::move(doc.texture_parents),std::move(ground),
-            WalkerState{spawn,0,grounded},interior,limits,lighting);
+            WalkerState{spawn,0,grounded},interior,limits,lighting,
+            build_water_surface(environment_.water_polygons()));
     }
     GameplayFiles(const GameplayFiles&)=delete;
     GameplayFiles& operator=(const GameplayFiles&)=delete;

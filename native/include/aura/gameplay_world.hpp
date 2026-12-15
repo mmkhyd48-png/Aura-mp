@@ -40,10 +40,11 @@ public:
                   std::vector<WorldArchiveSource> archives,
                   TextureParents parents, GroundCollision ground,
                   WalkerState spawn, unsigned interior,
-                  GameplayWorldLimits limits = {}, PreviewLighting lighting = {})
+                  GameplayWorldLimits limits = {}, PreviewLighting lighting = {},
+                  std::vector<float> water_surface = {})
         : objects_(std::move(objects)), ground_(std::move(ground)),
           controller_(spawn), window_(std::move(archives), std::move(parents)),
-          interior_(interior), limits_(limits) {
+          interior_(interior), limits_(limits), water_surface_(std::move(water_surface)) {
         window_.set_lighting(lighting);
         if (objects_.empty() || !limits_.objects || !limits_.loads || !limits_.bytes ||
             !std::isfinite(limits_.radius) || limits_.radius <= 0 ||
@@ -230,6 +231,7 @@ public:
         const auto camera = this->camera();
         auto result=window_.residents().empty() ? PreviewScene{} :
             window_.prepare_preview(objects_, &camera);
+        result.water_vertices = water_surface_;
         for(const auto& item:vehicles_.vehicles()) {
             const auto& v=item.second;
             if(std::hypot(v.position[0]-camera.eye[0],v.position[1]-camera.eye[1])>limits_.radius)continue;
@@ -329,6 +331,7 @@ private:
     std::optional<PathData> paths_;
     std::optional<PopCycle> population_;
     TrafficSimulation traffic_;
+    std::vector<float> water_surface_;
     double ambient_spawn_time_ = 0;
     std::size_t ambient_spawn_count_ = 0;
 };
