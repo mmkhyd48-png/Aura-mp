@@ -41,6 +41,9 @@ struct SampCheckpointUpdate { bool race=false; std::uint8_t type=0; std::array<f
 struct SampPickupUpdate { std::int32_t id=0, model=0, type=0; std::array<float,3> position{}; };
 struct SampMapIconUpdate { std::uint8_t id=0, type=0; std::array<float,3> position{}; std::uint32_t colour=0; };
 struct SampCameraUpdate { std::array<float,3> position{}, target{}; std::uint8_t cut=0; std::int32_t time=0; bool position_set=false; };
+bool decode_samp_interior(const SampRpcMessage& rpc, std::uint8_t& interior);
+bool decode_samp_virtual_world(const SampRpcMessage& rpc, std::int32_t& world);
+bool decode_samp_spectate_vehicle(const SampRpcMessage& rpc, std::uint16_t& vehicle, std::uint8_t& mode);
 bool decode_samp_checkpoint(const SampRpcMessage& rpc, SampCheckpointUpdate& update);
 bool decode_samp_pickup(const SampRpcMessage& rpc, SampPickupUpdate& update);
 bool decode_samp_pickup_destroy(const SampRpcMessage& rpc, std::int32_t& id);

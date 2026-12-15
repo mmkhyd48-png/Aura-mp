@@ -413,6 +413,9 @@ int main() {
         check(aura::decode_samp_camera({157,cam}, camera) && camera.position[0] == 1);
         cam.push_back(2); check(aura::decode_samp_camera({158,cam}, camera) && camera.cut == 2);
         check(!aura::decode_samp_camera({158,std::vector<std::uint8_t>(12)}, camera));
+        std::uint8_t interior=0; check(aura::decode_samp_interior({156,{7}}, interior) && interior==7); check(!aura::decode_samp_interior({156,{}}, interior));
+        std::int32_t world=0; std::vector<std::uint8_t> w(4); std::uint32_t wid=42; std::memcpy(w.data(),&wid,4); check(aura::decode_samp_virtual_world({48,w}, world) && world==42);
+        std::uint16_t vid=0; std::uint8_t mode=0; check(aura::decode_samp_spectate_vehicle({127,{3,0,2}}, vid, mode) && vid==3 && mode==2); check(!aura::decode_samp_spectate_vehicle({127,{3,0,9}}, vid, mode));
     }
     close(server);
     check(!connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0, 50));

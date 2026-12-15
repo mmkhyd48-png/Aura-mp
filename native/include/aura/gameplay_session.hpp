@@ -347,6 +347,9 @@ public:
             } else if (event.rpc.id == 162) clear_camera_override();
             if (event.rpc.id == 81 && event.rpc.payload.size() == 2) files_.world().attach_camera_object(static_cast<std::uint16_t>(event.rpc.payload[0] | (event.rpc.payload[1] << 8)));
             if (event.rpc.id == 126 && event.rpc.payload.size() == 3) files_.world().spectate_player(static_cast<std::uint16_t>(event.rpc.payload[0] | (event.rpc.payload[1] << 8)));
+            std::uint8_t interior=0; if (decode_samp_interior(event.rpc, interior)) set_interior(interior);
+            std::int32_t virtual_world=0; if (decode_samp_virtual_world(event.rpc, virtual_world)) set_virtual_world(virtual_world);
+            std::uint16_t spectate_vehicle=0; std::uint8_t spectate_mode=0; if (decode_samp_spectate_vehicle(event.rpc, spectate_vehicle, spectate_mode)) files_.world().spectate_vehicle(spectate_vehicle);
         }
         if (event.movement) {
             const auto& sync = *event.movement;

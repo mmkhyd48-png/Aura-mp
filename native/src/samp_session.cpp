@@ -224,6 +224,9 @@ bool decode_samp_camera(const SampRpcMessage& rpc, SampCameraUpdate& u) {
     if (rpc.id == 82 && rpc.payload.size()==33) { u={}; u.position_set=(rpc.payload[0]&1)!=0; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,1+i*4); for(unsigned i=0;i<3;++i) u.target[i]=get_float(rpc.payload,13+i*4); u.time=static_cast<std::int32_t>(get_u32(rpc.payload,25)); u.cut=static_cast<std::uint8_t>(get_u32(rpc.payload,29)); return u.time>=0 && u.time<=600000; }
     return false;
 }
+bool decode_samp_interior(const SampRpcMessage& rpc, std::uint8_t& interior) { if ((rpc.id!=156 && rpc.id!=118) || rpc.payload.size()!=1) return false; interior=rpc.payload[0]; return true; }
+bool decode_samp_virtual_world(const SampRpcMessage& rpc, std::int32_t& world) { if (rpc.id!=48 || rpc.payload.size()!=4) return false; world=static_cast<std::int32_t>(get_u32(rpc.payload,0)); return true; }
+bool decode_samp_spectate_vehicle(const SampRpcMessage& rpc, std::uint16_t& vehicle, std::uint8_t& mode) { if (rpc.id!=127 || rpc.payload.size()!=3) return false; vehicle=get_u16(rpc.payload,0); mode=rpc.payload[2]; return mode<=3; }
 bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     if (rpc.id != 99 || rpc.payload.size() != 42) return false;
     o.id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)o.position[i]=get_float(rpc.payload,2+i*4);
