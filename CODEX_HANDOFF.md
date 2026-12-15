@@ -405,3 +405,9 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Native resource callback bridge (b00d063)
 - `GameplaySession` now accepts a host-owned `ResourceTransport` and exposes a thread-safe boundary method for asynchronous completion results. Results are queued for gameplay-thread consumption and rejected when no active transport/session exists, preventing stale callbacks after disconnect.
 - Native CTest passes 10/10. JNI/Objective-C++ adapters still need platform-specific callback registration and RPC 185 sequencing; APK troubleshooting remains suspended.
+
+## Resource transport session integration (30d7a4e follow-up)
+- `GameplaySession` now accepts a host `ResourceTransport`, dispatches validated RPC 183 URLs, suppresses duplicate URLs, and tags callbacks with a monotonically increasing session generation. Callbacks arriving after transport replacement/disconnect are discarded.
+- Completion callbacks are mutex-protected and exposed through `take_resource_results()` for application on the gameplay thread; no downloader callback mutates world/render state directly.
+- Shared `resource_crc32` implements the protocol CRC32 polynomial for host-side size/checksum verification before cache installation. Platform adapters remain source-integrated (Android `HttpURLConnection`, iOS `NSURLSession`) and require their respective SDK builds for compilation.
+- Selective MTA retrieval remains license-gated: the upstream tree API identified `CDownloadableResource` and `CResourceFileDownloadManager` as the relevant GPL-3.0 client resource code. No GPL source was copied into Aura (GPL-3.0 project integration approval is still required).

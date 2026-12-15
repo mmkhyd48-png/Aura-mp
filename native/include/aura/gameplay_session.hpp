@@ -10,6 +10,10 @@
 #include <future>
 #include <thread>
 #include <filesystem>
+#include <unordered_set>
+#include <unordered_map>
+#include <mutex>
+#include <memory>
 
 namespace aura {
 // Host owns this session. Only input methods may be called from the UI thread;
@@ -263,6 +267,14 @@ public:
                 if (textdraws_.size() >= 64) textdraws_.pop_front();
                 textdraws_.push_back(std::move(textdraw));
             }
+            if (event.model_request) pending_model_request_ = *event.model_request;
+            if (event.model_url && pending_model_request_) {
+                const auto& u = *event.model_url;
+                ResourceRequest request{u.url, u.checksum,
+                    u.file_type == 0 ? pending_model_request_->dff_size : pending_model_request_->txd_size,
+                    u.file_type};
+                request_resource(std::move(request));
+            }
             apply_vehicle_rpc(event.rpc);
             SampPlayerSpawn spawn;
             if (decode_samp_player_spawn(event.rpc, spawn)) apply_remote_player(spawn);
@@ -310,10 +322,40 @@ public:
         chat_.clear();
         clear_samp_world();
     }
-    void set_resource_transport(ResourceTransport* transport) noexcept { resource_transport_ = transport; }
-    void resource_result(std::uint64_t token, ResourceResult result) {
-        if (token == 0 || !resource_transport_ || !result.ok) return;
+    void set_resource_transport(ResourceTransport* transport) noexcept { std::lock_guard<std::mutex> lock(resource_mutex_); resource_transport_ = transport; ++resource_generation_; pending_resources_.clear(); pending_urls_.clear(); completed_resources_.clear(); }
+    void resource_result(std::uint64_t generation, std::uint64_t token, ResourceResult result) {
+        std::lock_guard<std::mutex> lock(resource_mutex_);
+        if (token == 0 || generation != resource_generation_ || !resource_transport_ || !result.ok) return;
+        pending_resources_.erase(token);
         completed_resources_.push_back({token, std::move(result)});
+    }
+    void resource_result(std::uint64_t token, ResourceResult result) {
+        resource_result(resource_generation_, token, std::move(result));
+    }
+    bool request_resource(ResourceRequest request) {
+        if (!resource_transport_ || request.url.empty() || request.url.size() > 2048) return false;
+        std::lock_guard<std::mutex> lock(resource_mutex_);
+        if (!pending_urls_.insert(request.url).second) return false;
+        const auto generation = resource_generation_;
+        const auto url = request.url;
+        auto token = std::make_shared<std::uint64_t>(0);
+        const auto id = resource_transport_->fetch(std::move(request), [this,generation,url,token](ResourceResult result) {
+            std::lock_guard<std::mutex> lock(resource_mutex_);
+            if (generation != resource_generation_) return;
+            pending_urls_.erase(url);
+            pending_resources_.erase(*token);
+            if (result.ok) completed_resources_.push_back({*token, std::move(result)});
+        });
+        *token = id;
+        if (!id) pending_urls_.erase(url);
+        else pending_resources_.insert(id);
+        return id != 0;
+    }
+    std::deque<ResourceResult> take_resource_results() {
+        std::deque<ResourceResult> out;
+        std::lock_guard<std::mutex> lock(resource_mutex_);
+        while (!completed_resources_.empty()) { out.push_back(std::move(completed_resources_.front().result)); completed_resources_.pop_front(); }
+        return out;
     }
 private:
     struct CompletedResource { std::uint64_t token; ResourceResult result; };
@@ -325,7 +367,12 @@ private:
         next_foot_sync_ = {};
     }
     ResourceTransport* resource_transport_ = nullptr;
+    std::uint64_t resource_generation_ = 1;
+    std::unordered_set<std::uint64_t> pending_resources_;
+    std::unordered_set<std::string> pending_urls_;
+    std::mutex resource_mutex_;
     std::deque<CompletedResource> completed_resources_;
+    std::optional<SampModelRequest> pending_model_request_;
 
     void apply_vehicle_rpc(const SampRpcMessage& rpc) {
         SampVehicleStream stream;
