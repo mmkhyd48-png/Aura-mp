@@ -50,6 +50,9 @@ public:
     void load_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
         files_.load_vehicle(id,dff,txd);
     }
+    bool load_custom_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
+        return files_.load_custom_vehicle(id,dff,txd);
+    }
     bool toggle_vehicle(){return files_.world().toggle_vehicle();}
     bool toggle_passenger(){return files_.world().toggle_passenger();}
     bool driving() const{return files_.world().driving();}

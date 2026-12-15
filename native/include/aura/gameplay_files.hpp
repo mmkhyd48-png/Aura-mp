@@ -159,6 +159,17 @@ public:
         auto mesh = merge_vehicle(scene, textures);
         world_->spawn_vehicle(id, state, std::move(mesh), std::move(textures));
     }
+    // Authorized 0.3DL/resource-manager entry point. Wire registration stays
+    // in the protocol backend; this method performs bounded validation and
+    // atomically replaces the runtime vehicle model through existing loaders.
+    bool load_custom_vehicle(VehiclePool::Id id, const std::string& dff, const std::string& txd) {
+        try {
+            if (!id || std::filesystem::path(dff).extension() != ".dff" ||
+                std::filesystem::path(txd).extension() != ".txd") return false;
+            load_vehicle(id, dff, txd);
+            return true;
+        } catch (const std::runtime_error&) { return false; }
+    }
     void stream_vehicle(VehiclePool::Id id, int model, VehicleState state) {
         world_->remove_network_vehicle(id);
         if (const auto* def = vehicle_definitions_.FindVehicle(model)) {

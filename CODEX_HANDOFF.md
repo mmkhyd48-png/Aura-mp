@@ -351,3 +351,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## GLES frame allocation optimization (deed097)
 - Android GLES now reuses a thread-local vertex scratch buffer for fitted world batches, eliminating repeated per-batch vector allocations while preserving bounded texture-cache limits and existing draw ordering.
 - Native CTest passes 10/10. APK troubleshooting remains suspended pending the complete NDK package; no build retry was made.
+
+## Custom model runtime loading (65724ec)
+- Added `GameplayFiles::load_custom_vehicle` and `GameplaySession::load_custom_vehicle` as the authorized resource-manager entry point for DFF/TXD replacement. It validates model ID/extensions, uses existing bounded DFF/TXD readers and atomically installs the parsed mesh through the normal vehicle pool.
+- This deliberately does not guess 0.3DL registration/download wire layouts; the SA-MP backend must call this only after verified registration and resource integrity checks. Native CTest remains 10/10. APK troubleshooting remains suspended.
