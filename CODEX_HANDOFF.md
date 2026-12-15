@@ -434,3 +434,5 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Android gameplay host now presents a visible multiplayer HUD (health/armour, money, local clock, connection status/chat) and a lightweight compass minimap overlay using only platform primitives; no proprietary GTA assets are copied. iOS can consume the same shared health/armour/money state through its existing GameplaySession bridge.
 - Latest benchmark: `streaming_upload_sim_ms=14.1517` for 120 simulated 1 MiB frames (host timing varies).
 - Android HUD now includes visible horizontal health and armour bars; iOS network HUD includes the same synchronized HP/armour/money state. Latest benchmark: `streaming_upload_sim_ms=10.7217`.
+- Server-authoritative local death state is now derived from verified PlayerFootSync health/armour fields for player id 0; spawn RPC acceptance resets the state. This gives hosts a deterministic dead/respawn transition without inventing a new wire packet.
+- Latest benchmark: `streaming_upload_sim_ms=21.5799` (host timing varies).
