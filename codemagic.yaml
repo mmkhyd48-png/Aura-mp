@@ -1,0 +1,61 @@
+workflows:
+  aura-ios-unsigned:
+    name: Aura MP iOS ARM64 unsigned
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Verify source and tools
+        script: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          git merge-base --is-ancestor 4ec63b104eae9d279cf7be177516ede16ddacd10 HEAD
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          flutter --version
+      - name: Resolve dependencies
+        script: |
+          set -euo pipefail
+          flutter pub get
+      - name: Generate iOS configuration
+        script: |
+          set -euo pipefail
+          flutter build ios --release --no-codesign --config-only
+          if [ -f ios/Podfile ]; then (cd ios && pod install); fi
+      - name: Archive ARM64 device app
+        script: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/AuraMP.xcarchive" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            archive 2>&1 | tee build-xcode-archive.log
+      - name: Package unsigned IPA
+        script: |
+          set -euo pipefail
+          mkdir -p build/export
+          rm -rf build/ipa-root
+          mkdir -p build/ipa-root/Payload
+          cp -R build/AuraMP.xcarchive/Products/Applications/Runner.app build/ipa-root/Payload/
+          (cd build/ipa-root && ditto -c -k --sequesterRsrc --keepParent Payload ../export/Runner.ipa) 2>&1 | tee build-ipa-package.log
+      - name: Verify IPA
+        script: |
+          set -euo pipefail
+          APP="$PWD/build/AuraMP.xcarchive/Products/Applications/Runner.app"
+          file "$APP/Runner"
+          lipo -info "$APP/Runner"
+          test "$(lipo -archs "$APP/Runner")" = "arm64"
+          test -f build/export/Runner.ipa
+          shasum -a 256 build/export/Runner.ipa | tee build/export/Runner.ipa.sha256
+    artifacts:
+      - build/export/Runner.ipa
+      - build/export/Runner.ipa.sha256
+      - build-*.log
