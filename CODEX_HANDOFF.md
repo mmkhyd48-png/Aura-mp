@@ -388,3 +388,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## 0.3DL download boundary (9f72f7a)
 - RPC 183 URLs are decoded and RPC 181/182 requests are emitted automatically. The remaining asynchronous HTTP downloader cannot be completed safely in the current native target without introducing an HTTP dependency/host transport contract; no such license-compatible component is present in Aura's native build.
 - RPC 184/185 lifecycle timing must remain behind that downloader completion callback. Do not send completion on URL receipt. Native/Flutter regression suites remain the validation gate; APK troubleshooting stays suspended.
+
+## Shared async resource transport contract (c8ce424)
+- Added `aura/resource_transport.hpp`, a host-neutral asynchronous fetch contract with bounded request metadata, completion results and cancellation tokens. Flutter/Dio, Android `HttpURLConnection` JNI and iOS `NSURLSession` can implement it without blocking RakNet polling or rendering.
+- Native CTest remains 10/10. The contract is source-integrated; platform bridge wiring and mock transport fixtures are the next host milestone. RPC 185 remains gated on verified completion.
