@@ -71,6 +71,18 @@ public:
             return;
         }
         traffic_.update(seconds);
+        // Keep ambient population alive without allowing it to grow without
+        // bounds.  Server-managed traffic remains untouched.
+        if (traffic_.authority() == TrafficSimulation::Authority::ambient &&
+            paths_ && paths_->totalNodes() != 0) {
+            ambient_spawn_time_ += seconds;
+            if (ambient_spawn_time_ >= 4.0 && traffic_.agents().size() < 24) {
+                ambient_spawn_time_ = 0;
+                const bool vehicle = (ambient_spawn_count_++ & 1u) != 0;
+                (void)traffic_.spawn(controller_.walker().feet, vehicle,
+                                     vehicle ? 7.0f : 1.6f);
+            }
+        }
         auto next = controller_;
         next.update(ground_, input, seconds);
         const bool changed=next.locomotion()!=controller_.locomotion();
@@ -237,6 +249,18 @@ public:
             if (mesh) append_character_preview(result, character_preview(
                 *mesh, character_textures_, remote.position, remote.yaw, camera));
         }
+        // Ambient pedestrians use the same skinned character path as remote
+        // players.  This keeps population rendering license-safe and ensures
+        // animation state is shared with networked actors.
+        if (animated_) {
+            const auto ambient_mesh = animated_->sample_state(Locomotion::walk, animation_time_);
+            for (const auto& agent : traffic_.agents()) {
+                if (agent.vehicle) continue;
+                if (std::hypot(agent.position[0]-camera.eye[0], agent.position[1]-camera.eye[1]) > limits_.radius) continue;
+                append_character_preview(result, character_preview(
+                    ambient_mesh, character_textures_, agent.position, 0.0, camera));
+            }
+        }
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
@@ -293,5 +317,7 @@ private:
     std::optional<PathData> paths_;
     std::optional<PopCycle> population_;
     TrafficSimulation traffic_;
+    double ambient_spawn_time_ = 0;
+    std::size_t ambient_spawn_count_ = 0;
 };
 }

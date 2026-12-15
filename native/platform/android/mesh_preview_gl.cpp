@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <list>
+#include <cmath>
 
 namespace aura {
 namespace {
@@ -134,7 +135,15 @@ void main() { color = texture(atlas, uv) * vec4(vec3(light), 1.0); }
     glDepthMask(GL_TRUE);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
-    glClearColor(0.06f, 0.04f, 0.09f, 1);
+    // Use the environment state supplied by GameplayWorld instead of a fixed
+    // debug clear colour.  The phase term gives the water/sky transition a
+    // subtle animated lift while remaining deterministic for screenshots.
+    const float horizon = 0.35f + 0.08f * std::sin(scene.lighting.water_phase);
+    const auto& top = scene.lighting.sky_top;
+    const auto& bottom = scene.lighting.sky_bottom;
+    glClearColor(top[0] * (1.0f - horizon) + bottom[0] * horizon,
+                 top[1] * (1.0f - horizon) + bottom[1] * horizon,
+                 top[2] * (1.0f - horizon) + bottom[2] * horizon, 1);
     glClearDepthf(1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     for (const auto& batch : scene.batches) {

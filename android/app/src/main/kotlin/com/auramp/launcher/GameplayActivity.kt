@@ -28,6 +28,7 @@ class GameplayActivity : Activity() {
     private var resumed = false
     private var game: GameplayNative? = null
     private var audioTrack: AudioTrack? = null
+    private var sfxTrack: AudioTrack? = null
     @Volatile private var audioRunning = false
     private var networkHud: TextView? = null
     private var textdrawLayer: FrameLayout? = null
@@ -132,6 +133,7 @@ class GameplayActivity : Activity() {
                         gameView = view
                         this.game = game
                         startRadioAudio(game, intent.getStringExtra("gameDir"))
+                        startSfxAudio(game)
                         root.removeAllViews()
                         root.addView(view, FrameLayout.LayoutParams(-1, -1))
                         textdrawLayer = FrameLayout(this).also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
@@ -267,6 +269,26 @@ class GameplayActivity : Activity() {
         }.start()
     }
 
+    /** Streams the shared native mixer (vehicle/environment SFX) to AudioTrack. */
+    private fun startSfxAudio(session: GameplayNative) {
+        if (sfxTrack != null) return
+        val rate = 22050
+        val mask = AudioFormat.CHANNEL_OUT_MONO
+        val min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return
+        val track = AudioTrack(AudioManager.STREAM_MUSIC, rate, mask, AudioFormat.ENCODING_PCM_16BIT,
+            min * 2, AudioTrack.MODE_STREAM)
+        sfxTrack = track; audioRunning = true; track.play()
+        Thread {
+            while (audioRunning && !isFinishing) {
+                val frames = session.readMixedFrames((min / 2).coerceAtMost(4096)) ?: break
+                if (frames.isEmpty()) break
+                track.write(frames, 0, frames.size)
+            }
+            runOnUiThread { try { track.stop() } catch (_: IllegalStateException) {} ; track.release(); if (sfxTrack === track) sfxTrack = null }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
@@ -285,6 +307,8 @@ class GameplayActivity : Activity() {
         audioRunning = false
         audioTrack?.let { try { it.stop() } catch (_: IllegalStateException) {} ; it.release() }
         audioTrack = null
+        sfxTrack?.let { try { it.stop() } catch (_: IllegalStateException) {} ; it.release() }
+        sfxTrack = null
         handler.removeCallbacks(refreshNetwork)
         gameView?.close()
         textdrawLayer = null
