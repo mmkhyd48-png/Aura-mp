@@ -237,6 +237,18 @@ public:
             if (model.mesh.triangles.empty()) continue;
             append_character_preview(result,character_preview(model.mesh,model.textures,v.position,v.yaw,camera));
         }
+        // Ambient vehicle agents reuse a resident vehicle mesh.  This keeps
+        // traffic visible without introducing a second asset pipeline; when
+        // no vehicle model is loaded, the agent remains simulation-only.
+        const VehicleModel* ambient_vehicle_model = vehicle_models_.empty() ? nullptr : &vehicle_models_.begin()->second;
+        if (ambient_vehicle_model && !ambient_vehicle_model->mesh.triangles.empty()) {
+            for (const auto& agent : traffic_.agents()) {
+                if (!agent.vehicle || std::hypot(agent.position[0]-camera.eye[0], agent.position[1]-camera.eye[1]) > limits_.radius) continue;
+                append_character_preview(result, character_preview(
+                    ambient_vehicle_model->mesh, ambient_vehicle_model->textures,
+                    agent.position, agent.heading, camera));
+            }
+        }
         if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
         else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
         std::optional<rw::Mesh> remote_mesh;
