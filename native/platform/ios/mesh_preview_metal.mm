@@ -4,6 +4,7 @@
 #include <TargetConditionals.h>
 #if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
+#import "graphics_settings_panel.h"
 #import <AVFoundation/AVFoundation.h>
 #endif
 #include <memory>
@@ -290,7 +291,7 @@ static void previewError(NSError** error, NSString* message) {
     [_settingsButton setTitle:@"Controls" forState:UIControlStateNormal];
     [_settingsButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _settingsButton.backgroundColor=[UIColor colorWithWhite:0.15 alpha:0.65];
-    [_settingsButton addTarget:self action:@selector(showControlSettings) forControlEvents:UIControlEventTouchUpInside];
+    [_settingsButton addTarget:self action:@selector(showGraphicsPanel) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_settingsButton];
     [self setNeedsLayout];
 #endif
@@ -376,6 +377,14 @@ static void previewError(NSError** error, NSString* message) {
         [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; [host presentViewController:menu animated:YES completion:nil];
     }]];
     [host presentViewController:dialog animated:YES completion:nil];
+}
+- (void)showGraphicsPanel {
+    if (!_game) return; UIViewController* host=[self gameplayPresenter]; if (!host || host.presentedViewController) return;
+    AuraGraphicsSettingsPanel* panel=[AuraGraphicsSettingsPanel new]; panel.modalPresentationStyle=UIModalPresentationFormSheet;
+    __weak AuraMeshPreviewView* weakSelf=self;
+    panel.apply = ^(double scale,double distance,NSInteger fps,NSInteger preset){ AuraMeshPreviewView* view=weakSelf; if(!view||!view->_game)return; NSUserDefaults* p=NSUserDefaults.standardUserDefaults; [p setDouble:scale forKey:@"AuraRenderScale"]; [p setDouble:distance forKey:@"AuraDrawDistance"]; [p setInteger:fps forKey:@"AuraTargetFPS"]; [p setInteger:preset forKey:@"AuraGraphicsQuality"]; aura::GraphicsSettings g; g.quality=preset==0?aura::GraphicsQuality::low:preset==2?aura::GraphicsQuality::high:preset==3?aura::GraphicsQuality::custom:aura::GraphicsQuality::medium; g.render_scale=scale; g.draw_distance=distance; g.target_fps=(fps==30)?30:60; view->_game->set_graphics_settings(g); view.preferredFramesPerSecond=g.target_fps; [view setNeedsLayout]; };
+    panel.cancel = ^{};
+    [host presentViewController:panel animated:YES completion:nil];
 }
 - (UIViewController*)gameplayPresenter {
     UIResponder* responder = self;

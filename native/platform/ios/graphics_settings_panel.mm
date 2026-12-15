@@ -1,12 +1,7 @@
-#import <UIKit/UIKit.h>
+#import "graphics_settings_panel.h"
 
 // Source-level iPadOS graphics panel. The host supplies apply/cancel callbacks
 // so draft values are never persisted until Apply is pressed.
-@interface AuraGraphicsSettingsPanel : UIViewController
-@property(nonatomic, copy) void (^apply)(double scale, double distance, NSInteger fps, NSInteger preset);
-@property(nonatomic, copy) void (^cancel)(void);
-@end
-
 @implementation AuraGraphicsSettingsPanel {
     UISlider* _scale; UISlider* _distance; UISegmentedControl* _fps; UISegmentedControl* _preset;
     UILabel* _scaleValue; UILabel* _distanceValue;

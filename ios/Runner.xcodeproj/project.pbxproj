@@ -90,6 +90,7 @@
 		A0A230000000000000000000 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Runner/ModelPreview.mm"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "../native/platform/ios/mesh_preview_metal.mm"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000099 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "../native/platform/ios/graphics_settings_panel.mm"; sourceTree = SOURCE_ROOT; };
+		A0A230000000000000000100 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "../native/platform/ios/graphics_settings_panel.h"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/renderware.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/mesh_preview.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/img_archive.cpp"; sourceTree = SOURCE_ROOT; };
@@ -180,6 +181,7 @@
 				A0A230000000000000000000,
 				A0A230000000000000000001,
 				A0A230000000000000000099,
+				A0A230000000000000000100,
 				A0A230000000000000000002,
 				A0A230000000000000000004,
 				A0A230000000000000000005,
