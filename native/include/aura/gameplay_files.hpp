@@ -206,6 +206,19 @@ public:
         if (const auto* object = vehicle_definitions_.Find(id)) return std::pair<std::string,std::string>{object->model, object->txd};
         return {};
     }
+    bool load_standard_object_model(int id) {
+        const auto names = standard_object_model(id); if (!names) return false;
+        for (std::size_t i=0;i<indexes_.size();++i) {
+            const auto dff = indexes_[i]->find(names->first + ".dff"); const auto txd = indexes_[i]->find(names->second + ".txd");
+            if (!dff || !txd) continue;
+            try {
+                auto read_entry = [&](const ImgEntry* entry) { std::vector<std::uint8_t> data(static_cast<std::size_t>(entry->stored_bytes)); streams_[i]->seekg(static_cast<std::streamoff>(entry->offset)); if (!streams_[i]->read(reinterpret_cast<char*>(data.data()), data.size())) throw std::runtime_error("Truncated IMG model"); return data; };
+                auto geometry=read_entry(dff), dictionary=read_entry(txd); auto scene=rw::read_dff_scene({geometry.data(),geometry.size()});
+                if (scene.atomics.empty()) continue; world_->set_network_object_model(id, scene.meshes.at(scene.atomics.front().mesh), rw::read_txd({dictionary.data(),dictionary.size()})); return true;
+            } catch (const std::runtime_error&) { streams_[i]->clear(); }
+        }
+        return false;
+    }
     static std::unique_ptr<GameplayFiles> discover(const std::string& root,
         std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
         const auto paths = discover_game_assets(root);

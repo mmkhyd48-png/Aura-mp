@@ -63,6 +63,7 @@ public:
     }
     bool load_custom_object_model(std::int32_t model, const std::string& dff, const std::string& txd) { return files_.load_custom_object_model(model, dff, txd); }
     std::optional<std::pair<std::string,std::string>> standard_object_model(std::int32_t model) const { return files_.standard_object_model(model); }
+    bool load_standard_object_model(std::int32_t model) { return files_.load_standard_object_model(model); }
     bool load_cached_object_model(std::int32_t model, const std::string& cache_dir) {
         const auto base = std::filesystem::path(cache_dir) / std::to_string(model);
         return load_custom_object_model(model, base.string() + ".dff", base.string() + ".txd");
@@ -124,7 +125,7 @@ public:
             const float alpha = static_cast<float>(std::min(1.0, step * std::max(1.0f, entry.second.move_speed)));
             for (unsigned i=0;i<3;++i) { entry.second.position[i] += (entry.second.target_position[i]-entry.second.position[i])*alpha; entry.second.rotation[i] += (entry.second.target_rotation[i]-entry.second.rotation[i])*alpha; }
         }
-        for (const auto& [id, object] : network_objects_) { world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
+        for (const auto& [id, object] : network_objects_) { if (standard_model_attempted_.insert(object.model).second) (void)files_.load_standard_object_model(object.model); world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
         if (network_->state() == SampConnectionState::connected) {
             // Keep receive work bounded and avoid blocking the render thread.
             for (unsigned i = 0; i < 8; ++i)
@@ -355,6 +356,7 @@ public:
         spawn_error_ = false;
         chat_.clear();
         clear_samp_world();
+        network_objects_.clear(); standard_model_attempted_.clear();
     }
     void cancel_resource_downloads() noexcept {
         std::lock_guard<std::mutex> lock(resource_mutex_);
@@ -461,6 +463,7 @@ private:
     std::uint32_t local_money_ = 0;
     bool local_dead_ = false;
     std::unordered_map<std::uint16_t, SampObjectUpdate> network_objects_;
+    std::unordered_set<std::int32_t> standard_model_attempted_;
 
     void apply_vehicle_rpc(const SampRpcMessage& rpc) {
         SampVehicleStream stream;
