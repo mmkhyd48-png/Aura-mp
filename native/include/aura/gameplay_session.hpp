@@ -61,8 +61,11 @@ public:
             std::filesystem::create_directories(cache_dir);
             const auto dff_dst=std::filesystem::path(cache_dir)/(std::to_string(id)+".dff");
             const auto txd_dst=std::filesystem::path(cache_dir)/(std::to_string(id)+".txd");
-            std::filesystem::copy_file(dff,dff_dst,std::filesystem::copy_options::overwrite_existing);
-            std::filesystem::copy_file(txd,txd_dst,std::filesystem::copy_options::overwrite_existing);
+            const auto dff_tmp=dff_dst.string()+".part", txd_tmp=txd_dst.string()+".part";
+            std::filesystem::copy_file(dff,dff_tmp,std::filesystem::copy_options::overwrite_existing);
+            std::filesystem::copy_file(txd,txd_tmp,std::filesystem::copy_options::overwrite_existing);
+            if (std::filesystem::file_size(dff_tmp)==0 || std::filesystem::file_size(txd_tmp)==0) return false;
+            std::filesystem::rename(dff_tmp,dff_dst); std::filesystem::rename(txd_tmp,txd_dst);
             return files_.load_custom_vehicle(id,dff_dst.string(),txd_dst.string());
         } catch (const std::filesystem::filesystem_error&) { return false; }
     }

@@ -359,3 +359,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Persistent custom resource cache (d228171)
 - Added `GameplaySession::cache_and_load_custom_vehicle`, which copies authorized DFF/TXD resources into a bounded caller-selected cache directory and installs them through the existing validated runtime loader. This provides persistent replacement behavior without duplicating RenderWare parsing.
 - Wire-level 0.3DL registration/download remains gated on an authoritative fixture; no packet layout was guessed. Native CTest remains 10/10 and APK troubleshooting stays suspended.
+
+## Custom resource recovery hardening (01a7be2)
+- Persistent custom DFF/TXD installation now copies to `.part` files, rejects zero-length resources, and renames atomically into the cache before runtime parsing. Interrupted downloads therefore cannot replace a previously valid model; a later verified retry can safely recover.
+- No authoritative 0.3DL registration/download fixture or source is present locally, so wire integration remains intentionally gated rather than guessed. Native CTest remains 10/10.
