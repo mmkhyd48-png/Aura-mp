@@ -367,3 +367,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Upstream protocol checkpoint (e7ae29a)
 - Official `raw.githubusercontent.com/openmultiplayer/open.mp` is reachable, but a depth-1 blob-filtered checkout stalled before yielding source files in this environment. No unverified 0.3DL or MTA packet layouts were copied or guessed.
 - Existing validated DFF/TXD runtime loading and atomic cache recovery remain intact. Native CTest passes 10/10; Flutter analyze and tests pass 6/6. APK troubleshooting remains suspended.
+
+## open.mp custom-model definitions (c2cb578)
+- Used the GitHub tree API and retrieved only `Shared/NetCode/custommodels.hpp` plus the server custom-model implementation. The source is MPL-2.0 and verifies RPC IDs 179 (ModelRequest), 181/182 (DFF/TXD requests), 183 (ModelUrl), 184 (FinishDownload) and 185 (DownloadCompleted), including checksum/size fields and model metadata.
+- Added `aura/samp_custom_models.hpp` with those verified IDs and bounded metadata types. Full transport queue/download integration remains the next implementation slice; no packet layout was guessed beyond the authoritative header. Native/Flutter suites remain green and APK troubleshooting is suspended.
