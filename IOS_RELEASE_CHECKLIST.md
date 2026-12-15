@@ -1,0 +1,39 @@
+# Aura MP iOS release checklist
+
+## Source readiness
+
+- [x] `ModelPreview.mm` validates game directories and constructs `GameplaySession` off the main thread.
+- [x] Flutter channel `com.auramp.launcher/client` routes folder selection, directory validation, offline gameplay and multiplayer launch.
+- [x] `resource_transport.mm` is a Runner source-phase member; session teardown cancels downloads before transport destruction.
+- [x] Runner links Metal, MetalKit and AVFoundation in Debug and Release configurations; UIKit is linked for the Metal target.
+- [x] Native C++ sources use bounded asset reads and generation-safe resource callbacks.
+
+## macOS/Xcode build
+
+```sh
+flutter pub get
+flutter build ios --release --no-codesign
+xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+  -sdk iphoneos -archivePath build/AuraMP.xcarchive \
+  archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+```
+
+For an unsigned IPA, export the archive with an `ExportOptions.plist` using `method=development` and signing disabled, then verify:
+
+```sh
+file Payload/Runner.app/Runner
+otool -arch arm64 -L Payload/Runner.app/Runner
+shasum -a 256 AuraMP.ipa
+```
+
+## Device verification still required
+
+- Build on macOS with Xcode and a real ARM64 iPhone/iPad.
+- Import an authorized GTA SA resource directory through the folder picker.
+- Verify first-launch extraction, directory validation and reconnect after background/foreground.
+- Verify Metal world/object/water rendering, HUD, minimap, touch controls and audio interruption recovery.
+- Verify SA-MP connect, spawn, chat, dialogs, checkpoints, pickups, camera/spectating and disconnect return to Flutter.
+- Verify NSURLSession downloads while leaving gameplay and after reconnect.
+- Run an Xcode AddressSanitizer/UndefinedBehaviorSanitizer scheme on device.
+
+This Linux workspace cannot compile or sign an IPA; no IPA artifact is claimed.
