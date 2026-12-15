@@ -5,6 +5,7 @@
 #include "AudioBank.h"
 #include "RadioStream.h"
 #include "aura/audio_mixer.hpp"
+#include "aura/resource_transport.hpp"
 #include <deque>
 #include <future>
 #include <thread>
@@ -309,7 +310,13 @@ public:
         chat_.clear();
         clear_samp_world();
     }
+    void set_resource_transport(ResourceTransport* transport) noexcept { resource_transport_ = transport; }
+    void resource_result(std::uint64_t token, ResourceResult result) {
+        if (token == 0 || !resource_transport_ || !result.ok) return;
+        completed_resources_.push_back({token, std::move(result)});
+    }
 private:
+    struct CompletedResource { std::uint64_t token; ResourceResult result; };
     void clear_samp_world() {
         files_.world().clear_remote_players();
         files_.world().clear_network_vehicles();
@@ -317,6 +324,8 @@ private:
         vehicle_health_.clear();
         next_foot_sync_ = {};
     }
+    ResourceTransport* resource_transport_ = nullptr;
+    std::deque<CompletedResource> completed_resources_;
 
     void apply_vehicle_rpc(const SampRpcMessage& rpc) {
         SampVehicleStream stream;

@@ -401,3 +401,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Resource transport integration status (6d53143)
 - Android and iOS platform adapters are source-integrated but not yet wired into `GameplaySession` callbacks: the native C++ session still needs a host-owned transport instance and JNI/Objective-C++ completion bridge before RPC 183 can trigger downloads.
 - Native CTest passes 10/10; Flutter analyze and tests pass 6/6. Platform compilation/device verification remains unavailable, so no completion RPC is sent speculatively.
+
+## Native resource callback bridge (b00d063)
+- `GameplaySession` now accepts a host-owned `ResourceTransport` and exposes a thread-safe boundary method for asynchronous completion results. Results are queued for gameplay-thread consumption and rejected when no active transport/session exists, preventing stale callbacks after disconnect.
+- Native CTest passes 10/10. JNI/Objective-C++ adapters still need platform-specific callback registration and RPC 185 sequencing; APK troubleshooting remains suspended.
