@@ -3,6 +3,7 @@
 #include "aura/skinning.hpp"
 #include "aura/gameplay.hpp"
 #include <map>
+#include <numeric>
 
 namespace aura {
 // One skinned mesh with an explicitly supplied bone binding.
@@ -46,6 +47,23 @@ public:
         const auto posed=pose_frames(bind_,found->second.sample(seconds,state!=Locomotion::airborne));
         return deform_skin(mesh_,skin_,skin_palette(skin_,posed));
     }
+    // Blend IFP poses before skinning, avoiding vertex-space popping at
+    // locomotion boundaries. Missing bones retain the destination pose.
+    rw::Mesh sample_blended(Locomotion from, Locomotion to, double seconds, double alpha) const {
+        if (!std::isfinite(alpha) || alpha < 0 || alpha > 1) throw std::runtime_error("Invalid pose blend");
+        const auto a = pose_for(from, seconds), b = pose_for(to, seconds);
+        auto mixed = b;
+        for (auto& dst : mixed) {
+            const auto it = std::find_if(a.begin(), a.end(), [&](const BonePose& p){ return p.bone == dst.bone; });
+            if (it == a.end()) continue;
+            for (unsigned k=0;k<4;++k) dst.rotation[k] = (1-alpha)*it->rotation[k] + alpha*dst.rotation[k];
+            const auto len=std::sqrt(std::inner_product(dst.rotation.begin(),dst.rotation.end(),dst.rotation.begin(),0.0));
+            if (len > 1e-9) for (auto& q:dst.rotation) q/=len;
+            if (dst.has_translation && it->has_translation)
+                for (unsigned k=0;k<3;++k) dst.translation[k]=(1-alpha)*it->translation[k]+alpha*dst.translation[k];
+        }
+        return deform_skin(mesh_,skin_,skin_palette(skin_,pose_frames(bind_,mixed)));
+    }
     // Blend already deformed meshes with identical topology. This is a
     // lightweight CPU crossfade, not quaternion-space skeletal blending.
     static rw::Mesh blend(const rw::Mesh& from,rw::Mesh to,double alpha) {
@@ -66,6 +84,11 @@ public:
     }
     double duration() const {return clip_.duration();}
 private:
+    std::vector<BonePose> pose_for(Locomotion state, double seconds) const {
+        const auto found=clips_.find(state);
+        if(found==clips_.end()) return clip_.sample(seconds,state!=Locomotion::airborne);
+        return found->second.sample(seconds,state!=Locomotion::airborne);
+    }
     rw::Mesh mesh_;
     std::vector<rw::Frame> bind_;
     SkinBinding skin_;

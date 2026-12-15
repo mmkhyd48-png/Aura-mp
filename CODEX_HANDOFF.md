@@ -335,3 +335,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Remote swimming animation state (5e136b1)
 - Remote player animation flags now recognize the verified swimming state bit and select `Locomotion::swimming`; existing IFP clip fallback remains safe when a custom swimming clip is unavailable. This extends remote synchronization without inventing packet layouts.
 - Native CTest passes 10/10. Android APK troubleshooting remains suspended pending the complete NDK package.
+
+## Skeletal pose blending milestone (8374d46)
+- Added `AnimatedCharacter::sample_blended`, which interpolates IFP/HAnim bone rotations in skeletal space, normalizes quaternion-like rotation weights, blends translations when present, then skins once. This avoids vertex-space popping and is available to locomotion, swimming and remote-player transitions.
+- Native CTest passes 10/10; Flutter analyze and tests pass 6/6. The API is host-testable; iOS device rendering remains SDK-dependent and APK work stays suspended.
