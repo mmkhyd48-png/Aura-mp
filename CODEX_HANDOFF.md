@@ -384,3 +384,7 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 ## Automatic model request lifecycle (1ec2968)
 - Active `SampClientSession::poll()` now automatically emits verified RPC 181/182 checksum requests when RPC 179 metadata arrives. This connects server model registration to the existing resource URL/cache pipeline without inventing extra fields.
 - Native CTest remains 10/10. URL transport, checksum verification and final RPC 185 timing still require the host downloader/session resource manager; APK troubleshooting remains suspended.
+
+## 0.3DL download boundary (9f72f7a)
+- RPC 183 URLs are decoded and RPC 181/182 requests are emitted automatically. The remaining asynchronous HTTP downloader cannot be completed safely in the current native target without introducing an HTTP dependency/host transport contract; no such license-compatible component is present in Aura's native build.
+- RPC 184/185 lifecycle timing must remain behind that downloader completion callback. Do not send completion on URL receipt. Native/Flutter regression suites remain the validation gate; APK troubleshooting stays suspended.
