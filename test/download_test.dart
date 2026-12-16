@@ -88,4 +88,25 @@ void main() {
     );
     expect(service.job, isNull);
   });
+
+  test('corrupt archives fail without installing partial files', () async {
+    final path = '${workspace.path}/corrupt.zip';
+    await File(path).writeAsString('this is not a zip archive');
+
+    await expectLater(service.install(path: path), throwsA(isA<FormatException>()));
+    expect(await File('${service.game.path}/data/corrupt.txt').exists(), isFalse);
+    expect(service.job, isNull);
+  });
+
+  test('extraction failure rolls back staged files and preserves the game tree', () async {
+    final path = await createZip('rollback', [
+      ArchiveFile.string('data/new.txt', 'temporary'),
+      ArchiveFile.string('data', 'conflicting file'),
+    ]);
+
+    await expectLater(service.install(path: path), throwsA(isA<FormatException>()));
+    expect(await File('${service.game.path}/data/new.txt').exists(), isFalse);
+    expect(await File('${service.game.path}/data').exists(), isFalse);
+    expect(service.job, isNull);
+  });
 }

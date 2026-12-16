@@ -17,6 +17,11 @@
 - Fixed resumable-download progress reporting to clamp values to 0..1 and removed a duplicate completion rename path. This keeps generic loading indicators determinate and prevents false over-100% progress or completion errors from inconsistent length metadata.
 - Added a synthetic openSA adapter regression comparing one 100 ms update with five 20 ms updates. The fixed 50 Hz substep path produces equivalent state within the test tolerance.
 
+## Download rollback and fixture coverage — 2026-12-16
+- Added Flutter coverage for corrupt ZIP rejection and extraction failure rollback. Both cases leave the game tree clean and clear the active download job.
+- Added an OpenSA adapter duration-equivalence regression for irregular host timing. Existing audio lifecycle coverage continues to exercise repeated engine selection, empty clips and clearing.
+- Flutter analyzer and all eight Flutter tests pass. Native CTest remains 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest remains 13/13.
+
 Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
 
 ## Implemented prototypes (not verified by a fresh build)
