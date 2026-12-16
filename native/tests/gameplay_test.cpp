@@ -121,8 +121,8 @@ int main() {
     car.position = {3,0,0};
     car.set_seat(1, {0.5,1,0.25});
     world.spawn_vehicle(42, car, {}, {}, true);
-    world.set_remote_vehicle(7, 42);
-    world.set_remote_passenger_seat(7, 2);
+    world.set_remote_vehicle(7, 42, 2);
+    world.remote_entering(7,42);
     auto check_rider = [&] {
         const auto& v = world.vehicle(42);
         const auto expected = character_preview(triangle, {},
@@ -138,6 +138,17 @@ int main() {
     check(world.vehicle(42).position[0]>3 && world.vehicle(42).yaw>0);
     check_rider();
     world.set_remote_vehicle(7,42); // driver sync clears previous passenger seat
+    check(world.frame().batches.size()==3);
+    world.set_remote_vehicle(8,42,2);
+    check(world.frame().batches.size()==3);
+    world.set_remote_vehicle(7,std::nullopt);
+    world.set_remote_vehicle(7,std::nullopt);
+    world.set_remote_vehicle(8,42,2);
+    world.clear_network_vehicles();
+    world.spawn_vehicle(42,car,{},{},true);
+    const auto detached=character_preview(triangle, {}, {2,1,0},1.1f,world.camera());
+    check(world.frame().batches.at(2).vertices==detached.batches.at(0).vertices);
+    world.remote_entering(7,42);
     check(world.frame().batches.size()==2);
     world.remove_network_vehicle(42);
     check(world.frame().batches.size()==3);

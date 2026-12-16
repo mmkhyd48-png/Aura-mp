@@ -4,13 +4,14 @@
 #include "aura/gameplay.hpp"
 #include <map>
 #include <numeric>
+#include <istream>
 
 namespace aura {
 // One skinned mesh with an explicitly supplied bone binding.
 // DFF skin plugin decoding and character placement are separate.
 class AnimatedCharacter {
 public:
-    enum class Action { entering, seated, exiting };
+    enum class Action { entering, seated, exiting, driver, passenger };
     AnimatedCharacter(rw::Mesh mesh, std::vector<rw::Frame> bind,
                       SkinBinding skin, AnimationClip clip)
         : mesh_(std::move(mesh)), bind_(std::move(bind)),
@@ -31,14 +32,41 @@ public:
         clips_.insert_or_assign(state,std::move(clip));
     }
     void set_action_clip(Action action, AnimationClip clip) {
-        (void)clip.sample(0, false);
+        const auto posed=pose_frames(bind_,clip.sample(0,false));
+        (void)deform_skin(mesh_,skin_,skin_palette(skin_,posed));
         action_clips_.insert_or_assign(action, std::move(clip));
     }
+    void load_actions(std::istream& mappings,const std::vector<std::uint8_t>& bank) {
+        const std::map<std::string,Action> roles{{"driver",Action::driver},{"passenger",Action::passenger},
+            {"seated",Action::seated},{"enter",Action::entering},{"exit",Action::exiting}};
+        char row[160];
+        for (int i=0;i<5 && mappings.getline(row,sizeof(row));++i) {
+            std::string line(row);
+            if (!line.empty() && line.back()=='\r') line.pop_back();
+            auto eq=line.find('=');
+            auto role=roles.find(line.substr(0,eq));
+            if (eq==line.npos || role==roles.end()) continue;
+            try { set_action_clip(role->second,AnimationClip::from_ifp(bank,line.substr(eq+1))); }
+            catch (const std::runtime_error&) { /* Optional clip absent or incompatible. */ }
+        }
+    }
     rw::Mesh sample_action(Action action, double seconds) const {
-        const auto found=action_clips_.find(action);
+        auto found=action_clips_.find(action);
+        const bool loop=action==Action::driver || action==Action::passenger || action==Action::seated;
+        if(loop && found==action_clips_.end()) found=action_clips_.find(Action::seated);
         if(found==action_clips_.end()) return sample_state(Locomotion::idle, seconds);
-        const auto posed=pose_frames(bind_, found->second.sample(seconds, false));
+        const auto posed=pose_frames(bind_, found->second.sample(seconds, loop));
         return deform_skin(mesh_, skin_, skin_palette(skin_, posed));
+    }
+    rw::Mesh vehicle_pose(bool driver, bool entering, double time, rw::Mesh walking) const {
+        auto seat=sample_action(driver ? Action::driver : Action::passenger,time);
+        const double t=std::clamp(time/0.25,0.0,1.0);
+        const auto action=entering ? Action::entering : Action::exiting;
+        auto clip=action_clips_.find(action);
+        if (clip==action_clips_.end()) return blend(walking,std::move(seat),entering?t:1-t);
+        auto mid=sample_action(action,t*clip->second.duration());
+        if(t<0.5) return blend(entering?walking:seat,std::move(mid),2*t);
+        return blend(mid,entering?std::move(seat):std::move(walking),2*t-1);
     }
     rw::Mesh sample_state(Locomotion state,double seconds) const {
         if(!std::isfinite(seconds)||seconds<0)throw std::runtime_error("Invalid animation time");

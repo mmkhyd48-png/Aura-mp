@@ -75,6 +75,8 @@ public:
         double target_age = 0;
         std::optional<VehiclePool::Id> vehicle;
         std::uint8_t passenger_seat = 0;
+        double pose_time = 0;
+        std::optional<bool> exiting_driver;
         std::uint16_t animation_id = 0;
         std::uint16_t animation_flags = 0;
         Locomotion locomotion() const {
@@ -149,6 +151,7 @@ public:
             camera_override_.current.fov_degrees += (camera_override_.target.fov_degrees-camera_override_.current.fov_degrees)*camera_blend;
         }
         for (auto& remote : remote_players_) {
+            remote.pose_time += seconds;
             remote.target_age = std::min(2.0, remote.target_age + seconds);
             const double adaptive = std::clamp(seconds * (remote.target_age > 0.25 ? 8.0 : 12.0), 0.0, 1.0);
             for (unsigned axis = 0; axis < 3; ++axis) {
@@ -236,6 +239,10 @@ public:
             if (player.vehicle == id) { player.vehicle.reset(); player.passenger_seat = 0; }
     }
     void clear_network_vehicles() {
+        for (auto& player : remote_players_) {
+            player.vehicle.reset();
+            player.passenger_seat = 0;
+        }
         for (auto it = vehicle_models_.begin(); it != vehicle_models_.end();) {
             if (!it->second.network) { ++it; continue; }
             vehicles_.forget(it->first);
@@ -327,16 +334,23 @@ public:
                                   [id](const RemotePlayer& player) { return player.id == id; });
         if (found != remote_players_.end()) { found->animation_id = animation; found->animation_flags = flags; }
     }
-    void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle) {
+    void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle, unsigned seat=0) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
                                   [id](const RemotePlayer& player) { return player.id == id; });
         if (found != remote_players_.end()) {
+            if (found->vehicle != vehicle || found->passenger_seat != seat) {
+                found->pose_time=0;
+                found->exiting_driver.reset();
+                if (!vehicle && found->vehicle && found->passenger_seat<=3)
+                    found->exiting_driver=found->passenger_seat==0;
+            }
             found->vehicle = vehicle;
-            found->passenger_seat = 0;
+            found->passenger_seat = vehicle ? seat : 0;
         }
     }
-    void set_remote_passenger_seat(std::uint16_t id, std::uint8_t seat) {
-        for (auto& player : remote_players_) if (player.id == id) player.passenger_seat = std::clamp<std::uint8_t>(seat, 0, 3);
+    void remote_entering(std::uint16_t id, VehiclePool::Id vehicle) {
+        for (auto& player : remote_players_) if (player.id == id && player.vehicle != vehicle)
+            set_remote_vehicle(id,vehicle,255); // unknown until movement sync
     }
     void clear_remote_players() noexcept { remote_players_.clear(); }
     void remove_remote_player(std::uint16_t id) {
@@ -383,11 +397,29 @@ public:
                     agent.position, agent.heading, camera));
             }
         }
-        if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
-        else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
+        if (animated_ || character_) {
+            auto position=controller_.walker().feet;
+            double yaw=controller_.heading();
+            const auto id=driving()?driver_vehicle():passenger_vehicle();
+            if (id) {
+                const auto& v=vehicle(*id);
+                position=VehiclePool::seat_position(v,driving()?0:passenger_seat()).value_or(v.position);
+                yaw=v.yaw;
+            }
+            std::optional<rw::Mesh> pose;
+            if (animated_) {
+                const auto t=vehicles_.transition_time();
+                if (id && vehicles_.transition()==VehiclePool::Transition::seated)
+                    pose=animated_->sample_action(driving()?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,t);
+                else if (id || vehicles_.transition()==VehiclePool::Transition::exiting)
+                    pose=animated_->vehicle_pose(driving() || vehicles_.exiting_driver(),bool(id),t,animated_mesh());
+                else pose=animated_mesh();
+            }
+            append_character_preview(result,character_preview(pose?*pose:*character_,character_textures_,position,yaw,camera));
+        }
         std::map<Locomotion, rw::Mesh> remote_poses;
-        std::optional<rw::Mesh> seated;
         for(const auto& remote : remote_players_) {
+            std::optional<rw::Mesh> seated;
             auto position = remote.position;
             double yaw = remote.yaw;
             if (remote.vehicle) {
@@ -401,8 +433,15 @@ public:
             if(std::hypot(position[0]-camera.eye[0],position[1]-camera.eye[1])>limits_.radius) continue;
             const rw::Mesh* mesh = character_ ? &*character_ : nullptr;
             if (animated_ && remote.vehicle) {
-                if (!seated) seated = animated_->sample_action(AnimatedCharacter::Action::seated, animation_time_);
+                const bool driver=remote.passenger_seat==0;
+                if (remote.pose_time<0.25)
+                    seated=animated_->vehicle_pose(driver,true,remote.pose_time,animated_->sample_state(remote.locomotion(),0));
+                else seated=animated_->sample_action(driver?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,remote.pose_time);
                 mesh = &*seated;
+            } else if (animated_ && remote.exiting_driver && remote.pose_time<0.25) {
+                seated=animated_->vehicle_pose(*remote.exiting_driver,false,remote.pose_time,
+                    animated_->sample_state(remote.locomotion(),animation_time_));
+                mesh=&*seated;
             } else if (animated_) {
                 const auto state = remote.locomotion();
                 if (!remote_poses.count(state))

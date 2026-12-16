@@ -311,6 +311,28 @@ static void animation_fixture() {
     check(rig.frames[0].world[3] == std::array<double, 3>{10,22,0});
     check(clip.sample(1.25, true)[0].translation[0] == 0.5);
     check(clip.sample(2, false)[0].translation[0] == 2);
+    Mesh model;
+    model.vertices.resize(1);
+    model.vertices[0].normal={0,0,1};
+    aura::SkinBinding skin;
+    skin.frames={0};
+    skin.inverse_bind.push_back(Transform{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}});
+    skin.vertices.resize(1);
+    skin.vertices[0].weights[0]=1;
+    aura::AnimatedCharacter actor(model,rig.frames,skin,clip);
+    using Action=aura::AnimatedCharacter::Action;
+    auto alternate=bank;
+    alternate[alternate.size()-5]=16; // synthetic translation of four units
+    std::istringstream roles("driver=A\npassenger=missing\nenter=A\nexit=A\n");
+    actor.load_actions(roles,alternate);
+    const auto idle=actor.sample(0.5);
+    check(actor.sample_action(Action::passenger,0.5).vertices[0].position==idle.vertices[0].position);
+    check(actor.sample_action(Action::driver,1.5).vertices[0].position!=idle.vertices[0].position);
+    for(bool entering : {true,false}) {
+        auto mid=actor.vehicle_pose(true,entering,0.125,idle);
+        check(mid.vertices[0].position==actor.sample_action(Action::driver,0.5).vertices[0].position);
+        check(actor.vehicle_pose(true,entering,entering?0:0.25,idle).vertices[0].position==idle.vertices[0].position);
+    }
     bank.pop_back();
     rejects([&] { aura::AnimationClip::from_ifp(bank, "a"); });
 }

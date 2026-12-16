@@ -13,3 +13,4 @@
 
 - Verify the Metal range fix on device with several differently textured models, a streamed custom object and water visible together. Inspect vertexStart and completion ordering in a GPU capture during reconnect and dismissal. Synthetic layout tests cannot verify GPU output. Oversize frames or failed Metal allocations skip submission.
 - Remote passenger rendering uses the existing three passenger offsets and loaded character mesh. The seated action falls back to idle without a registered clip. Driver visuals, per-model seat accuracy, live packet timing and physical device output remain unverified.
+- Vehicle animations need a compatible skeleton, a loaded IFP and accessible optional .actions sidecar. A single-file picker may stage only the IFP. No automatic proprietary clip mapping. Driver location mirrors the first passenger offset as a fallback. Verify actual seating, transitions, network timing and reconnect on an authorized server and device.

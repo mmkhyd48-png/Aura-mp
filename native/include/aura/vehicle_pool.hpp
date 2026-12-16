@@ -9,6 +9,8 @@ public:
     using Id=std::uint32_t;
     enum class Transition : std::uint8_t { none, entering, seated, exiting };
     Transition transition() const noexcept { return transition_; }
+    double transition_time() const noexcept { return transition_time_; }
+    bool exiting_driver() const noexcept { return transition_==Transition::exiting && last_driver_; }
     void spawn(Id id,VehicleState state) {
         if(!id||vehicles_.size()>=256||vehicles_.count(id)||
            !std::isfinite(state.yaw)||!std::isfinite(state.speed)||
@@ -28,7 +30,12 @@ public:
         if (!driver_ && !passenger_) transition_=Transition::none;
     }
     void select_driver(std::optional<Id> id) {
-        if (!id || vehicles_.count(*id)) driver_ = id;
+        if (id == driver_ || (id && !vehicles_.count(*id))) return;
+        if (id) exit_passenger();
+        driver_ = id;
+        last_driver_=!id;
+        transition_ = id ? Transition::entering : Transition::exiting;
+        transition_time_ = 0;
     }
     bool enter_passenger(const std::array<double,3>& feet, std::uint8_t seat = 1) {
         if (driver_ || passenger_) return false;
@@ -39,6 +46,7 @@ public:
             if (distance < nearest && std::abs(item.second.speed) < 1) { nearest = distance; candidate = item.first; }
         }
         if (!candidate) return false;
+        last_driver_ = false;
         passenger_ = *candidate; passenger_seat_ = std::clamp<std::uint8_t>(seat, 1, 3); transition_=Transition::entering; transition_time_=0; return true;
     }
     std::optional<Id> passenger() const { return passenger_; }
@@ -49,8 +57,9 @@ public:
         return seat_position(found->second, passenger_seat_);
     }
     static std::optional<std::array<double,3>> seat_position(const VehicleState& v, unsigned seat) {
-        if (!seat || seat > v.seats.size()) return {};
-        const auto& o=v.seats[seat-1].offset;
+        if (seat > v.seats.size()) return {};
+        auto o=v.seats[seat ? seat-1 : 0].offset;
+        if (!seat) o[0] = -o[0]; // Mirror the front passenger when no driver anchor exists.
         const auto c=std::cos(v.yaw), s=std::sin(v.yaw);
         return std::array<double,3>{v.position[0]+c*o[1]-s*o[0],v.position[1]+s*o[1]+c*o[0],v.position[2]+o[2]};
     }
@@ -91,7 +100,7 @@ public:
             const double y=v.position[1]+side*2*std::cos(v.yaw);
             const auto floor=ground.trace(x,y,v.position[2]+1,v.position[2]-2);
             if(floor&&floor->normal[2]>=0.65){
-                driver_.reset(); transition_=Transition::exiting; transition_time_=0;
+                driver_.reset(); last_driver_=true; transition_=Transition::exiting; transition_time_=0;
                 return WalkerState{{x,y,floor->height},0,true};
             }
         }
@@ -153,5 +162,6 @@ private:
     std::uint8_t passenger_seat_ = 0;
     Transition transition_ = Transition::none;
     double transition_time_ = 0;
+    bool last_driver_ = false;
 };
 }

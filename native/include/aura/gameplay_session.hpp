@@ -392,8 +392,8 @@ public:
         if (event.passenger_movement) {
             const auto& sync = *event.passenger_movement;
             const auto& p = sync.position;
-            files_.world().set_remote_vehicle(sync.player_id, sync.vehicle_id);
-            files_.world().set_remote_passenger_seat(sync.player_id, static_cast<std::uint8_t>(sync.drive_by_seat_weapon & 0x3u));
+            const auto seat = sync.drive_by_seat_weapon & 0x3u;
+            files_.world().set_remote_vehicle(sync.player_id, sync.vehicle_id, seat ? seat : 255);
             files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, 0.0f);
         }
         return event.kind;
@@ -557,7 +557,7 @@ private:
         if (rpc.id == 26 && rpc.payload.size() == 5) {
             const auto player = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));
             const auto id = static_cast<std::uint16_t>(rpc.payload[2] | (rpc.payload[3] << 8));
-            world.set_remote_vehicle(player, id);
+            world.remote_entering(player, id);
         }
         if (rpc.id == 154 && rpc.payload.size() == 4) {
             const auto player = static_cast<std::uint16_t>(rpc.payload[0] | (rpc.payload[1] << 8));

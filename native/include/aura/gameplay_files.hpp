@@ -153,6 +153,8 @@ public:
             if(entry.first!=Locomotion::idle)
                 character.set_clip(entry.first,AnimationClip::from_ifp(bytes,entry.second));
         }
+        std::ifstream actions(ifp + ".actions");
+        if (actions) character.load_actions(actions, bytes);
         world_->set_animated_character(std::move(character),rw::read_txd({dictionary.data(),dictionary.size()}));
     }
     void load_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
