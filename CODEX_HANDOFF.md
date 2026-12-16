@@ -1,5 +1,11 @@
 # Aura MP — interim Codex handoff
 
+## Engine stability pass — 2026-12-16
+- Fixed `AudioMixer` engine-voice lifecycle handling. Empty engine clips no longer reach a zero-length modulo operation, changing engine clips reset their cursor, and `clear()` releases the engine reference and cursor.
+- Fixed skeletal locomotion crossfades to account for quaternion hemisphere signs before normalized interpolation, avoiding long-path rotations during transitions. The existing synthetic animation fixture and all native suites pass.
+- Verified with Kitware CMake 3.31.6, GCC 14.2 and GNU Make. The normal CTest suite passes 13/13, the four OpenSA Makefile tests pass, and an ASan/UBSan CTest build passes 13/13.
+- No new platform rendering, Flutter, Android or iOS code was added. Multiplayer connectivity and APK/IPA builds remain deferred.
+
 Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
 
 ## Implemented prototypes (not verified by a fresh build)

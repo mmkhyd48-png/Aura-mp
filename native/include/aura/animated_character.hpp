@@ -84,7 +84,10 @@ public:
         for (auto& dst : mixed) {
             const auto it = std::find_if(a.begin(), a.end(), [&](const BonePose& p){ return p.bone == dst.bone; });
             if (it == a.end()) continue;
-            for (unsigned k=0;k<4;++k) dst.rotation[k] = (1-alpha)*it->rotation[k] + alpha*dst.rotation[k];
+            auto source = it->rotation;
+            const auto dot = std::inner_product(source.begin(), source.end(), dst.rotation.begin(), 0.0);
+            if (dot < 0) for (auto& q : source) q = -q;
+            for (unsigned k=0;k<4;++k) dst.rotation[k] = (1-alpha)*source[k] + alpha*dst.rotation[k];
             const auto len=std::sqrt(std::inner_product(dst.rotation.begin(),dst.rotation.end(),dst.rotation.begin(),0.0));
             if (len > 1e-9) for (auto& q:dst.rotation) q/=len;
             if (dst.has_translation && it->has_translation)

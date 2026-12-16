@@ -1,5 +1,11 @@
 # Blockers
 
+## Current verification notes (2026-12-16)
+
+- The engine stability pass fixed empty-engine audio lifecycle handling and quaternion-sign-safe skeletal crossfades. Normal CTest passes 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest passes 13/13.
+- CMake 3.31.6 is available from the local Kitware distribution at `/workspace/tools/cmake`. GCC 14.2 and GNU Make are used. Flutter SDK validation remains unavailable because Flutter is not installed.
+- Lighting, fog, water, collision, vehicle physics and mobile UI remain covered by synthetic/native boundaries only. GPU output, device lifecycle, audio output routing, Android/iOS SDK builds, multiplayer connectivity and APK/IPA compilation remain unverified and deferred.
+
 - **Engine reuse**. The focused review found no complete source-available Android ARM64 plus iOS/iPadOS ARM64 runtime. `gta-reversed-android` is Android-specific and depends on original game binaries. `gta-reversed` and `sa_modern` are desktop-oriented. `openSA` and `librw` are selectively reusable libraries/components, not full runtimes.
 - **Multiplayer**. A mobile gameplay backend still needs protocol implementation or licensed integration and authorized test servers. Server queries alone do not verify gameplay.
 - **Valrise**. Before server-specific implementation, obtain developer-provided protocol and asset registration documentation plus permission to test. No additional binary is required for the current milestone.
