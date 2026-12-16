@@ -393,6 +393,18 @@ public:
             std::uint16_t player_id = 0;
             std::uint8_t reason = 0;
             if (decode_samp_quit(event.rpc, player_id, reason)) remove_remote_player(player_id);
+            SampPlayerStateUpdate player_state;
+            if (decode_samp_player_position(event.rpc, player_state)) {
+                files_.world().teleport_local({player_state.position[0], player_state.position[1], player_state.position[2]}, event.rpc.id == 13);
+                diagnostics_.add(event.rpc.id == 13 ? "server position find-z" : "server position update");
+            }
+            SampPlayerControlUpdate control;
+            if (decode_samp_player_controllable(event.rpc, control)) files_.world().set_controllable(control.controllable);
+            SampPlayerSpecialActionUpdate action;
+            if (decode_samp_player_special_action(event.rpc, action)) files_.world().set_special_action(action.action);
+            float player_health = 0, player_armour = 0;
+            if (decode_samp_player_health(event.rpc, player_health)) local_health_ = static_cast<std::uint8_t>(std::lround(player_health));
+            if (decode_samp_player_armour(event.rpc, player_armour)) local_armour_ = static_cast<std::uint8_t>(std::lround(player_armour));
             if (event.rpc.id == 163 && event.rpc.payload.size() == 2)
                 remove_remote_player(event.rpc.payload[0] | (event.rpc.payload[1] << 8));
             SampCheckpointUpdate checkpoint;
@@ -593,6 +605,8 @@ private:
         collected_pickups_.clear();
         files_.world().clear_remote_players();
         files_.world().clear_network_vehicles();
+        files_.world().set_controllable(true);
+        files_.world().set_special_action(0);
         announced_vehicle_.reset();
         vehicle_health_.clear();
         pending_model_request_.reset();

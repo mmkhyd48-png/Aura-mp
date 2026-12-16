@@ -272,6 +272,21 @@ bool decode_samp_vehicle_health(const SampRpcMessage& rpc, std::uint16_t& id, fl
     health = get_float(rpc.payload, 2);
     return id != 0 && std::isfinite(health);
 }
+bool decode_samp_player_position(const SampRpcMessage& rpc, SampPlayerStateUpdate& u) {
+    if ((rpc.id != 12 && rpc.id != 13) || rpc.payload.size() != 12) return false;
+    for (unsigned i=0;i<3;++i) u.position[i] = get_float(rpc.payload, i*4);
+    return std::all_of(u.position.begin(), u.position.end(), [](float v){ return std::isfinite(v); });
+}
+bool decode_samp_player_skin(const SampRpcMessage& rpc, SampPlayerStateUpdate& u) {
+    if (rpc.id != 153 || (rpc.payload.size() != 8 && rpc.payload.size() != 10)) return false;
+    if (rpc.payload.size() == 8) { u.skin=get_u32(rpc.payload,4); u.custom= false; }
+    else { u.skin=get_u32(rpc.payload,2); u.custom_skin=get_u32(rpc.payload,6); u.custom=true; }
+    return u.skin <= 311 || (u.custom && u.custom_skin > 0);
+}
+bool decode_samp_player_controllable(const SampRpcMessage& rpc, SampPlayerControlUpdate& u) { if (rpc.id != 15 || rpc.payload.size()!=1) return false; u.controllable=rpc.payload[0]!=0; return true; }
+bool decode_samp_player_special_action(const SampRpcMessage& rpc, SampPlayerSpecialActionUpdate& u) { if (rpc.id != 88 || rpc.payload.size()!=1 || rpc.payload[0] > 20) return false; u.action=rpc.payload[0]; return true; }
+bool decode_samp_player_health(const SampRpcMessage& rpc, float& health) { if (rpc.id != 14 || rpc.payload.size()!=4) return false; health=get_float(rpc.payload,0); return std::isfinite(health) && health>=0 && health<=100; }
+bool decode_samp_player_armour(const SampRpcMessage& rpc, float& armour) { if (rpc.id != 66 || rpc.payload.size()!=4) return false; armour=get_float(rpc.payload,0); return std::isfinite(armour) && armour>=0 && armour<=100; }
 
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
     if (rpc.id == 101 && rpc.payload.size() >= 3) {

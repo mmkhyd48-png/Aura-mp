@@ -43,6 +43,9 @@ struct SampCheckpointUpdate { bool race=false; std::uint8_t type=0; std::array<f
 struct SampPickupUpdate { std::int32_t id=0, model=0, type=0; std::array<float,3> position{}; };
 struct SampMapIconUpdate { std::uint8_t id=0, type=0; std::array<float,3> position{}; std::uint32_t colour=0; };
 struct SampCameraUpdate { std::array<float,3> position{}, target{}; std::uint8_t cut=0; std::int32_t time=0; bool position_set=false; };
+struct SampPlayerStateUpdate { std::array<float,3> position{}; std::uint32_t skin=0, custom_skin=0; bool custom=false; };
+struct SampPlayerControlUpdate { bool controllable=false; };
+struct SampPlayerSpecialActionUpdate { std::uint8_t action=0; };
 bool decode_samp_interior(const SampRpcMessage& rpc, std::uint8_t& interior);
 bool decode_samp_virtual_world(const SampRpcMessage& rpc, std::int32_t& world);
 bool decode_samp_spectate_vehicle(const SampRpcMessage& rpc, std::uint16_t& vehicle, std::uint8_t& mode);
@@ -60,6 +63,12 @@ bool decode_samp_model_request(const SampRpcMessage& rpc, SampModelRequest& mode
 bool decode_samp_model_url(const SampRpcMessage& rpc, SampModelUrl& model);
 bool decode_samp_vehicle_stream(const SampRpcMessage& rpc, SampVehicleStream& vehicle);
 bool decode_samp_vehicle_health(const SampRpcMessage& rpc, std::uint16_t& id, float& health);
+bool decode_samp_player_position(const SampRpcMessage& rpc, SampPlayerStateUpdate& update);
+bool decode_samp_player_skin(const SampRpcMessage& rpc, SampPlayerStateUpdate& update);
+bool decode_samp_player_controllable(const SampRpcMessage& rpc, SampPlayerControlUpdate& update);
+bool decode_samp_player_special_action(const SampRpcMessage& rpc, SampPlayerSpecialActionUpdate& update);
+bool decode_samp_player_health(const SampRpcMessage& rpc, float& health);
+bool decode_samp_player_armour(const SampRpcMessage& rpc, float& armour);
 
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 

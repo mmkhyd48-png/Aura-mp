@@ -121,6 +121,16 @@ public:
         interior_ = interior;
         transition_world();
     }
+    void teleport_local(std::array<double,3> position, bool find_ground = false) {
+        if (!std::all_of(position.begin(), position.end(), [](double v){ return std::isfinite(v); })) return;
+        if (find_ground) if (const auto hit = ground_.trace(position[0], position[1], position[2] + 20, position[2] - 200)) position[2] = hit->height;
+        controller_ = GameplayController({position, 0, true}, controller_.heading());
+        vehicles_.reset_occupancy(); transition_from_.reset(); animation_time_ = 0;
+    }
+    void set_controllable(bool value) noexcept { controllable_ = value; }
+    bool controllable() const noexcept { return controllable_; }
+    void set_special_action(std::uint8_t action) noexcept { special_action_ = action; }
+    std::uint8_t special_action() const noexcept { return special_action_; }
     unsigned interior() const noexcept { return interior_; }
     void set_virtual_world(std::int32_t world) noexcept {
         if (virtual_world_ == world) return;
@@ -179,6 +189,7 @@ public:
     }
 
     void update(GameplayInput input, double seconds) {
+        if (!controllable_) input = {};
         if(input.enter_exit)toggle_vehicle();
         const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
         if (camera_override_.active) {
@@ -612,6 +623,8 @@ private:
     GameplayController controller_;
     WorldWindow window_;
     unsigned interior_;
+    bool controllable_ = true;
+    std::uint8_t special_action_ = 0;
     std::int32_t virtual_world_ = 0;
     std::array<std::optional<GameplayCheckpoint>,2> checkpoints_;
     std::array<bool,2> inside_{};
