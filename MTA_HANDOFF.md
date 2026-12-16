@@ -31,6 +31,10 @@ The backend must never bypass authentication, anti-cheat or resource verificatio
 
 The current implementation is synthetic/transport-fixture tested only. It enforces 4 KiB challenge/response bounds, authentication/resource deadlines, timeout failure and restart-safe transport cleanup. It is not yet wired to Flutter launch or `GameplaySession`, and it has not been verified against an MTA server.
 
+## Wire-compatibility escalation
+
+The pinned sparse tree exposes only the `CNet`/`NetBitStreamInterface` contracts (`Client/sdk/net/CNet.h`, `Shared/sdk/net/bitstream.h`, `Shared/sdk/net/Packets.h`, `Shared/sdk/net/rpc_enums.h`) and client serializers in `Client/mods/deathmatch/logic/CNetAPI.cpp`. It does not contain the concrete CNet implementation, RakNet library/build target, server handshake/auth counterpart, or platform socket/crypto glue. The upstream root is GPL-3.0. Attempted selective retrieval and generic RakNet substitution cannot provide verified MTA mobile compatibility. Viable escalation is explicit approval for a separate GPL backend with complete corresponding source, or an independently licensed MTA protocol/transport implementation plus authorized fixtures.
+
 ## Official references and licensing
 
 Primary reference: https://github.com/multitheftauto/mtasa-blue at pinned revision `dbd06997a90738adfbfc035be1cc88a012e17fce`. Selective inspection confirms the client uses `CNet`/`NetBitStreamInterface` and RakNet-derived packet/reliability layers, with gameplay serialization in `Client/mods/deathmatch/logic/CNetAPI.*`. MTA blue is GPL-3.0-or-later; do not copy GPL implementation into Aura or change Aura's license without explicit approval. Prefer independently implemented protocol code from public specifications or separately licensed components. Record SPDX/license notices for every reused file.
