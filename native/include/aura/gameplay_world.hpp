@@ -14,6 +14,7 @@ namespace aura {
 struct MinimapMarker { double x=0, y=0, heading=0; std::uint8_t type=0; std::uint32_t colour=0xffffffffu; };
 struct GameplayCheckpoint { bool active=false, race=false; std::array<double,3> position{}; std::array<double,3> size{}; std::uint32_t colour=0; };
 struct GameplayMapIcon { std::uint8_t id=0, type=0; std::array<double,3> position{}; std::uint32_t colour=0; bool active=false; };
+struct GameplayPlayerAttachment { std::uint16_t player_id=0; std::uint32_t index=0, model=0, bone=0; std::array<float,3> offset{}, rotation{}, scale{1,1,1}; std::uint32_t colour1=0, colour2=0; };
 struct GameplayPickup { std::int32_t id=0, model=0, type=0; std::array<double,3> position{}; };
 struct GameplayCameraOverride { PreviewCamera current{}, target{}; double blend=1.0; bool active=false; };
 enum class CameraAttachment : std::uint8_t { none, object, player, vehicle };
@@ -161,7 +162,7 @@ public:
         clear_checkpoint(); clear_checkpoint(true);
         pickups_.clear(); map_icons_.clear(); network_objects_.clear();
         vehicles_.reset_occupancy();
-        clear_dynamic_collision(); clear_camera_attachment();
+        clear_dynamic_collision(); clear_camera_attachment(); attachments_.clear();
     }
     std::array<double,3> interaction_position() const {
         if (auto id=driver_vehicle()) return vehicle(*id).position;
@@ -417,6 +418,9 @@ public:
         if (found == remote_players_.end()) return false;
         found->animation_id = 0; found->animation_flags = 0; found->pose_time = 0; return true;
     }
+    void set_player_attachment(GameplayPlayerAttachment attachment) { if (attachment.index < 10 && attachment.model) attachments_[{attachment.player_id, attachment.index}] = attachment; }
+    void remove_player_attachment(std::uint16_t player, std::uint32_t index) noexcept { attachments_.erase({player,index}); }
+    void clear_player_attachments(std::uint16_t player) noexcept { for (auto it=attachments_.begin(); it!=attachments_.end();) { if (it->first.first==player) it=attachments_.erase(it); else ++it; } }
     void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle, unsigned seat=0) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
                                   [id](const RemotePlayer& player) { return player.id == id; });
@@ -440,6 +444,7 @@ public:
     void remove_remote_player(std::uint16_t id) {
         remote_players_.erase(std::remove_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; }), remote_players_.end());
+        clear_player_attachments(id);
     }
     PreviewScene frame() const {
         const auto camera = this->camera();
@@ -646,6 +651,7 @@ private:
     std::array<bool,2> inside_{};
     std::map<std::uint8_t,GameplayMapIcon> map_icons_;
     std::map<std::int32_t,GameplayPickup> pickups_;
+    std::map<std::pair<std::uint16_t,std::uint32_t>,GameplayPlayerAttachment> attachments_;
     GameplayCameraOverride camera_override_;
     CameraAttachment camera_attachment_ = CameraAttachment::none;
     std::uint16_t camera_attachment_id_ = 0;

@@ -287,6 +287,20 @@ bool decode_samp_player_controllable(const SampRpcMessage& rpc, SampPlayerContro
 bool decode_samp_player_special_action(const SampRpcMessage& rpc, SampPlayerSpecialActionUpdate& u) { if (rpc.id != 88 || rpc.payload.size()!=1 || rpc.payload[0] > 20) return false; u.action=rpc.payload[0]; return true; }
 bool decode_samp_player_health(const SampRpcMessage& rpc, float& health) { if (rpc.id != 14 || rpc.payload.size()!=4) return false; health=get_float(rpc.payload,0); return std::isfinite(health) && health>=0 && health<=100; }
 bool decode_samp_player_armour(const SampRpcMessage& rpc, float& armour) { if (rpc.id != 66 || rpc.payload.size()!=4) return false; armour=get_float(rpc.payload,0); return std::isfinite(armour) && armour>=0 && armour<=100; }
+bool decode_samp_player_attachment(const SampRpcMessage& rpc, SampPlayerAttachmentUpdate& u) {
+    if (rpc.id != 113 || (rpc.payload.size()!=7 && rpc.payload.size()!=59)) return false;
+    u = {}; u.player_id=get_u16(rpc.payload,0); u.index=get_u32(rpc.payload,2); u.create=(rpc.payload[6] & 1u)!=0;
+    if (!u.create) return true;
+    u.model=get_u32(rpc.payload,7); u.bone=get_u32(rpc.payload,11);
+    for (unsigned i=0;i<3;++i) u.offset[i]=get_float(rpc.payload,15+i*4);
+    for (unsigned i=0;i<3;++i) u.rotation[i]=get_float(rpc.payload,27+i*4);
+    for (unsigned i=0;i<3;++i) u.scale[i]=get_float(rpc.payload,39+i*4);
+    u.colour1=get_u32(rpc.payload,51); u.colour2=get_u32(rpc.payload,55);
+    return u.index < 10 && u.model > 0 && u.model < 20000 && u.bone < 128 &&
+        std::all_of(u.offset.begin(),u.offset.end(),[](float v){return std::isfinite(v)&&std::abs(v)<100;}) &&
+        std::all_of(u.rotation.begin(),u.rotation.end(),[](float v){return std::isfinite(v)&&std::abs(v)<1000;}) &&
+        std::all_of(u.scale.begin(),u.scale.end(),[](float v){return std::isfinite(v)&&v>0&&v<100;});
+}
 
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
     if (rpc.id == 101 && rpc.payload.size() >= 3) {

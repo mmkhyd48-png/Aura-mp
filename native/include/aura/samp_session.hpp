@@ -46,6 +46,7 @@ struct SampCameraUpdate { std::array<float,3> position{}, target{}; std::uint8_t
 struct SampPlayerStateUpdate { std::uint16_t player_id=0; std::array<float,3> position{}; std::uint32_t skin=0, custom_skin=0; bool custom=false; };
 struct SampPlayerControlUpdate { bool controllable=false; };
 struct SampPlayerSpecialActionUpdate { std::uint8_t action=0; };
+struct SampPlayerAttachmentUpdate { std::uint16_t player_id=0; std::uint32_t index=0, model=0, bone=0; bool create=false; std::array<float,3> offset{}, rotation{}, scale{1,1,1}; std::uint32_t colour1=0, colour2=0; };
 bool decode_samp_interior(const SampRpcMessage& rpc, std::uint8_t& interior);
 bool decode_samp_virtual_world(const SampRpcMessage& rpc, std::int32_t& world);
 bool decode_samp_spectate_vehicle(const SampRpcMessage& rpc, std::uint16_t& vehicle, std::uint8_t& mode);
@@ -69,6 +70,7 @@ bool decode_samp_player_controllable(const SampRpcMessage& rpc, SampPlayerContro
 bool decode_samp_player_special_action(const SampRpcMessage& rpc, SampPlayerSpecialActionUpdate& update);
 bool decode_samp_player_health(const SampRpcMessage& rpc, float& health);
 bool decode_samp_player_armour(const SampRpcMessage& rpc, float& armour);
+bool decode_samp_player_attachment(const SampRpcMessage& rpc, SampPlayerAttachmentUpdate& update);
 
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 

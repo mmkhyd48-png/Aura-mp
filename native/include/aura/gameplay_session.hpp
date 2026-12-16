@@ -404,6 +404,11 @@ public:
             if (decode_samp_player_controllable(event.rpc, control)) files_.world().set_controllable(control.controllable);
             SampPlayerSpecialActionUpdate action;
             if (decode_samp_player_special_action(event.rpc, action)) files_.world().set_special_action(action.action);
+            SampPlayerAttachmentUpdate attachment;
+            if (decode_samp_player_attachment(event.rpc, attachment)) {
+                if (attachment.create) files_.world().set_player_attachment({attachment.player_id, attachment.index, attachment.model, attachment.bone, attachment.offset, attachment.rotation, attachment.scale, attachment.colour1, attachment.colour2});
+                else files_.world().remove_player_attachment(attachment.player_id, attachment.index);
+            }
             if (event.rpc.id == 87 && event.rpc.payload.size() == 2) {
                 const auto id = static_cast<std::uint16_t>(event.rpc.payload[0] | (event.rpc.payload[1] << 8));
                 if (id == files_.world().local_player_id()) files_.world().set_special_action(0);

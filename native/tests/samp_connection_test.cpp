@@ -435,6 +435,10 @@ int main() {
         std::memcpy(skin.data()+2,&sid,4); std::memcpy(skin.data()+6,&custom,4);
         check(aura::decode_samp_player_skin({153,skin},player) && player.player_id==7 && player.custom_skin==30001);
         check(!aura::decode_samp_player_skin({153,std::vector<std::uint8_t>(9)},player));
+        std::vector<std::uint8_t> attachment(59); attachment[0]=7; attachment[2]=2; attachment[6]=1; std::uint32_t model_id=1234, bone=5; std::memcpy(attachment.data()+7,&model_id,4); std::memcpy(attachment.data()+11,&bone,4); float one=1; for (unsigned i=0;i<3;++i) std::memcpy(attachment.data()+39+i*4,&one,4);
+        aura::SampPlayerAttachmentUpdate attached{}; check(aura::decode_samp_player_attachment({113,attachment},attached) && attached.player_id==7 && attached.model==1234 && attached.bone==5);
+        check(aura::decode_samp_player_attachment({113,std::vector<std::uint8_t>{7,0,2,0,0,0,0}},attached) && !attached.create);
+        check(!aura::decode_samp_player_attachment({113,std::vector<std::uint8_t>(58)},attached));
     }
     close(server);
     check(!connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0, 50));
