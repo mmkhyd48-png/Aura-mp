@@ -320,6 +320,8 @@ public:
                     spawn_error_ = true;
                     return event.kind;
                 }
+                files_.world().set_local_player_id(spawn->player_id);
+                files_.world().set_local_skin(spawn->skin, spawn->custom_skin);
                 local_health_ = 100; local_armour_ = 0; local_dead_ = false;
                 announced_vehicle_.reset();
                 next_foot_sync_ = {};
@@ -402,6 +404,18 @@ public:
             if (decode_samp_player_controllable(event.rpc, control)) files_.world().set_controllable(control.controllable);
             SampPlayerSpecialActionUpdate action;
             if (decode_samp_player_special_action(event.rpc, action)) files_.world().set_special_action(action.action);
+            if (event.rpc.id == 87 && event.rpc.payload.size() == 2) {
+                const auto id = static_cast<std::uint16_t>(event.rpc.payload[0] | (event.rpc.payload[1] << 8));
+                if (id == files_.world().local_player_id()) files_.world().set_special_action(0);
+                else (void)files_.world().clear_remote_animation(id);
+            }
+            SampPlayerStateUpdate skin_update;
+            if (decode_samp_player_skin(event.rpc, skin_update)) {
+                if (skin_update.player_id == files_.world().local_player_id())
+                    files_.world().set_local_skin(skin_update.skin, skin_update.custom ? skin_update.custom_skin : 0);
+                else
+                    (void)files_.world().set_remote_skin(skin_update.player_id, skin_update.skin, skin_update.custom ? skin_update.custom_skin : 0);
+            }
             float player_health = 0, player_armour = 0;
             if (decode_samp_player_health(event.rpc, player_health)) local_health_ = static_cast<std::uint8_t>(std::lround(player_health));
             if (decode_samp_player_armour(event.rpc, player_armour)) local_armour_ = static_cast<std::uint8_t>(std::lround(player_armour));
@@ -607,6 +621,8 @@ private:
         files_.world().clear_network_vehicles();
         files_.world().set_controllable(true);
         files_.world().set_special_action(0);
+        files_.world().set_local_player_id(0);
+        files_.world().set_local_skin(0, 0);
         announced_vehicle_.reset();
         vehicle_health_.clear();
         pending_model_request_.reset();

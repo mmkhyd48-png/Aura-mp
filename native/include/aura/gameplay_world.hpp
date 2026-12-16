@@ -131,6 +131,10 @@ public:
     bool controllable() const noexcept { return controllable_; }
     void set_special_action(std::uint8_t action) noexcept { special_action_ = action; }
     std::uint8_t special_action() const noexcept { return special_action_; }
+    void set_local_player_id(std::uint16_t id) noexcept { local_player_id_ = id; }
+    std::uint16_t local_player_id() const noexcept { return local_player_id_; }
+    void set_local_skin(std::uint32_t skin, std::uint32_t custom_skin = 0) noexcept { local_skin_ = skin; local_custom_skin_ = custom_skin; }
+    std::pair<std::uint32_t,std::uint32_t> local_skin() const noexcept { return {local_skin_, local_custom_skin_}; }
     unsigned interior() const noexcept { return interior_; }
     void set_virtual_world(std::int32_t world) noexcept {
         if (virtual_world_ == world) return;
@@ -390,6 +394,11 @@ public:
         if (found == remote_players_.end()) return std::nullopt;
         return std::make_pair(found->skin, found->custom_skin);
     }
+    bool set_remote_skin(std::uint16_t id, std::uint32_t skin, std::uint32_t custom_skin) noexcept {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(), [id](const RemotePlayer& p){ return p.id == id; });
+        if (found == remote_players_.end()) return false;
+        found->skin = skin; found->custom_skin = custom_skin; return true;
+    }
     void move_remote_player(std::uint16_t id, std::array<double, 3> position, float yaw) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player) { return player.id == id; });
@@ -402,6 +411,11 @@ public:
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
                                   [id](const RemotePlayer& player) { return player.id == id; });
         if (found != remote_players_.end()) { found->animation_id = animation; found->animation_flags = flags; }
+    }
+    bool clear_remote_animation(std::uint16_t id) noexcept {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(), [id](const RemotePlayer& p){ return p.id == id; });
+        if (found == remote_players_.end()) return false;
+        found->animation_id = 0; found->animation_flags = 0; found->pose_time = 0; return true;
     }
     void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle, unsigned seat=0) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
@@ -625,6 +639,8 @@ private:
     unsigned interior_;
     bool controllable_ = true;
     std::uint8_t special_action_ = 0;
+    std::uint16_t local_player_id_ = 0;
+    std::uint32_t local_skin_ = 0, local_custom_skin_ = 0;
     std::int32_t virtual_world_ = 0;
     std::array<std::optional<GameplayCheckpoint>,2> checkpoints_;
     std::array<bool,2> inside_{};

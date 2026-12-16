@@ -431,6 +431,10 @@ int main() {
         check(aura::decode_samp_player_health({14,health},value) && value==75);
         check(aura::decode_samp_player_armour({66,health},value));
         check(!aura::decode_samp_player_controllable({15,{0,1}},ctl));
+        std::vector<std::uint8_t> skin(10); skin[0]=7; std::uint32_t sid=305, custom=30001;
+        std::memcpy(skin.data()+2,&sid,4); std::memcpy(skin.data()+6,&custom,4);
+        check(aura::decode_samp_player_skin({153,skin},player) && player.player_id==7 && player.custom_skin==30001);
+        check(!aura::decode_samp_player_skin({153,std::vector<std::uint8_t>(9)},player));
     }
     close(server);
     check(!connection.connect({"127.0.0.1", port, aura::SampTransport::loopback_fixture}, "Aura_Test", 0, 50));

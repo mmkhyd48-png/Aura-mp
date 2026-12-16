@@ -279,8 +279,8 @@ bool decode_samp_player_position(const SampRpcMessage& rpc, SampPlayerStateUpdat
 }
 bool decode_samp_player_skin(const SampRpcMessage& rpc, SampPlayerStateUpdate& u) {
     if (rpc.id != 153 || (rpc.payload.size() != 8 && rpc.payload.size() != 10)) return false;
-    if (rpc.payload.size() == 8) { u.skin=get_u32(rpc.payload,4); u.custom= false; }
-    else { u.skin=get_u32(rpc.payload,2); u.custom_skin=get_u32(rpc.payload,6); u.custom=true; }
+    if (rpc.payload.size() == 8) { u.player_id=static_cast<std::uint16_t>(get_u32(rpc.payload,0)); u.skin=get_u32(rpc.payload,4); u.custom= false; }
+    else { u.player_id=get_u16(rpc.payload,0); u.skin=get_u32(rpc.payload,2); u.custom_skin=get_u32(rpc.payload,6); u.custom=true; }
     return u.skin <= 311 || (u.custom && u.custom_skin > 0);
 }
 bool decode_samp_player_controllable(const SampRpcMessage& rpc, SampPlayerControlUpdate& u) { if (rpc.id != 15 || rpc.payload.size()!=1) return false; u.controllable=rpc.payload[0]!=0; return true; }

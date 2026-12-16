@@ -43,7 +43,7 @@ struct SampCheckpointUpdate { bool race=false; std::uint8_t type=0; std::array<f
 struct SampPickupUpdate { std::int32_t id=0, model=0, type=0; std::array<float,3> position{}; };
 struct SampMapIconUpdate { std::uint8_t id=0, type=0; std::array<float,3> position{}; std::uint32_t colour=0; };
 struct SampCameraUpdate { std::array<float,3> position{}, target{}; std::uint8_t cut=0; std::int32_t time=0; bool position_set=false; };
-struct SampPlayerStateUpdate { std::array<float,3> position{}; std::uint32_t skin=0, custom_skin=0; bool custom=false; };
+struct SampPlayerStateUpdate { std::uint16_t player_id=0; std::array<float,3> position{}; std::uint32_t skin=0, custom_skin=0; bool custom=false; };
 struct SampPlayerControlUpdate { bool controllable=false; };
 struct SampPlayerSpecialActionUpdate { std::uint8_t action=0; };
 bool decode_samp_interior(const SampRpcMessage& rpc, std::uint8_t& interior);
