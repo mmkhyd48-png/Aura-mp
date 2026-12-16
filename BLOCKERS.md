@@ -10,3 +10,5 @@
 - RakNet investigation: the authoritative Facebook/Oculus RakNet `StringCompressor.cpp/.h` is BSD-licensed and uses a default English 256-symbol Huffman tree, a compressed bit-length prefix, then Huffman bits with RakNet BitStream ordering. It depends on `DS_HuffmanEncodingTree`, `BitStream` and the embedded frequency table; those compatible classes are not present in Aura, so a partial decoder would be unsafe. No text-label decoder was fabricated.
 - iOS build/runtime verification remains blocked by the absence of macOS/Xcode/iPhoneOS SDK in this Linux workspace. The draft workflow is intentionally inactive; no IPA, device lifecycle, Metal rendering or live-server result is claimed.
 - Deferred by request: Android recovery, MTA backend, RakNet-compressed 3D text labels and asset-dependent siren/paintjob features.
+
+- Verify the Metal range fix on device with several differently textured models, a streamed custom object and water visible together. Inspect vertexStart and completion ordering in a GPU capture during reconnect and dismissal. Synthetic layout tests cannot verify GPU output. Oversize frames or failed Metal allocations skip submission.

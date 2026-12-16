@@ -100,9 +100,9 @@
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depth;
     id<MTLBuffer> _vertexBuffers[3];
-    NSUInteger _vertexCapacity[3];
-    bool _bufferInFlight[3] = {false,false,false};
-    NSUInteger _bufferSlot = 0;
+    float _waterPhase;
+    bool _bufferInFlight[3];
+    NSUInteger _bufferSlot;
     NSMutableArray<id<MTLTexture>>* _textures;
     std::vector<aura::rw::Texture> _textureSnapshot;
 }
@@ -208,6 +208,7 @@ static void previewError(NSError** error, NSString* message) {
         [textures addObject:metalTexture];
     }
     _textures = textures;
+    _waterPhase = scene.lighting.water_phase;
     _textureSnapshot = scene.textures;
     _batches = scene.batches;
     return YES;
@@ -286,7 +287,6 @@ static void previewError(NSError** error, NSString* message) {
     _sprintLabel = [self stanceLabel:@"Run"];
     _crouchLabel = [self stanceLabel:@"Duck"];
     _vehicleLabel = [self stanceLabel:@"Enter"];
-    NSUserDefaults* prefs=NSUserDefaults.standardUserDefaults;
     [prefs registerDefaults:@{@"AuraDeadzone":@0.0,@"AuraSensitivity":@1.0}];
     _game->input().configure(std::clamp([prefs doubleForKey:@"AuraDeadzone"],0.0,0.5),
                              std::clamp([prefs doubleForKey:@"AuraSensitivity"],0.1,2.0));
@@ -681,51 +681,81 @@ static void previewError(NSError** error, NSString* message) {
     MTLRenderPassDescriptor* pass = view.currentRenderPassDescriptor;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!pass || !drawable) return;
-    id<MTLCommandBuffer> commands = [_queue commandBuffer];
-    _bufferSlot = (_bufferSlot + 1) % 3;
-    if (_bufferInFlight[_bufferSlot]) return;
-    _bufferInFlight[_bufferSlot] = true;
     const NSUInteger slot = _bufferSlot;
-    [commands addCompletedHandler:^(id<MTLCommandBuffer> completed){ (void)completed; _bufferInFlight[slot] = false; }];
-    id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
-    if (!encoder) { _bufferInFlight[_bufferSlot] = false; return; }
-    [encoder setRenderPipelineState:_pipeline];
-    [encoder setDepthStencilState:_depth];
-    for (const auto& batch : _batches) {
-        const auto vertices = aura::fit_preview_batch(batch, size.width / size.height);
-        const NSUInteger bytes = vertices.size() * sizeof(float);
-        if (!_vertexBuffers[slot] || _vertexCapacity[slot] < bytes) {
-            _vertexCapacity[slot] = std::max<NSUInteger>(bytes, _vertexCapacity[slot] ? _vertexCapacity[slot] * 2 : 4096);
-            _vertexBuffers[slot] = [view.device newBufferWithLength:_vertexCapacity[slot] options:MTLResourceStorageModeShared];
-        }
-        if (_vertexBuffers[slot] && bytes) std::memcpy(_vertexBuffers[slot].contents, vertices.data(), bytes);
-        id<MTLBuffer> buffer = _vertexBuffers[slot];
-        if (!buffer) continue;
-        [encoder setVertexBuffer:buffer offset:0 atIndex:0];
-        [encoder setFragmentTexture:_textures[batch.texture] atIndex:0];
-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.size() / aura::preview_vertex_floats];
-    }
-    if (_game && !_game->water_surface().empty() && _textures.count) {
+    _bufferSlot = (slot + 1) % 3;
+    if (_bufferInFlight[slot]) return;
+    id<MTLCommandBuffer> commands = [_queue commandBuffer];
+    if (!commands) return;
+
+    // Command encoders retain buffers, not a copy of the bytes at draw time.
+    // Reserve one contiguous range per batch, including the final water pass.
+    std::vector<float> water;
+    if (_game && _textures.count) {
         const auto raw = _game->water_surface();
-        std::vector<float> water;
         for (std::size_t i=0; i+4<raw.size() && water.size()<24576; i+=5) {
             const float x = std::fmod(raw[i] * 0.01f, 1.8f) - 0.9f;
             const float y = std::fmod(raw[i+1] * 0.01f, 1.8f) - 0.9f;
-            const float wave = 0.015f * std::sin(_game->frame().lighting.water_phase + raw[i+3]*x + raw[i+4]*y);
+            const float wave = 0.015f * std::sin(_waterPhase + raw[i+3]*x + raw[i+4]*y);
             water.insert(water.end(), {x, y, 0.88f + wave, 1.0f, x, y, 0.65f, 0.0f});
         }
-        const NSUInteger bytes = water.size()*sizeof(float);
-        if (!_vertexBuffers[slot] || _vertexCapacity[slot] < bytes) {
-            _vertexCapacity[slot] = std::max<NSUInteger>(bytes, _vertexCapacity[slot] ? _vertexCapacity[slot] * 2 : 4096);
-            _vertexBuffers[slot] = [view.device newBufferWithLength:_vertexCapacity[slot] options:MTLResourceStorageModeShared];
-        }
-        if (_vertexBuffers[slot] && bytes) std::memcpy(_vertexBuffers[slot].contents, water.data(), bytes);
-        id<MTLBuffer> buffer = _vertexBuffers[slot];
-        if (buffer) { [encoder setVertexBuffer:buffer offset:0 atIndex:0]; [encoder setFragmentTexture:_textures[0] atIndex:0];
-            [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:water.size()/aura::preview_vertex_floats]; }
     }
+    constexpr NSUInteger stride = aura::preview_vertex_floats;
+    const NSUInteger limit = view.device.maxBufferLength / sizeof(float);
+    NSUInteger total = water.size();
+    if (total > limit) return;
+    for (const auto& batch : _batches) {
+        if (batch.vertices.size() % stride || batch.vertices.size() > limit - total ||
+            batch.texture >= _textures.count) return;
+        total += batch.vertices.size();
+    }
+    const NSUInteger bytes = total * sizeof(float);
+    if (bytes > _vertexBuffers[slot].length) {
+        const NSUInteger capacity = std::max(bytes, std::min(view.device.maxBufferLength,
+            std::max<NSUInteger>(4096, _vertexBuffers[slot].length * 2)));
+        id<MTLBuffer> next = [view.device newBufferWithLength:capacity options:MTLResourceStorageModeShared];
+        if (!next) return;
+        _vertexBuffers[slot] = next;
+    }
+    id<MTLBuffer> buffer = _vertexBuffers[slot];
+    id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
+    if (!encoder) return;
+    [encoder setRenderPipelineState:_pipeline];
+    [encoder setDepthStencilState:_depth];
+    if (bytes) [encoder setVertexBuffer:buffer offset:0 atIndex:0];
+    NSUInteger first = 0;
+    NSUInteger bound = NSNotFound;
+    const double aspect = size.width / size.height;
+    auto submit = [&](const std::vector<float>& vertices, NSUInteger texture, bool fit) {
+        if (vertices.empty()) return;
+        float* dst = static_cast<float*>(buffer.contents) + first * stride;
+        std::memcpy(dst, vertices.data(), vertices.size() * sizeof(float));
+        if (fit) {
+            for (NSUInteger i = 0; i < vertices.size(); i += stride) {
+                dst[i] /= std::max(1.0, aspect);
+                dst[i + 1] *= std::min(1.0, aspect);
+            }
+        }
+        if (bound != texture) {
+            [encoder setFragmentTexture:_textures[texture] atIndex:0];
+            bound = texture;
+        }
+        const NSUInteger count = vertices.size() / stride;
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:first vertexCount:count];
+        first += count;
+    };
+    for (const auto& batch : _batches) submit(batch.vertices, batch.texture, true);
+    submit(water, 0, false);
     [encoder endEncoding];
     [commands presentDrawable:drawable];
+    // All slot state stays on the main thread, including error completions.
+    __weak AuraMeshPreviewView* owner = self;
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> completed) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            AuraMeshPreviewView* renderer = owner;
+            if (renderer) renderer->_bufferInFlight[slot] = false;
+        });
+    }];
+    _bufferInFlight[slot] = true;
     [commands commit];
 }
 
