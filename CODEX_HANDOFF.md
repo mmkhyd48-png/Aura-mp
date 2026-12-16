@@ -543,3 +543,10 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Initial MTA native milestone: added license-neutral `MtaTransport`/`MtaClientSession` with bounded endpoint/nickname validation, explicit connect/authenticate/resource-loading/spawn/disconnect states, caller-owned challenge authentication and bounded resource manifests. It is fixture-tested and isolated from SA-MP; no MTA wire layout or GPL-3.0 source was imported, and Flutter/gameplay integration plus real-server verification remain pending.
 - MTA transport follow-up pinned `mtasa-blue` to `dbd06997a90738adfbfc035be1cc88a012e17fce`. The session now enforces challenge/response bounds, authentication/resource deadlines, timeout failure, transport close and restart cleanup. Upstream CNet/RakNet-derived gameplay framing is GPL-3.0 and desktop-oriented, so no wire code was copied; all 13 native suites pass.
 - MTA blocker escalation: pinned source provides only CNet/NetBitStream contracts and client serializers; concrete CNet/RakNet transport, server handshake/auth implementation and desktop platform glue are absent from the selective tree. GPL-3.0 prevents silent import into Aura. Exact missing files and viable GPL-isolated or independently licensed alternatives are documented in MTA_HANDOFF.md.
+# 2026-12-16 — General engine stabilization (MTA deferred)
+
+- Tightened `WorldWindow` decoded-asset retention to a single caller-supplied budget. `decoded_bytes()` now reports all retained decoded assets, including non-visible hysteresis entries, so memory diagnostics cannot under-report ownership.
+- Reserved bounded preview scene containers from the resident set to reduce repeated vector growth/copying during synthetic world rendering.
+- Native CTest: all 13 suites passed in `/tmp/aura-native-build`.
+- Flutter checks were unavailable because no `flutter` executable is installed in this workspace.
+- MTA connectivity/authentication remains explicitly deferred; no MTA wire or authentication code was changed.

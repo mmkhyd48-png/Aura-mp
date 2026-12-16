@@ -31,3 +31,8 @@
 - MTA initial session boundary is implemented and synthetic-tested, but authoritative gameplay wire framing/authentication/resource protocol and anti-cheat requirements are not yet available in a license-compatible form. The backend is not connected to `GameplaySession` or Flutter and has no real-server verification.
 - MTA upstream is pinned to `dbd06997a90738adfbfc035be1cc88a012e17fce`; its CNet/NetBitStream/RakNet-derived gameplay transport is GPL-3.0 and desktop-specific. Aura's native session has bounded challenge/auth/resource timeouts and cleanup, but no wire-level MTA compatibility or authorized-server result is claimed.
 - MTA exact blocker: concrete CNet implementation, RakNet library/build sources, server handshake/auth counterpart and Win32/CEF/socket glue are not available in the selective source set; upstream is GPL-3.0. No wire compatibility or authorized-server result is claimed.
+# Current verification notes (2026-12-16)
+
+- General engine cache/rendering changes are host-tested; all 13 native suites pass.
+- Flutter analyze/tests are unavailable in this workspace because the Flutter SDK is not installed.
+- MTA connectivity and authentication remain deferred per development priority; the documented CNet/RakNet dependency blocker is unchanged.

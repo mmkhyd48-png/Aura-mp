@@ -1,6 +1,6 @@
 # Aura MP — MTA transition handoff
 
-Status: initial native session milestone implemented at commit `d9b5ecd` follow-up. Gameplay transport/wire compatibility is still pending authoritative protocol evidence.
+Status: MTA connectivity is explicitly deferred while the shared engine is stabilized. The existing native session milestone remains transport-fixture-only; no MTA authentication or wire implementation is being changed in this phase.
 
 ## Shared architecture
 

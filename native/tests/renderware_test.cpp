@@ -247,8 +247,10 @@ static void world_fixture() {
     invalid.target = invalid.eye;
     rejects([&] { window.prepare_preview(nearby, &invalid); });
     const auto budget = window.decoded_bytes();
+    check(budget > 0);
     window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget);
-    check(window.residents().size() == 2 && window.decoded_bytes() == budget);
+    check(window.residents().size() == 2 && window.decoded_bytes() == budget &&
+          window.decoded_bytes() <= budget);
     window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget - 1);
     check(window.residents().empty() && window.decoded_bytes() == 0);
     window.update(nearby, {10,20,30}, 0, 50, 3, 0, budget);

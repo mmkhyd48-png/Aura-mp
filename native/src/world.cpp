@@ -287,18 +287,23 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
         }
         visible.push_back({index, selected->second.asset.get()});
     }
-    // Retain previously decoded assets up to one additional budget. This makes
-    // short excursions reversible without unbounded memory growth.
+    // Retain previously decoded assets only while the complete decoded cache
+    // remains inside the caller-provided budget.  The previous implementation
+    // allowed one additional budget of hidden assets and reported only the
+    // visible subset through decoded_bytes(), which made memory pressure
+    // handling and diagnostics inaccurate.
     std::size_t retained = bytes;
     for (const auto& [key, resource] : cache_) {
         if (next.count(key) || resource.bytes > decoded_byte_budget ||
-            retained > decoded_byte_budget * 2 - resource.bytes) continue;
+            retained > decoded_byte_budget - resource.bytes) continue;
         next.emplace(key, resource);
         retained += resource.bytes;
     }
     cache_.swap(next);
     residents_.swap(visible);
-    decoded_bytes_ = bytes;
+    // Include retained, non-visible assets: this is the actual decoded memory
+    // owned by the window and is the value used by memory diagnostics.
+    decoded_bytes_ = retained;
 }
 
 const WorldAsset* WorldWindow::find_model_asset(int model_id) const {
@@ -312,6 +317,13 @@ PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& object
     std::vector<rw::Texture> textures;
     std::map<const WorldAsset*, std::uint32_t> mesh_bases;
     constexpr std::size_t max_preview_atomics = 65536;
+    // Reserve the submission containers once per frame from the already-bounded
+    // resident set.  This avoids repeated growth/copy cycles for streamed
+    // scenes while keeping the reservation proportional to the object cap.
+    scene.meshes.reserve(residents_.size());
+    scene.frames.reserve(std::min(max_preview_atomics, residents_.size() * 8));
+    scene.atomics.reserve(std::min(max_preview_atomics, residents_.size() * 8));
+    textures.reserve(residents_.size() * 2);
     for (const auto& resident : residents_) {
         const auto& asset = *resident.asset;
         const auto& placement = objects.at(resident.object).world;
