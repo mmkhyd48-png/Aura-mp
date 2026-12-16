@@ -225,9 +225,9 @@ public:
     std::vector<float> water_surface() const { return build_water_surface(files_.environment().water_polygons()); }
     WalkerState player() const {return files_.world().walker();}
     double player_heading() const noexcept { return files_.world().heading(); }
-    void set_interior(unsigned interior) { files_.world().set_interior(interior); }
+    void set_interior(unsigned interior) { files_.world().set_interior(interior); network_objects_.clear(); standard_model_attempted_.clear(); collected_pickups_.clear(); }
     unsigned interior() const noexcept { return files_.world().interior(); }
-    void set_virtual_world(std::int32_t world) noexcept { files_.world().set_virtual_world(world); }
+    void set_virtual_world(std::int32_t world) noexcept { files_.world().set_virtual_world(world); network_objects_.clear(); standard_model_attempted_.clear(); collected_pickups_.clear(); }
     std::int32_t virtual_world() const noexcept { return files_.world().virtual_world(); }
     void set_checkpoint(GameplayCheckpoint checkpoint) { files_.world().set_checkpoint(std::move(checkpoint)); }
     void clear_checkpoint() noexcept { files_.world().clear_checkpoint(); }

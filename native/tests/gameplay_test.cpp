@@ -80,6 +80,15 @@ int main() {
     check(world.frame().batches.empty());
     world.set_interior(1); check(world.interior() == 1);
     world.set_virtual_world(42); check(world.virtual_world() == 42);
+    world.apply_remote_player(77,{0,0,0},0,23,0);
+    world.set_pickup({7,1240,1,{0,0,0}});
+    world.set_interior(2);
+    check(world.interior()==2 && world.remote_player_count()==0 && world.pickups().empty());
+    world.apply_remote_player(78,{0,0,0},0,24,0);
+    world.set_virtual_world(99);
+    check(world.virtual_world()==99 && world.remote_player_count()==0);
+    world.set_virtual_world(99);
+    check(world.virtual_world()==99);
     PreviewCamera cinematic{{5,5,4},{0,0,1},{0,0,1},70,0.1,500};
     world.set_camera_override(cinematic, false); check(world.camera_override_active() && world.camera().eye[0] == 5);
     world.clear_camera_override(); check(!world.camera_override_active());

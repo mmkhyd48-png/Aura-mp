@@ -115,9 +115,24 @@ public:
             throw std::runtime_error("Invalid gameplay world");
         refresh(controller_);
     }
-    void set_interior(unsigned interior) { if (interior > 255) throw std::invalid_argument("Invalid interior"); interior_ = interior; }
+    void set_interior(unsigned interior) {
+        if (interior > 255) throw std::invalid_argument("Invalid interior");
+        if (interior_ == interior) return;
+        interior_ = interior;
+        transition_world();
+    }
     unsigned interior() const noexcept { return interior_; }
-    void set_virtual_world(std::int32_t world) noexcept { virtual_world_ = world; }
+    void set_virtual_world(std::int32_t world) noexcept {
+        if (virtual_world_ == world) return;
+        virtual_world_ = world;
+        transition_world();
+    }
+    void transition_world() noexcept {
+        reset_interactions();
+        clear_remote_players();
+        clear_network_vehicles();
+        inside_.fill(false);
+    }
     std::int32_t virtual_world() const noexcept { return virtual_world_; }
     void set_checkpoint(GameplayCheckpoint cp) {
         if (!cp.active) return clear_checkpoint(cp.race);
@@ -384,6 +399,7 @@ public:
             set_remote_vehicle(id,vehicle,255); // unknown until movement sync
     }
     void clear_remote_players() noexcept { remote_players_.clear(); }
+    std::size_t remote_player_count() const noexcept { return remote_players_.size(); }
     void remove_remote_player(std::uint16_t id) {
         remote_players_.erase(std::remove_if(remote_players_.begin(), remote_players_.end(),
             [id](const RemotePlayer& player){ return player.id == id; }), remote_players_.end());
