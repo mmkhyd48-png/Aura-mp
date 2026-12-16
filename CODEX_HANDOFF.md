@@ -6,6 +6,12 @@
 - Verified with Kitware CMake 3.31.6, GCC 14.2 and GNU Make. The normal CTest suite passes 13/13, the four OpenSA Makefile tests pass, and an ASan/UBSan CTest build passes 13/13.
 - No new platform rendering, Flutter, Android or iOS code was added. Multiplayer connectivity and APK/IPA builds remain deferred.
 
+## Rendering and timestep pass — 2026-12-16
+- Water surface generation now rejects non-finite synthetic polygon coordinates and flow values before they reach either renderer.
+- Preview lighting factors are clamped to the same normalized range used by the shared scene data, preventing backend-dependent overbright output.
+- The openSA vehicle adapter now subdivides host frames at the documented 50 Hz solver tick, reducing suspension and traction differences between 20 ms and longer host updates.
+- The normal CTest suite remains 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest remains 13/13. These are host/synthetic checks. GLES/Metal water transparency, fog blending and mobile frame pacing remain unverified without device SDKs and GPU hardware.
+
 Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
 
 ## Implemented prototypes (not verified by a fresh build)

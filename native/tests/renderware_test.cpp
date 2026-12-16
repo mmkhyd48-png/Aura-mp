@@ -7,6 +7,7 @@
 #include "aura/mesh_preview.hpp"
 
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -450,4 +451,6 @@ int main() {
     water[0].flowX[0] = 1; water[0].flowY[0] = -1;
     const auto waterMesh = aura::build_water_surface(water);
     check(waterMesh.size() == 30 && waterMesh[2] == 2 && waterMesh[15] == 0);
+    water[0].flowX[0] = std::numeric_limits<float>::quiet_NaN();
+    check(aura::build_water_surface(water).empty());
 }

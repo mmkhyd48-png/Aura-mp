@@ -16,6 +16,12 @@ std::vector<float> build_water_surface(const std::vector<sa::WaterPoly>& polygon
     for (std::size_t p = 0; p < count; ++p) {
         const auto& poly = polygons[p];
         if (poly.n < 3 || poly.n > 4) continue;
+        bool finite = true;
+        for (int i = 0; i < poly.n; ++i) {
+            finite = finite && std::isfinite(poly.x[i]) && std::isfinite(poly.y[i]) &&
+                std::isfinite(poly.z[i]) && std::isfinite(poly.flowX[i]) && std::isfinite(poly.flowY[i]);
+        }
+        if (!finite) continue;
         const auto emit = [&](int i) {
             out.push_back(poly.x[i]); out.push_back(poly.y[i]); out.push_back(poly.z[i]);
             out.push_back(poly.flowX[i]); out.push_back(poly.flowY[i]);
@@ -193,7 +199,8 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
                 a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
             const auto length = std::hypot(normal[0], normal[1], normal[2]);
             const auto facing = camera ? dot(normal, basis.forward) : normal[z];
-            const auto light = static_cast<float>(length > 0 ? lighting.ambient + lighting.directional*std::abs(facing)/length : lighting.ambient);
+            const auto light = std::clamp(static_cast<float>(length > 0 ?
+                lighting.ambient + lighting.directional*std::abs(facing)/length : lighting.ambient), 0.0f, 1.0f);
             for (unsigned v = 0; v < 3; ++v) {
                 const auto& point = normalized[v];
                 const auto relative = camera ? subtract(points[i + v].position, camera->eye) : Vec{};

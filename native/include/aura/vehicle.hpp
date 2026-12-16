@@ -99,7 +99,15 @@ inline void step_vehicle(VehicleState& state,const GroundCollision& ground,
             hit.adhesion=4.5f;
             return true;
         };
-        state.open_sa_physics->step(static_cast<float>(seconds*50.0), upstream, surface);
+        // Keep the upstream solver at its documented 50 Hz tick size. Splitting
+        // long host frames makes a 100 ms update equivalent to five 20 ms
+        // updates and avoids frame-rate-dependent suspension impulses.
+        double remaining = seconds;
+        while (remaining > 0) {
+            const auto slice = std::min(remaining, 1.0 / 50.0);
+            state.open_sa_physics->step(static_cast<float>(slice * 50.0), upstream, surface);
+            remaining -= slice;
+        }
         state.position={state.open_sa_physics->pos.x,state.open_sa_physics->pos.y,state.open_sa_physics->pos.z};
         state.yaw=std::atan2(-state.open_sa_physics->fwd.x,state.open_sa_physics->fwd.y);
         state.speed=state.open_sa_physics->forwardSpeed()*50.0;
