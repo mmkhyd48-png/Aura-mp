@@ -46,7 +46,11 @@ public:
     std::optional<std::array<double,3>> passenger_position() const {
         if(!passenger_) return {};
         const auto found=vehicles_.find(*passenger_); if(found==vehicles_.end()) return {};
-        const auto& v=found->second; const auto& o=v.seats[std::clamp<std::uint8_t>(passenger_seat_,1,3)-1].offset;
+        return seat_position(found->second, passenger_seat_);
+    }
+    static std::optional<std::array<double,3>> seat_position(const VehicleState& v, unsigned seat) {
+        if (!seat || seat > v.seats.size()) return {};
+        const auto& o=v.seats[seat-1].offset;
         const auto c=std::cos(v.yaw), s=std::sin(v.yaw);
         return std::array<double,3>{v.position[0]+c*o[1]-s*o[0],v.position[1]+s*o[1]+c*o[0],v.position[2]+o[2]};
     }

@@ -104,7 +104,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(performance_benchmark tests/performance_benchmark.cpp)
     add_test(NAME performance_benchmark COMMAND performance_benchmark)
     add_executable(resource_transport_test tests/resource_transport_test.cpp)
-    target_link_libraries(resource_transport_test PRIVATE aura_world)
+    target_link_libraries(resource_transport_test PRIVATE aura_world aura_network aura_opensa_audio)
     add_test(NAME resource_transport COMMAND resource_transport_test)
 endif()
 

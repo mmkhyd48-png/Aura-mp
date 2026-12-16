@@ -12,3 +12,4 @@
 - Deferred by request: Android recovery, MTA backend, RakNet-compressed 3D text labels and asset-dependent siren/paintjob features.
 
 - Verify the Metal range fix on device with several differently textured models, a streamed custom object and water visible together. Inspect vertexStart and completion ordering in a GPU capture during reconnect and dismissal. Synthetic layout tests cannot verify GPU output. Oversize frames or failed Metal allocations skip submission.
+- Remote passenger rendering uses the existing three passenger offsets and loaded character mesh. The seated action falls back to idle without a registered clip. Driver visuals, per-model seat accuracy, live packet timing and physical device output remain unverified.

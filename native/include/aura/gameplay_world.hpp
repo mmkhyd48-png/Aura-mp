@@ -160,8 +160,9 @@ public:
             const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);
             remote.yaw = static_cast<float>(std::remainder(remote.yaw + heading_delta * blend, tau));
         }
+        // Remote targets advance even when the local observer is walking.
+        vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
         if(vehicles_.driver()) {
-            vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
             window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
             return;
@@ -232,7 +233,7 @@ public:
         vehicles_.forget(id);
         vehicle_models_.erase(found);
         for (auto& player : remote_players_)
-            if (player.vehicle == id) player.vehicle.reset();
+            if (player.vehicle == id) { player.vehicle.reset(); player.passenger_seat = 0; }
     }
     void clear_network_vehicles() {
         for (auto it = vehicle_models_.begin(); it != vehicle_models_.end();) {
@@ -329,7 +330,10 @@ public:
     void set_remote_vehicle(std::uint16_t id, std::optional<VehiclePool::Id> vehicle) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
                                   [id](const RemotePlayer& player) { return player.id == id; });
-        if (found != remote_players_.end()) found->vehicle = vehicle;
+        if (found != remote_players_.end()) {
+            found->vehicle = vehicle;
+            found->passenger_seat = 0;
+        }
     }
     void set_remote_passenger_seat(std::uint16_t id, std::uint8_t seat) {
         for (auto& player : remote_players_) if (player.id == id) player.passenger_seat = std::clamp<std::uint8_t>(seat, 0, 3);
@@ -381,15 +385,32 @@ public:
         }
         if(!driving()&&animated_) append_character_preview(result,character_preview(animated_mesh(),character_textures_,controller_.walker().feet,controller_.heading(),camera));
         else if(!driving()&&character_) append_character_preview(result,character_preview(*character_,character_textures_,controller_.walker().feet,controller_.heading(),camera));
-        std::optional<rw::Mesh> remote_mesh;
+        std::map<Locomotion, rw::Mesh> remote_poses;
+        std::optional<rw::Mesh> seated;
         for(const auto& remote : remote_players_) {
-            if (remote.vehicle) continue;
-            if(std::hypot(remote.position[0]-camera.eye[0],remote.position[1]-camera.eye[1])>limits_.radius) continue;
-            if (!remote_mesh && animated_)
-                remote_mesh = animated_->sample_state(remote.locomotion(), animation_time_);
-            const auto& mesh = character_ ? character_ : remote_mesh;
+            auto position = remote.position;
+            double yaw = remote.yaw;
+            if (remote.vehicle) {
+                const auto it = vehicles_.vehicles().find(*remote.vehicle);
+                if (it == vehicles_.vehicles().end()) continue;
+                const auto seat = VehiclePool::seat_position(it->second, remote.passenger_seat);
+                if (!seat) continue;
+                position = *seat;
+                yaw = it->second.yaw;
+            }
+            if(std::hypot(position[0]-camera.eye[0],position[1]-camera.eye[1])>limits_.radius) continue;
+            const rw::Mesh* mesh = character_ ? &*character_ : nullptr;
+            if (animated_ && remote.vehicle) {
+                if (!seated) seated = animated_->sample_action(AnimatedCharacter::Action::seated, animation_time_);
+                mesh = &*seated;
+            } else if (animated_) {
+                const auto state = remote.locomotion();
+                if (!remote_poses.count(state))
+                    remote_poses.emplace(state, animated_->sample_state(state, animation_time_));
+                mesh = &remote_poses.at(state);
+            }
             if (mesh) append_character_preview(result, character_preview(
-                *mesh, character_textures_, remote.position, remote.yaw, camera));
+                *mesh, character_textures_, position, yaw, camera));
         }
         // Ambient pedestrians use the same skinned character path as remote
         // players.  This keeps population rendering license-safe and ensures

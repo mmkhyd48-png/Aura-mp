@@ -117,6 +117,30 @@ int main() {
     check(actual_vertices.size() == expected_vertices.size());
     for (std::size_t i = 0; i < actual_vertices.size(); ++i)
         check(std::abs(actual_vertices[i] - expected_vertices[i]) < 1e-6);
+    VehicleState car;
+    car.position = {3,0,0};
+    car.set_seat(1, {0.5,1,0.25});
+    world.spawn_vehicle(42, car, {}, {}, true);
+    world.set_remote_vehicle(7, 42);
+    world.set_remote_passenger_seat(7, 2);
+    auto check_rider = [&] {
+        const auto& v = world.vehicle(42);
+        const auto expected = character_preview(triangle, {},
+            {v.position[0]+std::cos(v.yaw)-0.5*std::sin(v.yaw),
+             v.position[1]+std::sin(v.yaw)+0.5*std::cos(v.yaw),0.25},v.yaw,world.camera());
+        const auto scene = world.frame();
+        check(scene.batches.size()==3 && !expected.batches.empty());
+        check(scene.batches[1].vertices == expected.batches[0].vertices);
+    };
+    check_rider();
+    world.move_network_vehicle(42,{5,1,0},1.0);
+    world.update({},0.05);
+    check(world.vehicle(42).position[0]>3 && world.vehicle(42).yaw>0);
+    check_rider();
+    world.set_remote_vehicle(7,42); // driver sync clears previous passenger seat
+    check(world.frame().batches.size()==2);
+    world.remove_network_vehicle(42);
+    check(world.frame().batches.size()==3);
     world.remove_remote_player(7);
     world.move_remote_player(7, {5, 0, 0}, 0);
     check(world.frame().batches.size() == 2);
