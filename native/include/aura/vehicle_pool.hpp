@@ -9,6 +9,10 @@ public:
     using Id=std::uint32_t;
     enum class Transition : std::uint8_t { none, entering, seated, exiting };
     Transition transition() const noexcept { return transition_; }
+    void reset_occupancy() noexcept {
+        driver_.reset(); passenger_.reset(); passenger_seat_=0;
+        transition_=Transition::none; transition_time_=0; last_driver_=false;
+    }
     double transition_time() const noexcept { return transition_time_; }
     bool exiting_driver() const noexcept { return transition_==Transition::exiting && last_driver_; }
     void spawn(Id id,VehicleState state) {

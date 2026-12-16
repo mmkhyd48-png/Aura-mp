@@ -104,6 +104,16 @@ bool GroundCollision::append_dynamic(std::uint16_t id, rw::Bytes col, const Worl
     // remain valid and do not require a full rebuild.
     index_dirty_ = static_dirty; return true;
 }
+void GroundCollision::move_dynamic(std::uint16_t id,const std::array<float,3>& from,
+                                   const std::array<float,3>& to,double yaw_delta) {
+    auto found=dynamic_faces_.find(id);
+    if (found==dynamic_faces_.end()) return;
+    const double c=std::cos(yaw_delta), s=std::sin(yaw_delta);
+    for (auto& face:found->second) for (auto& p:face.points) {
+        const double x=p[0]-from[0], y=p[1]-from[1];
+        p={to[0]+c*x-s*y,to[1]+s*x+c*y,to[2]+(p[2]-from[2])};
+    }
+}
 void GroundCollision::remove_dynamic(std::uint16_t id) {
     if (!dynamic_faces_.erase(id)) return;
     faces_ = static_faces_;

@@ -23,6 +23,8 @@ public:
     bool append(rw::Bytes col, const WorldObject& object);
     bool append_dynamic(std::uint16_t id, rw::Bytes col, const WorldObject& object);
     void remove_dynamic(std::uint16_t id);
+    void move_dynamic(std::uint16_t id,const std::array<float,3>& from,
+                      const std::array<float,3>& to,double yaw_delta);
     void clear_dynamic();
     // Finds the highest triangle under the query, within the given vertical interval.
     std::optional<GroundHit> trace(double x, double y, double top, double bottom) const;

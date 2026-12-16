@@ -199,10 +199,23 @@ static void world_fixture() {
     const auto floor = ground.trace(10.25,20.25,40,25);
     check(floor && floor->height == 30 && floor->normal[2] == 1 && floor->material == 9);
     check(!ground.trace(12,22,40,25));
+    const auto rebuilds=ground.index_rebuilds();
+    check(ground.append_dynamic(7,view(collision),placements[0]));
+    ground.move_dynamic(7,{10,20,30},{15,20,31},1.5707963267948966);
+    check(ground.trace(14.75,20.25,40,25).has_value());
+    check(!ground.trace(15.25,20.25,40,25));
+    ground.remove_dynamic(7);
+    check(!ground.trace(14.75,20.25,40,25));
+    check(ground.index_rebuilds()==rebuilds);
     check(!ground.trace(10.25,20.25,29,25));
     aura::GameplayWorld gameplay(placements, {{stream, archive}}, {}, ground,
                                  {{0, 0, 0}, 0, false}, 0);
+    gameplay.spawn_vehicle(12,aura::VehicleState{{10,20,30}},{},{},true);
+    gameplay.set_driver_vehicle(12);
+    check(gameplay.driving());
     check(gameplay.spawn_local_player({10.25, 20.25, 33}, 1.5707963267948966));
+    check(!gameplay.driving() && !gameplay.passenger());
+    gameplay.remove_network_vehicle(12);
     const std::array<double, 3> spawn_feet{10.25, 20.25, 30};
     check(gameplay.walker().grounded && gameplay.walker().feet == spawn_feet);
     check(std::abs(gameplay.heading() - 1.5707963267948966) < 1e-8);

@@ -197,6 +197,7 @@ bool decode_samp_object(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     for (unsigned i=0;i<3;++i) o.position[i]=get_float(rpc.payload,6+i*4);
     for (unsigned i=0;i<3;++i) o.rotation[i]=get_float(rpc.payload,18+i*4);
     o.draw_distance=get_float(rpc.payload,30);
+    for (float angle:o.rotation) if (!std::isfinite(angle)) return false;
     return o.id < 1000 && std::all_of(o.position.begin(),o.position.end(),[](float v){return std::isfinite(v);}) && std::isfinite(o.draw_distance) && o.draw_distance>=0;
 }
 bool decode_samp_checkpoint(const SampRpcMessage& rpc, SampCheckpointUpdate& u) {
@@ -204,7 +205,10 @@ bool decode_samp_checkpoint(const SampRpcMessage& rpc, SampCheckpointUpdate& u) 
     if (rpc.id == 107 && rpc.payload.size() == 16) { u = {}; u.race=false; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,i*4); u.size=get_float(rpc.payload,12); }
     else if (rpc.id == 38 && rpc.payload.size() == 29) { u = {}; u.race=true; u.type=rpc.payload[0]; for(unsigned i=0;i<3;++i) u.position[i]=get_float(rpc.payload,1+i*4); for(unsigned i=0;i<3;++i) u.next_position[i]=get_float(rpc.payload,13+i*4); u.size=get_float(rpc.payload,25); }
     else return false;
-    return std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);}) && std::isfinite(u.size) && u.size>0 && u.size<=1000;
+    const auto finite=[](float v){return std::isfinite(v);};
+    return std::all_of(u.position.begin(),u.position.end(),finite) &&
+           std::all_of(u.next_position.begin(),u.next_position.end(),finite) &&
+           std::isfinite(u.size) && u.size>0 && u.size<=1000;
 }
 bool decode_samp_pickup(const SampRpcMessage& rpc, SampPickupUpdate& u) {
     if (rpc.id != 95 || rpc.payload.size() != 24) return false;
@@ -232,7 +236,11 @@ bool decode_samp_object_move(const SampRpcMessage& rpc, SampObjectUpdate& o) {
     o.id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)o.position[i]=get_float(rpc.payload,2+i*4);
     for(unsigned i=0;i<3;++i)o.target_position[i]=get_float(rpc.payload,14+i*4); o.move_speed=get_float(rpc.payload,26);
     for(unsigned i=0;i<3;++i)o.target_rotation[i]=get_float(rpc.payload,30+i*4); o.moving=true;
-    return o.id<1000 && std::isfinite(o.move_speed) && o.move_speed>=0;
+    const auto finite=[](float v){return std::isfinite(v);};
+    return o.id<1000 && std::isfinite(o.move_speed) && o.move_speed>0 &&
+        std::all_of(o.position.begin(),o.position.end(),finite) &&
+        std::all_of(o.target_position.begin(),o.target_position.end(),finite) &&
+        std::all_of(o.target_rotation.begin(),o.target_rotation.end(),finite);
 }
 bool decode_samp_object_id(const SampRpcMessage& rpc, std::uint16_t& id) {
     if ((rpc.id!=47 && rpc.id!=122) || rpc.payload.size()!=2) return false; id=get_u16(rpc.payload,0); return id<1000;

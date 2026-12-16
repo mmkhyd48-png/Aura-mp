@@ -237,7 +237,7 @@ public:
     bool load_standard_object_collision(std::uint16_t object_id, int model_id, const std::array<float,3>& position, const std::array<float,3>& rotation) {
         const auto names = standard_object_model(model_id); if (!names) return false;
         WorldObject object{model_id, 0, -1, names->first, names->second, 0, {{{1,0,0},{0,1,0},{0,0,1},{position[0],position[1],position[2]}}}};
-        const auto yaw = rotation[2]; object.world[0] = {std::cos(yaw), std::sin(yaw), 0}; object.world[1] = {-std::sin(yaw), std::cos(yaw), 0};
+        const auto yaw = rotation[2]*GameplayWorld::radians_per_degree; object.world[0] = {std::cos(yaw), std::sin(yaw), 0}; object.world[1] = {-std::sin(yaw), std::cos(yaw), 0};
         for (const auto& path : collision_paths_) { auto bytes=read(path,32*1024*1024); if (world_->append_dynamic_collision(object_id,{bytes.data(),bytes.size()},object)) return true; }
         return false;
     }

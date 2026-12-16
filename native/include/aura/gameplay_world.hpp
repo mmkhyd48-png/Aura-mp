@@ -50,8 +50,14 @@ public:
     void trim_memory() noexcept { window_.trim_memory(); }
     struct NetworkObject { std::array<float,3> position{}, rotation{}; std::int32_t model=0; };
     struct NetworkObjectModel { rw::Mesh mesh; std::vector<rw::Texture> textures; };
-    void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) { network_objects_[id] = {position, rotation, model}; }
-    void remove_network_object(std::uint16_t id) { network_objects_.erase(id); }
+    static constexpr double radians_per_degree=0.017453292519943295;
+    void set_network_object(std::uint16_t id, std::int32_t model, std::array<float,3> position, std::array<float,3> rotation) {
+        auto& previous=network_objects_[id];
+        if (previous.model==model && (previous.position!=position || previous.rotation!=rotation))
+            ground_.move_dynamic(id,previous.position,position,(double(rotation[2])-previous.rotation[2])*radians_per_degree);
+        previous={position,rotation,model};
+    }
+    void remove_network_object(std::uint16_t id) { network_objects_.erase(id); ground_.remove_dynamic(id); }
     void set_network_object_model(std::int32_t model, rw::Mesh mesh, std::vector<rw::Texture> textures) { network_models_[model] = {std::move(mesh), std::move(textures)}; }
     bool append_dynamic_collision(std::uint16_t id, rw::Bytes col, const WorldObject& object) { return ground_.append_dynamic(id, col, object); }
     void remove_dynamic_collision(std::uint16_t id) { ground_.remove_dynamic(id); }
@@ -113,9 +119,25 @@ public:
     unsigned interior() const noexcept { return interior_; }
     void set_virtual_world(std::int32_t world) noexcept { virtual_world_ = world; }
     std::int32_t virtual_world() const noexcept { return virtual_world_; }
-    void set_checkpoint(GameplayCheckpoint checkpoint) { if (!std::all_of(checkpoint.position.begin(), checkpoint.position.end(), [](double v){return std::isfinite(v);})) throw std::invalid_argument("Invalid checkpoint"); checkpoint_ = checkpoint; }
-    void clear_checkpoint() noexcept { checkpoint_.reset(); }
-    std::optional<GameplayCheckpoint> checkpoint() const { return checkpoint_; }
+    void set_checkpoint(GameplayCheckpoint cp) {
+        if (!cp.active) return clear_checkpoint(cp.race);
+        if (!std::all_of(cp.position.begin(),cp.position.end(),[](double v){return std::isfinite(v);}) ||
+            !std::isfinite(cp.size[0]) || cp.size[0]<=0) throw std::invalid_argument("Invalid checkpoint");
+        checkpoints_[cp.race]=cp;
+        inside_[cp.race]=false;
+    }
+    void clear_checkpoint(bool race=false) noexcept { checkpoints_[race].reset(); inside_[race]=false; }
+    std::optional<GameplayCheckpoint> checkpoint(bool race=false) const { return checkpoints_[race]; }
+    void reset_interactions() {
+        clear_checkpoint(); clear_checkpoint(true);
+        pickups_.clear(); map_icons_.clear(); network_objects_.clear();
+        vehicles_.reset_occupancy();
+        clear_dynamic_collision(); clear_camera_attachment();
+    }
+    std::array<double,3> interaction_position() const {
+        if (auto id=driver_vehicle()) return vehicle(*id).position;
+        return passenger_position().value_or(controller_.walker().feet);
+    }
     void set_map_icon(GameplayMapIcon icon) { if (!icon.active) map_icons_.erase(icon.id); else if (map_icons_.size() < 100 || map_icons_.count(icon.id)) map_icons_[icon.id] = icon; }
     void remove_map_icon(std::uint8_t id) noexcept { map_icons_.erase(id); }
     const std::map<std::uint8_t,GameplayMapIcon>& map_icons() const noexcept { return map_icons_; }
@@ -124,14 +146,21 @@ public:
     const std::map<std::int32_t,GameplayPickup>& pickups() const noexcept { return pickups_; }
     std::optional<std::int32_t> pickup_at_player(double radius = 1.5) const {
         if (!std::isfinite(radius) || radius <= 0) return std::nullopt;
-        const auto p = controller_.walker().feet;
-        for (const auto& [id, pickup] : pickups_) if (std::hypot(pickup.position[0]-p[0], pickup.position[1]-p[1]) <= radius) return id;
+        const auto p = interaction_position();
+        for (const auto& [id, pickup] : pickups_) if (std::hypot(pickup.position[0]-p[0], pickup.position[1]-p[1], pickup.position[2]-p[2]) <= radius) return id;
         return std::nullopt;
     }
-    bool checkpoint_at_player() const {
-        if (!checkpoint_ || !checkpoint_->active) return false;
-        const auto p = controller_.walker().feet;
-        return std::hypot(checkpoint_->position[0]-p[0], checkpoint_->position[1]-p[1]) <= std::max(1.0, checkpoint_->size[0]);
+    bool checkpoint_at_player(bool race=false) const {
+        const auto& cp=checkpoints_[race];
+        if (!cp) return false;
+        const auto p=interaction_position();
+        return std::hypot(cp->position[0]-p[0],cp->position[1]-p[1],cp->position[2]-p[2])<=cp->size[0];
+    }
+    std::optional<bool> checkpoint_transition(bool race) {
+        const bool now=checkpoint_at_player(race);
+        if (now==inside_[race]) return {};
+        inside_[race]=now;
+        return now;
     }
 
     void update(GameplayInput input, double seconds) {
@@ -206,6 +235,8 @@ public:
         position[2] = hit->height;
         GameplayController next({position, 0, true}, heading);
         refresh(next);
+        vehicles_.reset_occupancy();
+        inside_.fill(false);
         controller_ = next;
         animation_time_ = 0;
         transition_from_.reset();
@@ -369,7 +400,7 @@ public:
                 const auto model = network_models_.find(object.model);
                 if (model != network_models_.end() && !model->second.mesh.triangles.empty()) {
                     const std::array<double,3> position{object.position[0],object.position[1],object.position[2]};
-                    append_character_preview(result, character_preview(model->second.mesh, model->second.textures, position, object.rotation[2], camera));
+                    append_character_preview(result, character_preview(model->second.mesh, model->second.textures, position, object.rotation[2]*radians_per_degree, camera));
                     continue;
                 }
                 const float x = static_cast<float>((object.position[0]-camera.eye[0]) / std::max(1.0, limits_.radius));
@@ -466,16 +497,17 @@ public:
         // Checkpoints and pickups use a bounded, renderer-neutral marker mesh;
         // model-backed pickup replacement can still be added through the
         // existing network object model registry without changing this path.
-        if (checkpoint_ || !pickups_.empty()) {
+        if (checkpoints_[0] || checkpoints_[1] || !pickups_.empty()) {
             if (result.textures.empty()) result.textures.push_back(rw::Texture{"__gameplay_markers",1,1,{255,255,255,255}});
             const auto texture = result.textures.size()-1;
             auto marker = [&](double px, double py, double scale, float z) {
                 const float x = static_cast<float>((px-camera.eye[0]) / std::max(1.0, limits_.radius));
                 const float y = static_cast<float>((py-camera.eye[1]) / std::max(1.0, limits_.radius));
                 const float s = static_cast<float>(std::clamp(scale / std::max(1.0, limits_.radius), 0.01, 0.15));
-                result.batches.push_back({texture, {x-s,y-s,z,1,0,0,1,0, x+s,y-s,z,1,1,0,1, x,y+s,z,1,.5f,1,1,0}});
+                result.batches.push_back({texture, {x-s,y-s,z,1,0,0,1,0, x+s,y-s,z,1,1,0,1,0, x,y+s,z,1,.5f,1,1,0}});
             };
-            if (checkpoint_) marker(checkpoint_->position[0], checkpoint_->position[1], checkpoint_->size[0], 0.04f);
+            for (const auto& cp:checkpoints_) if (cp)
+                marker(cp->position[0],cp->position[1],cp->size[0],cp->race?0.039f:0.04f);
             for (const auto& [id, pickup] : pickups_) {
                 const auto* asset = window_.find_model_asset(pickup.model);
                 if (asset && !asset->scene.atomics.empty() && asset->scene.atomics.front().mesh < asset->scene.meshes.size()) {
@@ -553,7 +585,8 @@ private:
     WorldWindow window_;
     unsigned interior_;
     std::int32_t virtual_world_ = 0;
-    std::optional<GameplayCheckpoint> checkpoint_;
+    std::array<std::optional<GameplayCheckpoint>,2> checkpoints_;
+    std::array<bool,2> inside_{};
     std::map<std::uint8_t,GameplayMapIcon> map_icons_;
     std::map<std::int32_t,GameplayPickup> pickups_;
     GameplayCameraOverride camera_override_;

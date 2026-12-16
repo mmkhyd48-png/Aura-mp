@@ -403,6 +403,12 @@ int main() {
         std::vector<std::uint8_t> payload(16); float xyz[4]={1,2,3,4}; std::memcpy(payload.data(), xyz, sizeof(xyz));
         check(aura::decode_samp_checkpoint({107,payload}, cp) && !cp.race && cp.size == 4);
         payload.push_back(0); check(!aura::decode_samp_checkpoint({107,payload}, cp));
+        std::vector<std::uint8_t> race(29);
+        std::memcpy(race.data()+1,xyz,12);
+        std::memcpy(race.data()+13,xyz,16);
+        check(aura::decode_samp_checkpoint({38,race},cp) && cp.race && cp.next_position[2]==3);
+        std::memset(race.data()+13,255,4);
+        check(!aura::decode_samp_checkpoint({38,race},cp));
         aura::SampPickupUpdate pickup; std::vector<std::uint8_t> pp(24); std::uint32_t id=9, model=1240, type=1; std::memcpy(pp.data(),&id,4); std::memcpy(pp.data()+4,&model,4); std::memcpy(pp.data()+8,&type,4); std::memcpy(pp.data()+12,xyz,12);
         check(aura::decode_samp_pickup({95,pp}, pickup) && pickup.id == 9);
         check(!aura::decode_samp_pickup({95,std::vector<std::uint8_t>(3)}, pickup));

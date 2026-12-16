@@ -133,10 +133,7 @@ public:
         // a large backlog on the render thread.
         auto& world = files_.world();
         const double step = std::min(elapsed, 0.1);
-        for (auto& entry : network_objects_) if (entry.second.moving) {
-            const float alpha = static_cast<float>(std::min(1.0, step * std::max(1.0f, entry.second.move_speed)));
-            for (unsigned i=0;i<3;++i) { entry.second.position[i] += (entry.second.target_position[i]-entry.second.position[i])*alpha; entry.second.rotation[i] += (entry.second.target_rotation[i]-entry.second.rotation[i])*alpha; }
-        }
+        for (auto& entry : network_objects_) advance_object(entry.second,step);
         for (const auto& [id, object] : network_objects_) { if (standard_model_attempted_.insert(object.model).second) (void)files_.load_standard_object_model(object.model); world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
         if (network_->state() == SampConnectionState::connected) {
             // Keep receive work bounded and avoid blocking the render thread.
@@ -150,6 +147,12 @@ public:
         const auto previous_vehicle = world.driver_vehicle();
         const auto previous = previous_vehicle ? world.vehicle(*previous_vehicle).position : world.walker().feet;
         world.update(input, step);
+        // open.mp dispatches authoritative checkpoint events from position sync.
+        for (bool race : {false,true}) {
+            if (auto entered=world.checkpoint_transition(race))
+                diagnostics_.add(race ? (*entered ? "Entered race checkpoint" : "Left race checkpoint")
+                                      : (*entered ? "Entered checkpoint" : "Left checkpoint"));
+        }
         if (network_->state() != SampConnectionState::connected) return;
         const auto driver = world.driver_vehicle();
         if (driver != announced_vehicle_) {
@@ -198,6 +201,20 @@ public:
                 network_->send_foot_sync(snapshot);
             }
             next_foot_sync_ = now + std::chrono::milliseconds(33);
+        }
+    }
+    static void advance_object(SampObjectUpdate& o,double step) {
+        if (!o.moving) return;
+        auto delta=[&](unsigned i){return double(o.target_position[i])-o.position[i];};
+        const double distance=std::hypot(delta(0),delta(1),delta(2));
+        if (distance<=step*o.move_speed) {
+            o.position=o.target_position; o.rotation=o.target_rotation; o.moving=false;
+            return;
+        }
+        const double fraction=step*o.move_speed/distance;
+        for (unsigned i=0;i<3;++i) {
+            o.position[i]+=delta(i)*fraction;
+            o.rotation[i]+=(double(o.target_rotation[i])-o.rotation[i])*fraction;
         }
     }
     PreviewScene frame() const {return files_.world().frame();}
@@ -300,6 +317,8 @@ public:
                     return event.kind;
                 }
                 local_health_ = 100; local_armour_ = 0; local_dead_ = false;
+                announced_vehicle_.reset();
+                next_foot_sync_ = {};
                 input_.reset();
             }
             SampChatMessage chat;
@@ -323,14 +342,35 @@ public:
                 request_resource(std::move(request));
             }
             SampObjectUpdate object;
-            if (decode_samp_object(event.rpc, object)) { network_objects_[object.id] = object; (void)files_.load_standard_object_collision(object.id, object.model, object.position, object.rotation); }
-            if (decode_samp_object_move(event.rpc, object)) { network_objects_[object.id] = object; files_.remove_dynamic_collision(object.id); (void)files_.load_standard_object_collision(object.id, object.model, object.position, object.rotation); }
+            if (decode_samp_object(event.rpc, object)) {
+                files_.world().remove_network_object(object.id);
+                network_objects_[object.id]=object;
+                files_.world().set_network_object(object.id,object.model,object.position,object.rotation);
+                (void)files_.load_standard_object_collision(object.id,object.model,object.position,object.rotation);
+            }
+            if (decode_samp_object_move(event.rpc, object)) {
+                auto it=network_objects_.find(object.id);
+                if (it!=network_objects_.end()) {
+                    auto& current=it->second;
+                    current.position=object.position;
+                    current.target_position=object.target_position;
+                    current.target_rotation=object.target_rotation;
+                    current.move_speed=object.move_speed;
+                    current.moving=true;
+                }
+            }
             std::uint16_t object_id = 0; std::array<float,3> transform{};
-            if (decode_samp_object_id(event.rpc, object_id)) { network_objects_.erase(object_id); files_.world().remove_network_object(object_id); }
+            if (decode_samp_object_id(event.rpc, object_id)) {
+                if (event.rpc.id==47) {
+                    network_objects_.erase(object_id);
+                    files_.world().remove_network_object(object_id);
+                } else if (auto it=network_objects_.find(object_id); it!=network_objects_.end())
+                    it->second.moving=false;
+            }
             if (decode_samp_object_transform(event.rpc, object_id, transform)) {
                 auto it = network_objects_.find(object_id); if (it != network_objects_.end()) {
                     if (event.rpc.id == 45) it->second.position = transform; else it->second.rotation = transform;
-                    files_.remove_dynamic_collision(object_id); (void)files_.load_standard_object_collision(object_id, it->second.model, it->second.position, it->second.rotation);
+                    files_.world().set_network_object(object_id,it->second.model,it->second.position,it->second.rotation);
                 }
             }
             apply_vehicle_rpc(event.rpc);
@@ -344,7 +384,8 @@ public:
             SampCheckpointUpdate checkpoint;
             if (decode_samp_checkpoint(event.rpc, checkpoint)) {
                 GameplayCheckpoint value; value.active=true; value.race=checkpoint.race; value.position={checkpoint.position[0],checkpoint.position[1],checkpoint.position[2]}; value.size={checkpoint.size,checkpoint.size,checkpoint.size}; set_checkpoint(value);
-            } else if (event.rpc.id == 37 || event.rpc.id == 39) clear_checkpoint();
+            } else if ((event.rpc.id == 37 || event.rpc.id == 39) && event.rpc.payload.empty())
+                files_.world().clear_checkpoint(event.rpc.id==39);
             SampPickupUpdate pickup;
             if (decode_samp_pickup(event.rpc, pickup)) files_.world().set_pickup({pickup.id,pickup.model,pickup.type,{pickup.position[0],pickup.position[1],pickup.position[2]}});
             std::int32_t pickup_id=0; if (decode_samp_pickup_destroy(event.rpc,pickup_id)) files_.world().remove_pickup(pickup_id);
@@ -406,8 +447,6 @@ public:
         spawn_error_ = false;
         chat_.clear();
         clear_samp_world();
-        files_.clear_dynamic_collision();
-        network_objects_.clear(); standard_model_attempted_.clear();
     }
     void cancel_resource_downloads() noexcept {
         std::lock_guard<std::mutex> lock(resource_mutex_);
@@ -507,6 +546,12 @@ public:
 private:
     struct CompletedResource { std::uint64_t token; ResourceResult result; };
     void clear_samp_world() {
+        dialog_.reset();
+        textdraws_.clear();
+        input_.reset();
+        files_.world().reset_interactions();
+        network_objects_.clear();
+        standard_model_attempted_.clear();
         files_.world().clear_remote_players();
         files_.world().clear_network_vehicles();
         announced_vehicle_.reset();
