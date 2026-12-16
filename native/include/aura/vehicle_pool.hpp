@@ -117,6 +117,7 @@ public:
         }
         if(driver_) {
             auto& local = vehicles_.at(*driver_);
+            local.set_brake_lights(input.brake > 0.01);
             step_vehicle(local,ground,input,seconds);
             // Four-wheel average contact approximated by corner traces keeps
             // the openSA integrator stable on uneven COL faces.
@@ -159,6 +160,7 @@ public:
     std::optional<Id> driver() const{return driver_;}
     void forget_passenger(Id id) { if (passenger_ == id) exit_passenger(); }
     const std::map<Id,VehicleState>& vehicles() const{return vehicles_;}
+    std::map<Id,VehicleState>& vehicles_mutable() noexcept { return vehicles_; }
 private:
     std::map<Id,VehicleState> vehicles_;
     std::optional<Id> driver_;

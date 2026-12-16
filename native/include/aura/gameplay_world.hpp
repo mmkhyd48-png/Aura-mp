@@ -300,6 +300,18 @@ public:
         if (found != vehicle_models_.end() && found->second.network)
             vehicles_.set_remote_pose(id, position, heading);
     }
+    bool update_network_vehicle_visuals(VehiclePool::Id id, const VehicleState& state) {
+        auto found = vehicles_.vehicles_mutable().find(id);
+        if (found == vehicles_.vehicles_mutable().end()) return false;
+        // Keep authoritative pose/physics, replacing only server visual state.
+        auto& current = found->second;
+        current.colour1 = state.colour1; current.colour2 = state.colour2;
+        current.body_colour1 = state.body_colour1; current.body_colour2 = state.body_colour2;
+        current.paintjob = state.paintjob; current.door_damage = state.door_damage;
+        current.panel_damage = state.panel_damage; current.light_damage = state.light_damage;
+        current.tyre_damage = state.tyre_damage; current.siren = state.siren;
+        return true;
+    }
     std::optional<VehiclePool::Id> driver_vehicle() const { return vehicles_.driver(); }
     const VehicleState& vehicle(VehiclePool::Id id) const { return vehicles_.vehicles().at(id); }
     void set_driver_vehicle(std::optional<VehiclePool::Id> id) {

@@ -39,11 +39,22 @@ struct VehicleState {
     double target_yaw=0, target_age=0;
     std::uint8_t colour1=0, colour2=0, paintjob=0, light_damage=0, tyre_damage=0, siren=0;
     std::uint32_t door_damage=0, panel_damage=0, body_colour1=0, body_colour2=0;
+    bool brake_input = false;
     VehicleHandling handling{};
     std::optional<vp::CarPhysics> open_sa_physics;
     std::array<VehicleSeat,3> seats = {VehicleSeat{{-0.65,0.35,0.55},false},
                                        VehicleSeat{{0.65,0.35,0.55},false},
                                        VehicleSeat{{0.65,-0.35,0.55},false}};
+    // Damage masks are authoritative visual state.  Renderers can use these
+    // helpers without inventing component names or proprietary mappings.
+    bool door_damaged(unsigned component) const noexcept { return component < 32 && (door_damage & (1u << component)) != 0; }
+    bool panel_damaged(unsigned component) const noexcept { return component < 32 && (panel_damage & (1u << component)) != 0; }
+    bool light_damaged(unsigned component) const noexcept { return component < 8 && (light_damage & (1u << component)) != 0; }
+    bool tyre_damaged(unsigned wheel) const noexcept { return wheel < 8 && (tyre_damage & (1u << wheel)) != 0; }
+    bool siren_active() const noexcept { return siren != 0; }
+    bool brake_lights_active() const noexcept { return speed < -0.01 || brake_input; }
+    void set_brake_lights(bool active) noexcept { brake_input = active; }
+    void repair() noexcept { door_damage = panel_damage = 0; light_damage = tyre_damage = 0; }
     double engine_rpm(double throttle = 0) const {
         return std::clamp(900.0 + std::abs(speed) * 180.0 + std::clamp(throttle,0.0,1.0) * 2200.0, 700.0, 7000.0);
     }

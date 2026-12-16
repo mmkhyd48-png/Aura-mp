@@ -226,4 +226,14 @@ int main() {
     check(rejected && rotated.walker().feet==before);
     rotated.update(ground,{0,1,1,false},0);
     check(rotated.walker().feet==before);
+    VehicleState visuals;
+    visuals.door_damage = 1u << 2; visuals.panel_damage = 1u << 4;
+    visuals.light_damage = 1u << 1; visuals.tyre_damage = 1u << 3;
+    visuals.siren = 1; visuals.set_brake_lights(true);
+    check(visuals.door_damaged(2) && visuals.panel_damaged(4));
+    check(visuals.light_damaged(1) && visuals.tyre_damaged(3));
+    check(visuals.siren_active() && visuals.brake_lights_active());
+    visuals.repair();
+    check(!visuals.door_damaged(2) && !visuals.panel_damaged(4) &&
+          !visuals.light_damaged(1) && !visuals.tyre_damaged(3));
 }
