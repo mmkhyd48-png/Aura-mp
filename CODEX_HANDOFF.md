@@ -12,6 +12,11 @@
 - The openSA vehicle adapter now subdivides host frames at the documented 50 Hz solver tick, reducing suspension and traction differences between 20 ms and longer host updates.
 - The normal CTest suite remains 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest remains 13/13. These are host/synthetic checks. GLES/Metal water transparency, fog blending and mobile frame pacing remain unverified without device SDKs and GPU hardware.
 
+## Flutter validation and progress pass — 2026-12-16
+- Restored official Flutter 3.50.3 with Dart 3.14.3 under `/workspace/tools/flutter`. `flutter analyze` is clean and all six existing Flutter tests pass.
+- Fixed resumable-download progress reporting to clamp values to 0..1 and removed a duplicate completion rename path. This keeps generic loading indicators determinate and prevents false over-100% progress or completion errors from inconsistent length metadata.
+- Added a synthetic openSA adapter regression comparing one 100 ms update with five 20 ms updates. The fixed 50 Hz substep path produces equivalent state within the test tolerance.
+
 Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
 
 ## Implemented prototypes (not verified by a fresh build)

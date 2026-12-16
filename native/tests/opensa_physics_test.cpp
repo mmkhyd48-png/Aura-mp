@@ -55,4 +55,16 @@ int main() {
     aura::GroundCollision empty_ground;
     aura::step_vehicle(aura_state, empty_ground, {}, 0.02);
     if (!aura_state.open_sa_physics) throw std::runtime_error("Aura adapter did not initialize openSA physics");
+
+    aura::VehicleState one_frame;
+    one_frame.position = {0, 0, 0.5};
+    one_frame.handling.use_open_sa(handling);
+    aura::VehicleState five_frames = one_frame;
+    aura::GroundCollision no_ground;
+    aura::step_vehicle(one_frame, no_ground, {0.5, 0, 0}, 0.1);
+    for (int i = 0; i < 5; ++i) aura::step_vehicle(five_frames, no_ground, {0.5, 0, 0}, 0.02);
+    if (std::abs(one_frame.position[0] - five_frames.position[0]) > 1e-5 ||
+        std::abs(one_frame.position[1] - five_frames.position[1]) > 1e-5 ||
+        std::abs(one_frame.speed - five_frames.speed) > 1e-5)
+        throw std::runtime_error("Aura vehicle timestep is frame-rate dependent");
 }

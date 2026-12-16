@@ -377,7 +377,7 @@ class DownloadService extends ChangeNotifier {
         if (current.cancel.isCancelled) throw current.cancel.cancelError!;
         output.add(chunk);
         received += chunk.length;
-        current.progress = total > 0 ? received / total : null;
+        current.progress = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
         current.speed =
             received /
             1000000 /
@@ -403,7 +403,7 @@ class DownloadService extends ChangeNotifier {
       receiver.listen((message) {
         if (done.isCompleted) return;
         if (message is double) {
-          current.progress = message;
+          current.progress = message.clamp(0.0, 1.0);
           notifyListeners();
         } else if (message == 'complete') {
           done.complete();

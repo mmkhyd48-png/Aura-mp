@@ -4,6 +4,7 @@
 
 - The engine stability pass fixed empty-engine audio lifecycle handling and quaternion-sign-safe skeletal crossfades. Normal CTest passes 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest passes 13/13.
 - The rendering/timestep pass rejects non-finite water flow data, clamps shared preview lighting factors, and subdivides openSA vehicle updates to 50 Hz. Synthetic host coverage passes. Actual GLES/Metal fog, transparency, water animation and device frame pacing still require platform SDKs and GPU hardware.
+- Flutter validation is restored with official Flutter 3.50.3/Dart 3.14.3. Analyzer and all six existing tests pass. No synthetic screen test exposed a verified layout or accessibility defect in the current host-testable surface. Android/iOS widget rendering and lifecycle behavior remain device-unverified.
 - CMake 3.31.6 is available from the local Kitware distribution at `/workspace/tools/cmake`. GCC 14.2 and GNU Make are used. Flutter SDK validation remains unavailable because Flutter is not installed.
 - Lighting, fog, water, collision, vehicle physics and mobile UI remain covered by synthetic/native boundaries only. GPU output, device lifecycle, audio output routing, Android/iOS SDK builds, multiplayer connectivity and APK/IPA compilation remain unverified and deferred.
 
