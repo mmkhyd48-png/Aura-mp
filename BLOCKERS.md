@@ -45,5 +45,6 @@
 # Current verification notes (2026-12-16)
 
 - General engine cache/rendering changes are host-tested; all 13 native suites pass.
-- Flutter analyze/tests are unavailable in this workspace because the Flutter SDK is not installed.
+- Flutter analyze/tests pass with the restored SDK at `/workspace/tools/flutter`.
+- GLES/Metal fog, water transparency ordering, sky gradients and lighting interpolation are source-aligned but cannot be exercised on a physical GPU in this Linux workspace; device visual output and backend-specific blending remain unverified.
 - MTA connectivity and authentication remain deferred per development priority; the documented CNet/RakNet dependency blocker is unchanged.

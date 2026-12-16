@@ -585,3 +585,4 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Native CTest: all 13 suites passed in `/tmp/aura-native-build`.
 - Flutter checks were unavailable because no `flutter` executable is installed in this workspace.
 - MTA connectivity/authentication remains explicitly deferred; no MTA wire or authentication code was changed.
+- Environmental rendering consistency (78f9420 follow-up): shared preview lighting now rejects non-finite/out-of-range ambient, directional and fog inputs before scene creation. GLES and Metal preview paths use the same exponential distance fog model and clamp fog contribution, while preserving the existing sloped water-height interpolation. Added a synthetic malformed-lighting regression. Native/Flutter host checks pass; actual GPU blending, depth ordering and device performance remain unverified on Linux.

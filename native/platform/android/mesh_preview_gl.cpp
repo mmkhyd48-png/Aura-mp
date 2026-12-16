@@ -104,19 +104,21 @@ layout(location=0) in vec4 point;
 layout(location=1) in vec4 attributes;
 out mediump vec2 uv;
 out mediump float light;
-void main() { uv = attributes.xy; light = attributes.z; gl_Position = point; }
+out mediump float viewDistance;
+void main() { uv = attributes.xy; light = attributes.z; viewDistance = max(point.w, 0.0); gl_Position = point; }
 )");
     resources.fragment = shader(GL_FRAGMENT_SHADER, R"(#version 300 es
 precision mediump float;
 in mediump vec2 uv;
 in mediump float light;
+in mediump float viewDistance;
 uniform sampler2D atlas;
 uniform vec3 fogColor;
 uniform float fogDensity;
 out vec4 color;
 void main() {
     vec4 base = texture(atlas, uv) * vec4(vec3(light), 1.0);
-    float fog = clamp((gl_FragCoord.z - 0.45) * fogDensity * 180.0, 0.0, 0.85);
+    float fog = clamp(1.0 - exp(-viewDistance * fogDensity), 0.0, 0.85);
     color = mix(base, vec4(fogColor, 1.0), fog);
 }
 )");

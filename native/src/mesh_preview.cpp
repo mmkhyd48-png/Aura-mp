@@ -120,7 +120,10 @@ CameraBasis camera_basis(const PreviewCamera& camera) {
 PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures,
                                 const PreviewCamera* camera, PreviewLighting lighting) {
     if (!std::isfinite(lighting.ambient) || !std::isfinite(lighting.directional) ||
-        lighting.ambient < 0 || lighting.directional < 0 || lighting.ambient + lighting.directional > 2)
+        !std::isfinite(lighting.fog_density) || lighting.ambient < 0 || lighting.directional < 0 ||
+        lighting.fog_density < 0 || lighting.ambient + lighting.directional > 2 ||
+        !std::all_of(lighting.fog_color.begin(), lighting.fog_color.end(),
+                     [](float value) { return std::isfinite(value) && value >= 0 && value <= 1; }))
         throw std::runtime_error("Invalid preview lighting");
     const auto basis = camera ? camera_basis(*camera) : CameraBasis{};
     const auto fold = [](std::string name) {

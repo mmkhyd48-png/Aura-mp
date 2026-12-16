@@ -435,6 +435,9 @@ int main() {
     const auto textures = read_txd(view(txd()));
     check(textures.size() == 1 && textures[0].name == "T" && textures[0].width == 2);
     check(aura::valid_preview_texture(textures[0]));
+    auto invalid_lighting = aura::PreviewLighting{};
+    invalid_lighting.fog_density = -1;
+    rejects([&] { aura::make_preview_scene(read_dff_scene(view(framed_dff())), textures, nullptr, invalid_lighting); });
     check(!aura::valid_preview_texture(Texture{}));
     check(textures[0].rgba == Buffer({3, 2, 1, 4, 7, 6, 5, 8}));
     check(read_txd(view(txd(22)))[0].rgba[3] == 255);

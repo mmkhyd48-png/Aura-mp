@@ -148,13 +148,15 @@ static void previewError(NSError** error, NSString* message) {
     id<MTLLibrary> library = [device newLibraryWithSource:
         @"#include <metal_stdlib>\n"
          "using namespace metal;\n"
-         "struct Output { float4 position [[position]]; float2 uv; float light; };\n"
+         "struct Output { float4 position [[position]]; float2 uv; float light; float viewDistance; };\n"
          "vertex Output preview_vertex(uint i [[vertex_id]], const device float4* vertices [[buffer(0)]]) {\n"
-         "  float4 v = vertices[i*2]; float4 a = vertices[i*2+1]; return {float4(v.xy, (v.z+v.w)*0.5, v.w), a.xy, a.z};\n"
+         "  float4 v = vertices[i*2]; float4 a = vertices[i*2+1]; return {float4(v.xy, (v.z+v.w)*0.5, v.w), a.xy, a.z, max(v.w, 0.0)};\n"
          "}\n"
-         "fragment float4 preview_fragment(Output input [[stage_in]], texture2d<float> atlas [[texture(0)]]) {\n"
+         "fragment float4 preview_fragment(Output input [[stage_in]], texture2d<float> atlas [[texture(0)]], constant float4& fog [[buffer(0)]]) {\n"
          "  constexpr sampler s(coord::normalized, address::repeat, filter::linear);\n"
-         "  return atlas.sample(s, input.uv) * float4(float3(input.light), 1.0);\n"
+         "  float4 base = atlas.sample(s, input.uv) * float4(float3(input.light), 1.0);\n"
+         "  float amount = clamp(1.0 - exp(-input.viewDistance * fog.w), 0.0, 0.85);\n"
+         "  return mix(base, float4(fog.xyz, 1.0), amount);\n"
          "}\n"
         options:nil error:error];
     if (!library) return nil;
@@ -721,6 +723,9 @@ static void previewError(NSError** error, NSString* message) {
     if (!encoder) return;
     [encoder setRenderPipelineState:_pipeline];
     [encoder setDepthStencilState:_depth];
+    struct FogParams { float x, y, z, w; } fog = {scene.lighting.fog_color[0], scene.lighting.fog_color[1],
+                                                  scene.lighting.fog_color[2], scene.lighting.fog_density};
+    [encoder setFragmentBytes:&fog length:sizeof(fog) atIndex:0];
     if (bytes) [encoder setVertexBuffer:buffer offset:0 atIndex:0];
     NSUInteger first = 0;
     NSUInteger bound = NSNotFound;
