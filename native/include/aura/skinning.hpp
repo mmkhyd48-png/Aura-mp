@@ -28,8 +28,27 @@ inline std::vector<rw::Transform> skin_palette(const SkinBinding& skin,
         result.push_back(compose_skin_transform(posed.at(skin.frames[i]).world,skin.inverse_bind[i]));
     return result;
 }
+// Transform a bind-space normal by the inverse-transpose of the bone basis.
+// This keeps lighting correct when an animation or parent frame contains
+// non-uniform scale (the common transform-point path is not valid for normals).
+inline std::array<double,3> transform_normal(const rw::Transform& t,
+                                              const std::array<double,3>& n) {
+    const double a=t[0][0], b=t[1][0], c=t[2][0];
+    const double d=t[0][1], e=t[1][1], f=t[2][1];
+    const double g=t[0][2], h=t[1][2], i=t[2][2];
+    const double A=e*i-f*h, B=f*g-d*i, C=d*h-e*g;
+    const double D=c*h-b*i, E=a*i-c*g, F=b*g-a*h;
+    const double G=b*f-c*e, H=c*d-a*f, I=a*e-b*d;
+    const double det=a*A+b*B+c*C;
+    if(!std::isfinite(det) || std::abs(det)<=1e-12)
+        throw std::runtime_error("Singular skin normal transform");
+    // inverse-transpose multiplied by n, expressed in the column-major basis.
+    return {(A*n[0]+B*n[1]+C*n[2])/det,
+            (D*n[0]+E*n[1]+F*n[2])/det,
+            (G*n[0]+H*n[1]+I*n[2])/det};
+}
+
 // Palette maps bind mesh coordinates to posed world coordinates.
-// Normals assume rigid bone transforms; nonuniform scaling is unsupported.
 inline rw::Mesh deform_skin(const rw::Mesh& bind,const SkinBinding& skin,
                             const std::vector<rw::Transform>& palette) {
     if(bind.vertices.size()!=skin.vertices.size() || palette.size()!=skin.frames.size())
@@ -44,10 +63,11 @@ inline rw::Mesh deform_skin(const rw::Mesh& bind,const SkinBinding& skin,
             const double w=influence.weights[j];
             if(!std::isfinite(w)||w<0) throw std::runtime_error("Invalid skin weight");
             if(w==0) continue;
+            if(influence.joints[j]>=palette.size())
+                throw std::runtime_error("Invalid skin bone index");
             const auto& t=palette.at(influence.joints[j]);
             const auto point=rw::transform_point(t,{v.position[0],v.position[1],v.position[2]});
-            auto basis=t; basis[3]={};
-            const auto normal=rw::transform_point(basis,{v.normal[0],v.normal[1],v.normal[2]});
+            const auto normal=bind.has_normals ? transform_normal(t,{v.normal[0],v.normal[1],v.normal[2]}) : std::array<double,3>{};
             for(unsigned k=0;k<3;++k){p[k]+=w*point[k];n[k]+=w*normal[k];}
             sum+=w;
         }

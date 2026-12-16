@@ -47,4 +47,5 @@
 - General engine cache/rendering changes are host-tested; all 13 native suites pass.
 - Flutter analyze/tests pass with the restored SDK at `/workspace/tools/flutter`.
 - GLES/Metal fog, water transparency ordering, sky gradients and lighting interpolation are source-aligned but cannot be exercised on a physical GPU in this Linux workspace; device visual output and backend-specific blending remain unverified.
+- Skeletal hierarchy, looping and CPU skinning edge cases are host-tested, including non-uniform-scale normals and malformed duplicate keys. Actual GPU skinning precision/performance and mobile runtime animation output remain unverified without a device.
 - MTA connectivity and authentication remain deferred per development priority; the documented CNet/RakNet dependency blocker is unchanged.

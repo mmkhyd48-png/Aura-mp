@@ -349,6 +349,13 @@ static void animation_fixture() {
         check(mid.vertices[0].position==actor.sample_action(Action::driver,0.5).vertices[0].position);
         check(actor.vehicle_pose(true,entering,entering?0:0.25,idle).vertices[0].position==idle.vertices[0].position);
     }
+    auto scaled=skin.inverse_bind[0];
+    scaled[0][0]=2; scaled[1][1]=1; scaled[2][2]=1;
+    skin.inverse_bind[0]=scaled;
+    model.has_normals=true;
+    model.vertices[0].normal={1,1,0};
+    auto deformed=aura::deform_skin(model,skin,aura::skin_palette(skin,rig.frames));
+    check(std::abs(deformed.vertices[0].normal[0]) > std::abs(deformed.vertices[0].normal[1]));
     bank.pop_back();
     rejects([&] { aura::AnimationClip::from_ifp(bank, "a"); });
 }

@@ -586,3 +586,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Flutter checks were unavailable because no `flutter` executable is installed in this workspace.
 - MTA connectivity/authentication remains explicitly deferred; no MTA wire or authentication code was changed.
 - Environmental rendering consistency (78f9420 follow-up): shared preview lighting now rejects non-finite/out-of-range ambient, directional and fog inputs before scene creation. GLES and Metal preview paths use the same exponential distance fog model and clamp fog contribution, while preserving the existing sloped water-height interpolation. Added a synthetic malformed-lighting regression. Native/Flutter host checks pass; actual GPU blending, depth ordering and device performance remain unverified on Linux.
+# Skeletal geometry follow-up — 2026-12-16
+
+- Fixed skinned normal handling for non-uniform bone/parent scaling using an inverse-transpose basis, with singular transforms rejected rather than producing invalid lighting. Added a synthetic scaled-bone regression while preserving quaternion hemisphere-aware crossfades and hierarchical frame resolution.
+- Animation import now rejects duplicate key timestamps, preventing zero-duration interpolation and non-finite samples. Existing looping and variable-time sampling behavior is unchanged.
+- Native CTest, OpenSA, ASan/UBSan and Flutter checks pass. GPU skinning throughput, backend vertex layouts and device animation output remain unverified on Linux.

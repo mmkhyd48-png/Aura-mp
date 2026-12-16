@@ -31,7 +31,7 @@ AnimationClip AnimationClip::from_ifp(const std::vector<std::uint8_t>& bytes, st
         if (!bones.insert(sequence.boneTag).second) throw std::runtime_error("Duplicate animation bone");
         auto& track = clip.tracks_.emplace_back();
         for (const auto& entry : sequence.keys) {
-            if (entry.time < 0 || (!track.empty() && entry.time < track.back().time)) {
+            if (entry.time < 0 || (!track.empty() && entry.time <= track.back().time)) {
                 throw std::runtime_error("Invalid animation key order");
             }
             Key key{entry.time, {sequence.boneTag, {}, {}, sequence.hasTrans}};
