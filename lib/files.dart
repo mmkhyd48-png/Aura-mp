@@ -60,12 +60,13 @@ class DownloadJob {
 }
 
 class DownloadService extends ChangeNotifier {
-  final _dio = Dio(
+  DownloadService({Dio? dio}) : _dio = dio ?? Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
     ),
   );
+  final Dio _dio;
   static const requiredFolders = [
     'anim',
     'audio',
@@ -337,35 +338,57 @@ class DownloadService extends ChangeNotifier {
     final partial = File('$destination.part');
     var offset = await partial.exists() ? await partial.length() : 0;
     final watch = Stopwatch()..start();
-    var request = await _dio.get<ResponseBody>(
-      source,
-      options: Options(
-        responseType: ResponseType.stream,
-        headers: offset > 0 ? {'Range': 'bytes=$offset-'} : null,
-        validateStatus: (status) => status != null && status < 400,
-      ),
-      cancelToken: current.cancel,
+    Future<Response<ResponseBody>> fetchRequest({Map<String, String>? headers}) async {
+      for (var attempt = 0; ; attempt++) {
+        try {
+          return await _dio.get<ResponseBody>(
+            source,
+            options: Options(
+              responseType: ResponseType.stream,
+              headers: headers,
+              validateStatus: (status) => status != null && status < 400,
+            ),
+            cancelToken: current.cancel,
+          );
+        } on DioException catch (error) {
+          final retryable = error.response?.statusCode != null &&
+              error.response!.statusCode! >= 500;
+          if (!retryable || attempt >= 2 || current.cancel.isCancelled) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+    }
+    var response = await fetchRequest(
+      headers: offset > 0 ? {'Range': 'bytes=$offset-'} : null,
     );
     // Servers that ignore Range must restart safely rather than append a
     // second copy of the archive.
-    if (offset > 0 && request.statusCode != HttpStatus.partialContent) {
+    if (offset > 0 && response.statusCode != HttpStatus.partialContent) {
       offset = 0;
       await partial.writeAsBytes(const []);
-      request = await _dio.get<ResponseBody>(
-        source,
-        options: Options(responseType: ResponseType.stream),
-        cancelToken: current.cancel,
-      );
+      response = await fetchRequest();
+    } else if (offset > 0) {
+      final contentRange = response.headers.value('content-range');
+      final match = contentRange == null
+          ? null
+          : RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(contentRange);
+      final start = match == null ? null : int.tryParse(match.group(1)!);
+      final end = match == null ? null : int.tryParse(match.group(2)!);
+      final rangeTotal = match == null ? null : int.tryParse(match.group(3)!);
+      if (start == null || start != offset || end == null || rangeTotal == null ||
+          end < start || rangeTotal <= end) {
+        throw const FormatException('Server returned an invalid Content-Range.');
+      }
     }
     final totalHeader = int.tryParse(
-      request.headers.value(Headers.contentLengthHeader) ?? '',
+      response.headers.value(Headers.contentLengthHeader) ?? '',
     );
     final rangeTotal = int.tryParse(
-      request.headers.value('content-range')?.split('/').last ?? '',
+      response.headers.value('content-range')?.split('/').last ?? '',
     );
     final total =
         rangeTotal ??
-        ((offset > 0 && request.statusCode == HttpStatus.partialContent)
+        ((offset > 0 && response.statusCode == HttpStatus.partialContent)
             ? offset + (totalHeader ?? 0)
             : (totalHeader ?? 0));
     final output = partial.openWrite(
@@ -373,7 +396,7 @@ class DownloadService extends ChangeNotifier {
     );
     var received = offset;
     try {
-      await for (final chunk in request.data!.stream) {
+      await for (final chunk in response.data!.stream) {
         if (current.cancel.isCancelled) throw current.cancel.cancelError!;
         output.add(chunk);
         received += chunk.length;
