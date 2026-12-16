@@ -31,6 +31,10 @@
 - Deterministic adapter fixtures cover valid Range resume, invalid Content-Range rejection, servers ignoring Range, transient 5xx retry, cancellation cleanup and concurrent service isolation.
 - The transfer path now rejects malformed ranges before appending and retries retryable 5xx responses up to two times. Flutter analyzer and all 12 Flutter tests pass. Native CTest remains 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest remains 13/13.
 
+## Environmental water completion — 2026-12-16
+- Completed `EnvironmentData::water_height` for sloped synthetic water polygons. Sampling now triangulates 3/4-vertex polygons, performs bounded point-in-triangle checks and interpolates the plane height instead of returning the maximum vertex height from a bounding box.
+- Added an OpenSA environment regression covering sloped interpolation and outside-polygon rejection. GPU water animation and platform transparency remain device-unverified.
+
 Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
 
 ## Implemented prototypes (not verified by a fresh build)

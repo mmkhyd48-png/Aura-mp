@@ -37,13 +37,18 @@ void EnvironmentData::set_time(float hour, int weather) {
 float EnvironmentData::water_height(float x, float y) const {
     float result = -std::numeric_limits<float>::infinity();
     for (const auto& poly : water_) {
-        float min_x = poly.x[0], max_x = poly.x[0], min_y = poly.y[0], max_y = poly.y[0];
-        for (int i = 1; i < poly.n; ++i) {
-            min_x = std::min(min_x, poly.x[i]); max_x = std::max(max_x, poly.x[i]);
-            min_y = std::min(min_y, poly.y[i]); max_y = std::max(max_y, poly.y[i]);
-        }
-        if (x >= min_x && x <= max_x && y >= min_y && y <= max_y) {
-            for (int i = 0; i < poly.n; ++i) result = std::max(result, poly.z[i]);
+        if (poly.n < 3 || poly.n > 4) continue;
+        for (int i = 1; i + 1 < poly.n; ++i) {
+            const auto ax = poly.x[0], ay = poly.y[0];
+            const auto bx = poly.x[i], by = poly.y[i];
+            const auto cx = poly.x[i + 1], cy = poly.y[i + 1];
+            const auto denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+            if (std::abs(denominator) < 1e-8f) continue;
+            const auto u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / denominator;
+            const auto v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / denominator;
+            const auto w = 1.0f - u - v;
+            if (u >= -1e-5f && v >= -1e-5f && w >= -1e-5f)
+                result = std::max(result, u * poly.z[0] + v * poly.z[i] + w * poly.z[i + 1]);
         }
     }
     return std::isfinite(result) ? result : std::numeric_limits<float>::quiet_NaN();

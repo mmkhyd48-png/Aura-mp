@@ -29,4 +29,14 @@ int main() {
     if (!environment.load(timecyc, water) || !environment.has_water() ||
         !std::isfinite(environment.water_height(2, 2)) || environment.lighting().ambient <= 0)
         throw std::runtime_error("Aura environment adapter failed");
+    const auto sloped = std::string("/tmp/aura-sloped-water-fixture.txt");
+    {
+        std::ofstream out(sloped);
+        out << "0 0 0 1 0 0.5 0.25 4 0 4 1 0 0.5 0.25 0 4 4 1 0 0.5 0.25\n";
+    }
+    aura::EnvironmentData sloped_environment;
+    if (!sloped_environment.load(timecyc, sloped) ||
+        std::abs(sloped_environment.water_height(1, 1) - 2.0f) > 1e-4f ||
+        std::isfinite(sloped_environment.water_height(6, 6)))
+        throw std::runtime_error("Sloped water interpolation failed");
 }
