@@ -1,6 +1,6 @@
 # Aura MP Engine Readiness
 
-Assessment at commit `c672464` on `native/gameplay-controller`. This matrix describes observed implementation and test evidence; passing host tests do not imply device or live-server readiness.
+Assessment at commit `a3e3102` on `native/gameplay-controller`, with the December 30, 2026 development deadline in view. This matrix describes observed implementation and test evidence; passing host tests do not imply device or live-server readiness.
 
 | Subsystem | Classification | Evidence / concrete scope | Remaining acceptance criteria |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Assessment at commit `c672464` on `native/gameplay-controller`. This matrix desc
 
 ## Remaining actionable independent engine work
 
-No additional independent, synthetic-testable engine defect was identified in this assessment beyond the implemented rendering, animation, collision, audio, cache and transfer paths. The remaining substantive gaps are platform/device validation, authorized multiplayer interoperability, and the incomplete MTA backend; these cannot be responsibly completed from the current Linux/tooling scope without new platform or protocol authority.
+No additional independent, synthetic-testable engine defect was identified in this assessment beyond the implemented rendering, animation, collision, audio, cache and transfer paths. Feature-first development is therefore blocked on platform/device validation, authorized multiplayer interoperability, and the incomplete MTA backend; these cannot be responsibly completed from the current Linux/tooling scope without new platform or protocol authority.
 
 ## Explicit blockers and acceptance criteria
 
