@@ -140,6 +140,7 @@ public:
     bool send_chat(const char* message);
     bool send_dialog_response(const SampDialogResponse& response);
     bool send_textdraw_selection(std::uint16_t id, bool player_textdraw = false);
+    bool send_pickup_collected(std::int32_t id);
     bool send_model_file_request(std::uint32_t checksum, bool txd);
     bool send_model_download_completed();
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,

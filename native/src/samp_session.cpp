@@ -538,6 +538,13 @@ bool SampClientSession::send_textdraw_selection(std::uint16_t id, bool player_te
     const auto wire_id = static_cast<std::uint16_t>(id + (player_textdraw ? 2304 : 0));
     return send_rpc({83, {static_cast<std::uint8_t>(wire_id), static_cast<std::uint8_t>(wire_id >> 8)}});
 }
+bool SampClientSession::send_pickup_collected(std::int32_t id) {
+    if (id < 0 || id >= 4096) return false;
+    std::vector<std::uint8_t> body(4);
+    const auto value=static_cast<std::uint32_t>(id);
+    for (unsigned i=0;i<4;++i) body[i]=static_cast<std::uint8_t>(value>>(8*i));
+    return send_rpc({131,std::move(body)});
+}
 
 bool SampClientSession::send_model_file_request(std::uint32_t checksum, bool txd) {
     if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;

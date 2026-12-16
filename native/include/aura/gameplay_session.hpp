@@ -153,6 +153,10 @@ public:
                 diagnostics_.add(race ? (*entered ? "Entered race checkpoint" : "Left race checkpoint")
                                       : (*entered ? "Entered checkpoint" : "Left checkpoint"));
         }
+        if (network_->state() == SampConnectionState::connected) {
+            if (auto pickup=world.pickup_at_player(); pickup && collected_pickups_.insert(*pickup).second)
+                (void)network_->send_pickup_collected(*pickup);
+        }
         if (network_->state() != SampConnectionState::connected) return;
         const auto driver = world.driver_vehicle();
         if (driver != announced_vehicle_) {
@@ -387,8 +391,8 @@ public:
             } else if ((event.rpc.id == 37 || event.rpc.id == 39) && event.rpc.payload.empty())
                 files_.world().clear_checkpoint(event.rpc.id==39);
             SampPickupUpdate pickup;
-            if (decode_samp_pickup(event.rpc, pickup)) files_.world().set_pickup({pickup.id,pickup.model,pickup.type,{pickup.position[0],pickup.position[1],pickup.position[2]}});
-            std::int32_t pickup_id=0; if (decode_samp_pickup_destroy(event.rpc,pickup_id)) files_.world().remove_pickup(pickup_id);
+            if (decode_samp_pickup(event.rpc, pickup)) { collected_pickups_.erase(pickup.id); files_.world().set_pickup({pickup.id,pickup.model,pickup.type,{pickup.position[0],pickup.position[1],pickup.position[2]}}); }
+            std::int32_t pickup_id=0; if (decode_samp_pickup_destroy(event.rpc,pickup_id)) { collected_pickups_.erase(pickup_id); files_.world().remove_pickup(pickup_id); }
             SampMapIconUpdate icon; if (decode_samp_map_icon(event.rpc, icon)) files_.world().set_map_icon({icon.id, icon.type, {icon.position[0], icon.position[1], icon.position[2]}, icon.colour, true});
             std::uint8_t icon_id=0; if (decode_samp_map_icon_remove(event.rpc, icon_id)) files_.world().remove_map_icon(icon_id);
             SampCameraUpdate camera;
@@ -552,6 +556,7 @@ private:
         files_.world().reset_interactions();
         network_objects_.clear();
         standard_model_attempted_.clear();
+        collected_pickups_.clear();
         files_.world().clear_remote_players();
         files_.world().clear_network_vehicles();
         announced_vehicle_.reset();
@@ -571,6 +576,7 @@ private:
     std::array<double,3> camera_position_{0,0,3};
     std::array<double,3> camera_target_{0,0,0};
     std::unordered_map<std::uint16_t, SampObjectUpdate> network_objects_;
+    std::unordered_set<std::int32_t> collected_pickups_;
     std::unordered_set<std::int32_t> standard_model_attempted_;
 
     void apply_vehicle_rpc(const SampRpcMessage& rpc) {
