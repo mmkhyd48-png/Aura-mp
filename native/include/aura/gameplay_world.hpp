@@ -575,6 +575,40 @@ public:
                 } else marker(pickup.position[0], pickup.position[1], 1.0, 0.035f);
             }
         }
+        // Attachment models share the normal network model registry.  A
+        // validated HAnim bone mapping is used when available by animation
+        // hosts; this renderer-neutral fallback anchors to the actor origin
+        // and applies the server transform without inventing bone IDs.
+        for (const auto& [key, attachment] : attachments_) {
+            std::array<double,3> parent{}; bool found = false; double parent_yaw = 0;
+            if (key.first == local_player_id_) { parent = controller_.walker().feet; parent_yaw = controller_.heading(); found = true; }
+            else {
+                const auto actor = std::find_if(remote_players_.begin(), remote_players_.end(), [&](const RemotePlayer& p){ return p.id == key.first; });
+                if (actor != remote_players_.end()) { parent = actor->position; parent_yaw = actor->yaw; found = true; }
+            }
+            const auto model = network_models_.find(static_cast<std::int32_t>(attachment.model));
+            if (!found || model == network_models_.end() || model->second.mesh.triangles.empty()) continue;
+            auto mesh = model->second.mesh;
+            const double c = std::cos(parent_yaw), s = std::sin(parent_yaw);
+            for (auto& vertex : mesh.vertices) {
+                auto p = vertex.position;
+                p[0] *= attachment.scale[0]; p[1] *= attachment.scale[1]; p[2] *= attachment.scale[2];
+                const double rz = attachment.rotation[2] * 0.017453292519943295;
+                const double x = p[0] * std::cos(rz) - p[1] * std::sin(rz), y = p[0] * std::sin(rz) + p[1] * std::cos(rz);
+                p[0] = x; p[1] = y;
+                p[0] += parent[0] + c * attachment.offset[1] - s * attachment.offset[0];
+                p[1] += parent[1] + s * attachment.offset[1] + c * attachment.offset[0];
+                p[2] += parent[2] + attachment.offset[2];
+                vertex.position = {static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+                if (attachment.colour1) {
+                    vertex.color[0] = static_cast<std::uint8_t>(attachment.colour1 & 0xff);
+                    vertex.color[1] = static_cast<std::uint8_t>((attachment.colour1 >> 8) & 0xff);
+                    vertex.color[2] = static_cast<std::uint8_t>((attachment.colour1 >> 16) & 0xff);
+                    vertex.color[3] = static_cast<std::uint8_t>((attachment.colour1 >> 24) & 0xff);
+                }
+            }
+            append_character_preview(result, character_preview(mesh, model->second.textures, {0,0,0}, 0.0, camera));
+        }
         return result;
     }
     const WalkerState& walker() const { return controller_.walker(); }
