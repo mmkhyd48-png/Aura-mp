@@ -47,6 +47,10 @@ public:
         }
         graphics_ = settings; limits_.radius = settings.draw_distance;
     }
+    void set_environment_state(std::uint8_t time, std::uint8_t weather) noexcept { world_time_ = time; weather_ = weather; }
+    std::uint8_t world_time() const noexcept { return world_time_; }
+    std::uint8_t weather() const noexcept { return weather_; }
+    void set_lighting(PreviewLighting lighting) noexcept { window_.set_lighting(lighting); }
     const GraphicsSettings& graphics_settings() const noexcept { return graphics_; }
     void trim_memory() noexcept { window_.trim_memory(); }
     struct NetworkObject { std::array<float,3> position{}, rotation{}; std::int32_t model=0; };
@@ -128,6 +132,9 @@ public:
         controller_ = GameplayController({position, 0, true}, controller_.heading());
         vehicles_.reset_occupancy(); transition_from_.reset(); animation_time_ = 0;
     }
+    void set_local_facing(double angle) noexcept { controller_.set_heading(angle); }
+    void set_local_velocity(std::array<double,3> velocity) noexcept { if (std::all_of(velocity.begin(), velocity.end(), [](double v){return std::isfinite(v)&&std::abs(v)<1000;})) server_velocity_ = velocity; }
+    std::array<double,3> local_velocity() const noexcept { return server_velocity_; }
     void set_controllable(bool value) noexcept { controllable_ = value; }
     bool controllable() const noexcept { return controllable_; }
     void set_special_action(std::uint8_t action) noexcept { special_action_ = action; }
@@ -195,6 +202,11 @@ public:
 
     void update(GameplayInput input, double seconds) {
         if (!controllable_) input = {};
+        if (std::any_of(server_velocity_.begin(), server_velocity_.end(), [](double v){ return std::abs(v) > 1e-6; })) {
+            auto p = controller_.walker().feet;
+            for (unsigned i=0;i<3;++i) p[i] += server_velocity_[i] * seconds;
+            teleport_local(p, false);
+        }
         if(input.enter_exit)toggle_vehicle();
         const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
         if (camera_override_.active) {
@@ -680,6 +692,8 @@ private:
     std::uint8_t special_action_ = 0;
     std::uint16_t local_player_id_ = 0;
     std::uint32_t local_skin_ = 0, local_custom_skin_ = 0;
+    std::array<double,3> server_velocity_{};
+    std::uint8_t world_time_ = 12, weather_ = 0;
     std::int32_t virtual_world_ = 0;
     std::array<std::optional<GameplayCheckpoint>,2> checkpoints_;
     std::array<bool,2> inside_{};

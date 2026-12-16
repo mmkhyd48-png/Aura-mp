@@ -301,6 +301,8 @@ bool decode_samp_player_attachment(const SampRpcMessage& rpc, SampPlayerAttachme
         std::all_of(u.rotation.begin(),u.rotation.end(),[](float v){return std::isfinite(v)&&std::abs(v)<1000;}) &&
         std::all_of(u.scale.begin(),u.scale.end(),[](float v){return std::isfinite(v)&&v>0&&v<100;});
 }
+bool decode_samp_player_facing(const SampRpcMessage& rpc, float& angle) { if (rpc.id != 19 || rpc.payload.size()!=4) return false; angle=get_float(rpc.payload,0); return std::isfinite(angle); }
+bool decode_samp_player_velocity(const SampRpcMessage& rpc, SampPlayerVelocityUpdate& u) { if (rpc.id != 90 || rpc.payload.size()!=12) return false; for (unsigned i=0;i<3;++i) u.velocity[i]=get_float(rpc.payload,i*4); return std::all_of(u.velocity.begin(),u.velocity.end(),[](float v){return std::isfinite(v)&&std::abs(v)<1000;}); }
 
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
     if (rpc.id == 101 && rpc.payload.size() >= 3) {

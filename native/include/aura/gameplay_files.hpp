@@ -106,6 +106,10 @@ public:
         install_character(rw::read_dff_scene({geometry.data(), geometry.size()}),
                           rw::read_txd({dictionary.data(), dictionary.size()}));
     }
+    void set_environment_state(std::uint8_t time, std::uint8_t weather) {
+        environment_.set_time(static_cast<float>(time), weather);
+        if (world_) { world_->set_environment_state(time, weather); world_->set_lighting(environment_.lighting()); }
+    }
 
     void load_default_character() {
         // Optional stock pedestrian from the player's own IMG. A map-only

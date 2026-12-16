@@ -400,6 +400,10 @@ public:
                 files_.world().teleport_local({player_state.position[0], player_state.position[1], player_state.position[2]}, event.rpc.id == 13);
                 diagnostics_.add(event.rpc.id == 13 ? "server position find-z" : "server position update");
             }
+            float facing = 0; if (decode_samp_player_facing(event.rpc, facing)) files_.world().set_local_facing(facing);
+            SampPlayerVelocityUpdate velocity; if (decode_samp_player_velocity(event.rpc, velocity)) files_.world().set_local_velocity({velocity.velocity[0], velocity.velocity[1], velocity.velocity[2]});
+            if (event.rpc.id == 161 && event.rpc.payload.size() == 1) files_.set_environment_state(event.rpc.payload[0], files_.world().weather());
+            if (event.rpc.id == 169 && event.rpc.payload.size() == 1) files_.set_environment_state(files_.world().world_time(), event.rpc.payload[0]);
             SampPlayerControlUpdate control;
             if (decode_samp_player_controllable(event.rpc, control)) files_.world().set_controllable(control.controllable);
             SampPlayerSpecialActionUpdate action;
@@ -628,6 +632,7 @@ private:
         files_.world().set_special_action(0);
         files_.world().set_local_player_id(0);
         files_.world().set_local_skin(0, 0);
+        files_.world().set_local_velocity({0,0,0});
         announced_vehicle_.reset();
         vehicle_health_.clear();
         pending_model_request_.reset();

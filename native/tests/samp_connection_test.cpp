@@ -431,6 +431,8 @@ int main() {
         check(aura::decode_samp_player_health({14,health},value) && value==75);
         check(aura::decode_samp_player_armour({66,health},value));
         check(!aura::decode_samp_player_controllable({15,{0,1}},ctl));
+        float facing=1.5f; std::vector<std::uint8_t> facing_bytes(4); std::memcpy(facing_bytes.data(),&facing,4); check(aura::decode_samp_player_facing({19,facing_bytes},facing) && facing==1.5f);
+        aura::SampPlayerVelocityUpdate velocity{}; check(aura::decode_samp_player_velocity({90,pos},velocity) && velocity.velocity[2]==3);
         std::vector<std::uint8_t> skin(10); skin[0]=7; std::uint32_t sid=305, custom=30001;
         std::memcpy(skin.data()+2,&sid,4); std::memcpy(skin.data()+6,&custom,4);
         check(aura::decode_samp_player_skin({153,skin},player) && player.player_id==7 && player.custom_skin==30001);

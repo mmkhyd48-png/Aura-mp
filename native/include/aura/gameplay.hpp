@@ -60,6 +60,7 @@ public:
     const WalkerState& walker() const { return walker_; }
     double yaw() const { return yaw_; }
     double heading() const { return heading_; }
+    void set_heading(double heading) noexcept { if (std::isfinite(heading)) yaw_ = heading_ = std::remainder(heading, 6.283185307179586); }
     Locomotion locomotion() const { return locomotion_; }
     PreviewCamera camera() const {
         const auto& p = walker_.feet;
