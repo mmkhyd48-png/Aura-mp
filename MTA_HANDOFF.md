@@ -29,11 +29,11 @@ The Flutter launcher already models `Engine.mta`, queries MTA servers through `l
 
 The backend must never bypass authentication, anti-cheat or resource verification. Keep protocol parsing separate from gameplay presentation and add malformed-packet fixtures for every message.
 
-The current implementation is synthetic/transport-fixture tested only. It is not yet wired to Flutter launch or `GameplaySession`, and it has not been verified against an MTA server.
+The current implementation is synthetic/transport-fixture tested only. It enforces 4 KiB challenge/response bounds, authentication/resource deadlines, timeout failure and restart-safe transport cleanup. It is not yet wired to Flutter launch or `GameplaySession`, and it has not been verified against an MTA server.
 
 ## Official references and licensing
 
-Primary reference: https://github.com/multitheftauto/mtasa-blue . Use a pinned revision and selective source retrieval. MTA blue is GPL-3.0-or-later; do not copy GPL implementation into Aura or change Aura's license without explicit approval. Prefer independently implemented protocol code from public specifications or separately licensed components. Record SPDX/license notices for every reused file.
+Primary reference: https://github.com/multitheftauto/mtasa-blue at pinned revision `dbd06997a90738adfbfc035be1cc88a012e17fce`. Selective inspection confirms the client uses `CNet`/`NetBitStreamInterface` and RakNet-derived packet/reliability layers, with gameplay serialization in `Client/mods/deathmatch/logic/CNetAPI.*`. MTA blue is GPL-3.0-or-later; do not copy GPL implementation into Aura or change Aura's license without explicit approval. Prefer independently implemented protocol code from public specifications or separately licensed components. Record SPDX/license notices for every reused file.
 
 Desktop-only MTA dependencies commonly include Win32/D3D9, DirectInput, Windows audio, desktop file APIs and the full desktop Lua/CEF stack. Replace them with Aura interfaces: Metal/GLES render batches, `MobileInput`, `AudioMixer`, `ResourceTransport`, bounded native file APIs and a mobile Lua embedding layer. Do not port desktop renderer/window code wholesale.
 
