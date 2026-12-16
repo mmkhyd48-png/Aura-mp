@@ -22,6 +22,10 @@
 - Added an OpenSA adapter duration-equivalence regression for irregular host timing. Existing audio lifecycle coverage continues to exercise repeated engine selection, empty clips and clearing.
 - Flutter analyzer and all eight Flutter tests pass. Native CTest remains 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest remains 13/13.
 
+## Transfer fixture checkpoint — 2026-12-16
+- Rechecked the resumable transfer implementation against the existing synthetic archive, corruption and rollback coverage. No additional source defect was verified.
+- A loopback `HttpServer` fixture could not be used from `flutter test`: `TestWidgetsFlutterBinding` deliberately replaces all `HttpClient` traffic with a 400-response fake. A direct override recurses through that fake client. Interrupted HTTP range, invalid Content-Range, cancellation and retry behavior therefore remain unverified until the transfer service has an injectable client or a non-widget Dart test harness.
+
 Branch: `native/gameplay-controller`. Preserve main and the original device-model-preview branch. Review and fix existing work before rewriting. Do not start GitHub Actions or paid services; use local builds and [skip ci] commits.
 
 ## Implemented prototypes (not verified by a fresh build)
