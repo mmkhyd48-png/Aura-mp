@@ -591,3 +591,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Fixed skinned normal handling for non-uniform bone/parent scaling using an inverse-transpose basis, with singular transforms rejected rather than producing invalid lighting. Added a synthetic scaled-bone regression while preserving quaternion hemisphere-aware crossfades and hierarchical frame resolution.
 - Animation import now rejects duplicate key timestamps, preventing zero-duration interpolation and non-finite samples. Existing looping and variable-time sampling behavior is unchanged.
 - Native CTest, OpenSA, ASan/UBSan and Flutter checks pass. GPU skinning throughput, backend vertex layouts and device animation output remain unverified on Linux.
+# Collision and vehicle stability follow-up — 2026-12-16
+
+- Collision import now drops zero-area triangles after validating transformed coordinates, preventing degenerate faces from polluting spatial indexing or producing unstable normals.
+- Kinematic vehicle movement adds distance-bounded sweeps (10 cm maximum per substep) on top of the existing 120 Hz integration; OpenSA vehicle physics remains subdivided at its required 50 Hz tick.
+- Native CTest, OpenSA, ASan/UBSan and Flutter checks pass. Device physics feel, GPU collision consumers and live-server vehicle behavior remain unverified.

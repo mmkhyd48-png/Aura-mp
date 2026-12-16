@@ -85,6 +85,11 @@ bool GroundCollision::append(rw::Bytes col, const WorldObject& object) {
             face.points[i] = rw::transform_point(object.world,
                 {model.verts[vertex], model.verts[vertex + 1], model.verts[vertex + 2]});
         }
+        const auto ux=face.points[1][0]-face.points[0][0], uy=face.points[1][1]-face.points[0][1], uz=face.points[1][2]-face.points[0][2];
+        const auto vx=face.points[2][0]-face.points[0][0], vy=face.points[2][1]-face.points[0][1], vz=face.points[2][2]-face.points[0][2];
+        const auto area=std::hypot(uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx);
+        if (!std::isfinite(area)) throw std::runtime_error("Non-finite COL triangle");
+        if (area <= 1e-10) continue;
         placed.push_back(face);
     }
     faces_.insert(faces_.end(), placed.begin(), placed.end());

@@ -116,7 +116,11 @@ inline void step_vehicle(VehicleState& state,const GroundCollision& ground,
     const auto& h=state.handling;
     if(seconds==0)return;
     auto next=state;
-    const unsigned steps=static_cast<unsigned>(std::ceil(seconds*120));
+    const auto frame_steps=static_cast<unsigned>(std::ceil(seconds*120));
+    // Keep each kinematic sweep below 10 cm so thin walls cannot be crossed
+    // when a vehicle is travelling at its forward-speed limit.
+    const auto distance_steps=static_cast<unsigned>(std::ceil(std::abs(state.speed)*seconds/0.1));
+    const unsigned steps=std::max(1u,std::max(frame_steps,distance_steps));
     const double dt=seconds/steps;
     for(unsigned i=0;i<steps;++i) {
         next.speed=std::clamp(next.speed+input.throttle*h.acceleration*dt,-h.reverse_limit,h.forward_limit);
