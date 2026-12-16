@@ -596,3 +596,8 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Collision import now drops zero-area triangles after validating transformed coordinates, preventing degenerate faces from polluting spatial indexing or producing unstable normals.
 - Kinematic vehicle movement adds distance-bounded sweeps (10 cm maximum per substep) on top of the existing 120 Hz integration; OpenSA vehicle physics remains subdivided at its required 50 Hz tick.
 - Native CTest, OpenSA, ASan/UBSan and Flutter checks pass. Device physics feel, GPU collision consumers and live-server vehicle behavior remain unverified.
+# Audio/resource streaming follow-up — 2026-12-16
+
+- Corrected `AudioMixer` sample-rate handling: voices now use linear resampling instead of scaling amplitude by the rate ratio, accumulate with saturation, and preserve continuous engine looping across output buffers.
+- Existing bounded resource cache and generation-based interrupted-load cleanup remain intact; the 10 cm vehicle sweep adds bounded work proportional to distance and retains finite-input validation.
+- Native CTest, OpenSA, ASan/UBSan and Flutter checks pass. Platform audio-device timing and live streaming prioritization remain unverified.

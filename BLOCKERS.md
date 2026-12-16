@@ -49,4 +49,5 @@
 - GLES/Metal fog, water transparency ordering, sky gradients and lighting interpolation are source-aligned but cannot be exercised on a physical GPU in this Linux workspace; device visual output and backend-specific blending remain unverified.
 - Skeletal hierarchy, looping and CPU skinning edge cases are host-tested, including non-uniform-scale normals and malformed duplicate keys. Actual GPU skinning precision/performance and mobile runtime animation output remain unverified without a device.
 - Collision import and kinematic vehicle sweeps are host-tested with bounded substeps and degenerate-face filtering. Suspension response and collision behavior against live streamed geometry still require device/live-server verification.
+- Audio mixing/resampling and looping are host-tested with synthetic PCM; hardware device latency, mixer backend behavior and platform decoder integration remain unverified. Resource cache budgets and interrupted-load generation cleanup remain covered and bounded.
 - MTA connectivity and authentication remain deferred per development priority; the documented CNet/RakNet dependency blocker is unchanged.
