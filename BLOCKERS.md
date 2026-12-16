@@ -27,3 +27,4 @@
 - Vehicle position/angle/velocity/damage RPCs 159/160/91/106 are now wired to resident vehicles. Gravity and full nonresident vehicle creation/removal/component synchronization remain follow-up items; unknown IDs are safely ignored.
 - Gravity field 201 now affects player physics with bounded validation. Remaining actionable SA-MP gaps are nonresident vehicle creation/removal and full component/material presentation; protocol layouts requiring compressed strings remain deferred.
 - Vehicle stream-in replacement now preserves occupancy and removes stale model references only on explicit stream-out. Remaining vehicle gaps are asset-dependent component/paintjob/siren presentation; no proprietary mappings were added.
+- Transition readiness: `MTA_HANDOFF.md` consolidates the separate-backend plan and licensing constraints. MTA gameplay remains unimplemented and the launcher is query/browser-only; SA-MP compressed strings and asset-dependent mappings remain deferred.
