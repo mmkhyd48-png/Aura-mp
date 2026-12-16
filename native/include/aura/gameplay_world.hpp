@@ -306,6 +306,16 @@ public:
         try { vehicle_models_.emplace(id,VehicleModel{std::move(mesh),std::move(textures),network}); }
         catch(...) { vehicles_.remove(id); throw; }
     }
+    void replace_network_vehicle(VehiclePool::Id id, VehicleState state, rw::Mesh mesh, std::vector<rw::Texture> textures) {
+        auto it = vehicle_models_.find(id);
+        if (it == vehicle_models_.end() || !it->second.network) { spawn_vehicle(id, std::move(state), std::move(mesh), std::move(textures), true); return; }
+        auto vit = vehicles_.vehicles_mutable().find(id);
+        if (vit != vehicles_.vehicles_mutable().end()) {
+            state.target_position = state.position; state.target_yaw = state.yaw;
+            vit->second = state;
+        }
+        it->second = VehicleModel{std::move(mesh), std::move(textures), true};
+    }
     void remove_network_vehicle(VehiclePool::Id id) {
         const auto found = vehicle_models_.find(id);
         if (found == vehicle_models_.end() || !found->second.network) return;

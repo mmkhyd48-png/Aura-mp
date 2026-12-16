@@ -193,7 +193,7 @@ public:
         } catch (const std::runtime_error&) { return false; }
     }
     void stream_vehicle(VehiclePool::Id id, int model, VehicleState state) {
-        world_->remove_network_vehicle(id);
+        const auto replace = world_->has_vehicle(id);
         if (const auto* def = vehicle_definitions_.FindVehicle(model)) {
             apply_vehicle_handling(state, def->handling);
             for (std::size_t i = 0; i < indexes_.size(); ++i) {
@@ -204,14 +204,16 @@ public:
                     auto asset = read_world_asset(*streams_[i], *indexes_[i], object);
                     auto mesh = merge_vehicle(asset.scene, asset.textures);
                     apply_carcols(mesh, state.colour1, state.colour2);
-                    world_->spawn_vehicle(id, state, std::move(mesh), std::move(asset.textures), true);
+                    if (replace) world_->replace_network_vehicle(id, state, std::move(mesh), std::move(asset.textures));
+                    else world_->spawn_vehicle(id, state, std::move(mesh), std::move(asset.textures), true);
                     return;
                 } catch (const std::runtime_error&) {
                     streams_[i]->clear();
                 }
             }
         }
-        world_->spawn_vehicle(id, state, {}, {}, true);
+        if (replace) world_->replace_network_vehicle(id, state, {}, {});
+        else world_->spawn_vehicle(id, state, {}, {}, true);
     }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}
