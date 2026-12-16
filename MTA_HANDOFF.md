@@ -1,6 +1,6 @@
 # Aura MP — MTA transition handoff
 
-Status: planning only. The MTA backend is not implemented or connected to gameplay in this branch.
+Status: initial native session milestone implemented at commit `d9b5ecd` follow-up. Gameplay transport/wire compatibility is still pending authoritative protocol evidence.
 
 ## Shared architecture
 
@@ -18,7 +18,7 @@ The Flutter launcher already models `Engine.mta`, queries MTA servers through `l
 
 ## Recommended separate backend
 
-Create `MtaClientSession` beside `SampClientSession`; do not alter SA-MP transport ownership. The backend should expose:
+`MtaClientSession` now exists beside `SampClientSession` with an injected `MtaTransport`. It validates endpoint/nickname bounds and provides explicit connecting, authenticating, resource-loading, spawned, failed and disconnect states. Challenge bytes are passed to a caller-supplied authenticator and never interpreted as guessed MTA wire data. The backend should next expose:
 
 1. UDP/TCP connection lifecycle, challenge/authentication and anti-cheat-required handshake.
 2. Reliable packet channels, sequence/ack handling and server disconnect reasons.
@@ -28,6 +28,8 @@ Create `MtaClientSession` beside `SampClientSession`; do not alter SA-MP transpo
 6. A sandboxed Lua runtime boundary for server-approved client scripts, with explicit capability limits and host lifecycle teardown.
 
 The backend must never bypass authentication, anti-cheat or resource verification. Keep protocol parsing separate from gameplay presentation and add malformed-packet fixtures for every message.
+
+The current implementation is synthetic/transport-fixture tested only. It is not yet wired to Flutter launch or `GameplaySession`, and it has not been verified against an MTA server.
 
 ## Official references and licensing
 

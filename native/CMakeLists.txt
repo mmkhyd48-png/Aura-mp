@@ -37,7 +37,7 @@ if(APPLE)
     target_link_libraries(aura_metal_preview PUBLIC aura_resources "-framework Metal" "-framework MetalKit")
 endif()
 
-add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp src/samp_legacy.cpp)
+add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp src/samp_legacy.cpp src/mta_session.cpp)
 target_compile_features(aura_network PUBLIC cxx_std_17)
 target_include_directories(aura_network PUBLIC include)
 target_link_libraries(aura_network PUBLIC Threads::Threads)
@@ -97,6 +97,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     # Explicitly invoked against a local server with permission to join.
     add_executable(samp_live_test tests/samp_live_test.cpp)
     target_link_libraries(samp_live_test PRIVATE aura_network)
+    add_executable(mta_session_test tests/mta_session_test.cpp)
+    target_link_libraries(mta_session_test PRIVATE aura_network)
+    add_test(NAME mta_session COMMAND mta_session_test)
 
     add_executable(gameplay_test tests/gameplay_test.cpp)
     target_link_libraries(gameplay_test PRIVATE aura_world aura_network)
