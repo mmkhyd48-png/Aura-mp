@@ -303,6 +303,10 @@ bool decode_samp_player_attachment(const SampRpcMessage& rpc, SampPlayerAttachme
 }
 bool decode_samp_player_facing(const SampRpcMessage& rpc, float& angle) { if (rpc.id != 19 || rpc.payload.size()!=4) return false; angle=get_float(rpc.payload,0); return std::isfinite(angle); }
 bool decode_samp_player_velocity(const SampRpcMessage& rpc, SampPlayerVelocityUpdate& u) { if (rpc.id != 90 || rpc.payload.size()!=12) return false; for (unsigned i=0;i<3;++i) u.velocity[i]=get_float(rpc.payload,i*4); return std::all_of(u.velocity.begin(),u.velocity.end(),[](float v){return std::isfinite(v)&&std::abs(v)<1000;}); }
+bool decode_samp_vehicle_position(const SampRpcMessage& rpc, SampVehicleStateUpdate& u) { if (rpc.id!=159 || rpc.payload.size()!=14) return false; u.vehicle_id=get_u16(rpc.payload,0); for(unsigned i=0;i<3;++i)u.position[i]=get_float(rpc.payload,2+i*4); return u.vehicle_id!=0 && std::all_of(u.position.begin(),u.position.end(),[](float v){return std::isfinite(v);}); }
+bool decode_samp_vehicle_angle(const SampRpcMessage& rpc, SampVehicleStateUpdate& u) { if (rpc.id!=160 || rpc.payload.size()!=6) return false; u.vehicle_id=get_u16(rpc.payload,0); u.angle=get_float(rpc.payload,2); return u.vehicle_id!=0 && std::isfinite(u.angle); }
+bool decode_samp_vehicle_velocity(const SampRpcMessage& rpc, SampVehicleStateUpdate& u) { if (rpc.id!=91 || rpc.payload.size()!=13) return false; u.velocity_type=rpc.payload[0]; for(unsigned i=0;i<3;++i)u.velocity[i]=get_float(rpc.payload,1+i*4); return u.velocity_type<=3 && std::all_of(u.velocity.begin(),u.velocity.end(),[](float v){return std::isfinite(v)&&std::abs(v)<1000;}); }
+bool decode_samp_vehicle_damage(const SampRpcMessage& rpc, SampVehicleStateUpdate& u) { if (rpc.id!=106 || rpc.payload.size()!=12) return false; u.vehicle_id=get_u16(rpc.payload,0); u.door_damage=get_u32(rpc.payload,2); u.panel_damage=get_u32(rpc.payload,6); u.light_damage=rpc.payload[10]; u.tyre_damage=rpc.payload[11]; return u.vehicle_id!=0; }
 
 bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
     if (rpc.id == 101 && rpc.payload.size() >= 3) {

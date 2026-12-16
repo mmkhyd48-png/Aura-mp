@@ -431,6 +431,10 @@ int main() {
         check(aura::decode_samp_player_health({14,health},value) && value==75);
         check(aura::decode_samp_player_armour({66,health},value));
         check(!aura::decode_samp_player_controllable({15,{0,1}},ctl));
+        aura::SampVehicleStateUpdate vs{}; std::vector<std::uint8_t> vp(14); vp[0]=4; float vxyz[3]={3,4,5}; std::memcpy(vp.data()+2,vxyz,12); check(aura::decode_samp_vehicle_position({159,vp},vs) && vs.vehicle_id==4);
+        std::vector<std::uint8_t> va(6); va[0]=4; float angle=0.5f; std::memcpy(va.data()+2,&angle,4); check(aura::decode_samp_vehicle_angle({160,va},vs));
+        std::vector<std::uint8_t> vv(13); vv[0]=0; std::memcpy(vv.data()+1,vxyz,12); check(aura::decode_samp_vehicle_velocity({91,vv},vs));
+        std::vector<std::uint8_t> vd(12); vd[0]=4; std::uint32_t damage=3; std::memcpy(vd.data()+2,&damage,4); std::memcpy(vd.data()+6,&damage,4); check(aura::decode_samp_vehicle_damage({106,vd},vs));
         float facing=1.5f; std::vector<std::uint8_t> facing_bytes(4); std::memcpy(facing_bytes.data(),&facing,4); check(aura::decode_samp_player_facing({19,facing_bytes},facing) && facing==1.5f);
         aura::SampPlayerVelocityUpdate velocity{}; check(aura::decode_samp_player_velocity({90,pos},velocity) && velocity.velocity[2]==3);
         std::vector<std::uint8_t> skin(10); skin[0]=7; std::uint32_t sid=305, custom=30001;

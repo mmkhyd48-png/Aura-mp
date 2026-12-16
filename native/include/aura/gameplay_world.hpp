@@ -134,6 +134,8 @@ public:
     }
     void set_local_facing(double angle) noexcept { controller_.set_heading(angle); }
     void set_local_velocity(std::array<double,3> velocity) noexcept { if (std::all_of(velocity.begin(), velocity.end(), [](double v){return std::isfinite(v)&&std::abs(v)<1000;})) server_velocity_ = velocity; }
+    void set_gravity(double gravity) noexcept { controller_.set_gravity(gravity); gravity_ = controller_.gravity(); }
+    double gravity() const noexcept { return gravity_; }
     std::array<double,3> local_velocity() const noexcept { return server_velocity_; }
     void set_controllable(bool value) noexcept { controllable_ = value; }
     bool controllable() const noexcept { return controllable_; }
@@ -340,8 +342,12 @@ public:
         current.tyre_damage = state.tyre_damage; current.siren = state.siren;
         return true;
     }
+    bool set_network_vehicle_angle(VehiclePool::Id id, double angle) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()||!std::isfinite(angle)) return false; it->second.yaw=angle; it->second.target_yaw=angle; return true; }
+    bool set_network_vehicle_velocity(VehiclePool::Id id, std::array<double,3> velocity) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()) return false; it->second.speed=std::hypot(velocity[0],velocity[1]); return true; }
+    bool set_network_vehicle_damage(VehiclePool::Id id, std::uint32_t door, std::uint32_t panel, std::uint8_t lights, std::uint8_t tyres) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()) return false; it->second.door_damage=door; it->second.panel_damage=panel; it->second.light_damage=lights; it->second.tyre_damage=tyres; return true; }
     std::optional<VehiclePool::Id> driver_vehicle() const { return vehicles_.driver(); }
     const VehicleState& vehicle(VehiclePool::Id id) const { return vehicles_.vehicles().at(id); }
+    bool has_vehicle(VehiclePool::Id id) const noexcept { return vehicles_.vehicles().count(id) != 0; }
     void set_driver_vehicle(std::optional<VehiclePool::Id> id) {
         vehicles_.select_driver(id);
     }
@@ -693,6 +699,7 @@ private:
     std::uint16_t local_player_id_ = 0;
     std::uint32_t local_skin_ = 0, local_custom_skin_ = 0;
     std::array<double,3> server_velocity_{};
+    double gravity_ = 9.81;
     std::uint8_t world_time_ = 12, weather_ = 0;
     std::int32_t virtual_world_ = 0;
     std::array<std::optional<GameplayCheckpoint>,2> checkpoints_;

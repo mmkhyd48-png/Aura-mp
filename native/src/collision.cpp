@@ -219,7 +219,7 @@ std::array<double, 2> GroundCollision::resolve_horizontal(double x, double y, do
     return result;
 }
 void step_walker(WalkerState& state, const GroundCollision& ground,
-                 std::array<double, 2> move, bool jump_pressed, double seconds, double speed) {
+                 std::array<double, 2> move, bool jump_pressed, double seconds, double speed, double gravity) {
     if (!std::isfinite(speed) || speed < 0 || speed > 8 ||
         !std::isfinite(seconds) || seconds < 0 || seconds > 0.1 ||
         !std::isfinite(state.vertical_speed) ||
@@ -228,7 +228,8 @@ void step_walker(WalkerState& state, const GroundCollision& ground,
         throw std::runtime_error("Invalid walker step");
     }
     if (!seconds) return;
-    constexpr double gravity = 9.81, max_step = 0.3;
+    if (!std::isfinite(gravity) || gravity < 0.1 || gravity > 100.0) throw std::runtime_error("Invalid gravity");
+    constexpr double max_step = 0.3;
     const auto magnitude = std::max(1.0, std::hypot(move[0], move[1]));
     const auto steps = static_cast<unsigned>(std::ceil(seconds * 120));
     const auto dt = seconds / steps;

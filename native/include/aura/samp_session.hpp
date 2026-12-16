@@ -48,6 +48,7 @@ struct SampPlayerControlUpdate { bool controllable=false; };
 struct SampPlayerSpecialActionUpdate { std::uint8_t action=0; };
 struct SampPlayerAttachmentUpdate { std::uint16_t player_id=0; std::uint32_t index=0, model=0, bone=0; bool create=false; std::array<float,3> offset{}, rotation{}, scale{1,1,1}; std::uint32_t colour1=0, colour2=0; };
 struct SampPlayerVelocityUpdate { std::array<float,3> velocity{}; };
+struct SampVehicleStateUpdate { std::uint16_t vehicle_id=0; std::array<float,3> position{}, velocity{}; float angle=0; std::uint8_t velocity_type=0, light_damage=0, tyre_damage=0; std::uint32_t door_damage=0, panel_damage=0; };
 bool decode_samp_interior(const SampRpcMessage& rpc, std::uint8_t& interior);
 bool decode_samp_virtual_world(const SampRpcMessage& rpc, std::int32_t& world);
 bool decode_samp_spectate_vehicle(const SampRpcMessage& rpc, std::uint16_t& vehicle, std::uint8_t& mode);
@@ -74,6 +75,10 @@ bool decode_samp_player_armour(const SampRpcMessage& rpc, float& armour);
 bool decode_samp_player_attachment(const SampRpcMessage& rpc, SampPlayerAttachmentUpdate& update);
 bool decode_samp_player_facing(const SampRpcMessage& rpc, float& angle);
 bool decode_samp_player_velocity(const SampRpcMessage& rpc, SampPlayerVelocityUpdate& update);
+bool decode_samp_vehicle_position(const SampRpcMessage& rpc, SampVehicleStateUpdate& update);
+bool decode_samp_vehicle_angle(const SampRpcMessage& rpc, SampVehicleStateUpdate& update);
+bool decode_samp_vehicle_velocity(const SampRpcMessage& rpc, SampVehicleStateUpdate& update);
+bool decode_samp_vehicle_damage(const SampRpcMessage& rpc, SampVehicleStateUpdate& update);
 
 struct SampChatMessage { std::string text; std::uint32_t colour = 0; };
 

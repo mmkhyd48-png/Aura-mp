@@ -404,6 +404,7 @@ public:
             SampPlayerVelocityUpdate velocity; if (decode_samp_player_velocity(event.rpc, velocity)) files_.world().set_local_velocity({velocity.velocity[0], velocity.velocity[1], velocity.velocity[2]});
             if (event.rpc.id == 161 && event.rpc.payload.size() == 1) files_.set_environment_state(event.rpc.payload[0], files_.world().weather());
             if (event.rpc.id == 169 && event.rpc.payload.size() == 1) files_.set_environment_state(files_.world().world_time(), event.rpc.payload[0]);
+            if (event.rpc.id == 201 && event.rpc.payload.size() == 4) { float gravity=0; std::memcpy(&gravity, event.rpc.payload.data(), 4); if (std::isfinite(gravity) && gravity >= 0.1f && gravity <= 100.0f) files_.world().set_gravity(gravity); }
             SampPlayerControlUpdate control;
             if (decode_samp_player_controllable(event.rpc, control)) files_.world().set_controllable(control.controllable);
             SampPlayerSpecialActionUpdate action;
@@ -452,6 +453,11 @@ public:
             std::uint8_t interior=0; if (decode_samp_interior(event.rpc, interior)) set_interior(interior);
             std::int32_t virtual_world=0; if (decode_samp_virtual_world(event.rpc, virtual_world)) set_virtual_world(virtual_world);
             std::uint16_t spectate_vehicle=0; std::uint8_t spectate_mode=0; if (decode_samp_spectate_vehicle(event.rpc, spectate_vehicle, spectate_mode)) files_.world().spectate_vehicle(spectate_vehicle);
+            SampVehicleStateUpdate vehicle_state;
+            if (decode_samp_vehicle_position(event.rpc, vehicle_state) && files_.world().has_vehicle(vehicle_state.vehicle_id)) (void)files_.world().move_network_vehicle(vehicle_state.vehicle_id, {vehicle_state.position[0], vehicle_state.position[1], vehicle_state.position[2]}, files_.world().vehicle(vehicle_state.vehicle_id).yaw);
+            if (decode_samp_vehicle_angle(event.rpc, vehicle_state)) (void)files_.world().set_network_vehicle_angle(vehicle_state.vehicle_id, vehicle_state.angle);
+            if (decode_samp_vehicle_velocity(event.rpc, vehicle_state)) (void)files_.world().set_network_vehicle_velocity(vehicle_state.vehicle_id, {vehicle_state.velocity[0], vehicle_state.velocity[1], vehicle_state.velocity[2]});
+            if (decode_samp_vehicle_damage(event.rpc, vehicle_state)) (void)files_.world().set_network_vehicle_damage(vehicle_state.vehicle_id, vehicle_state.door_damage, vehicle_state.panel_damage, vehicle_state.light_damage, vehicle_state.tyre_damage);
         }
         if (event.movement) {
             const auto& sync = *event.movement;

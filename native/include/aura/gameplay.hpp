@@ -23,6 +23,8 @@ public:
     explicit GameplayController(WalkerState initial, double heading = 0)
         : walker_(initial), yaw_(heading), heading_(heading) {}
     void set_water_level(std::optional<double> level) { water_level_ = level; }
+    void set_gravity(double gravity) noexcept { if (std::isfinite(gravity) && gravity >= 0.1 && gravity <= 100.0) gravity_ = gravity; }
+    double gravity() const noexcept { return gravity_; }
     void update(const GroundCollision& ground, GameplayInput input, double seconds) {
         if (!std::isfinite(input.strafe) || !std::isfinite(input.forward) ||
             !std::isfinite(input.yaw_delta) || !std::isfinite(seconds) ||
@@ -45,7 +47,7 @@ public:
         }
         step_walker(next, ground, {std::clamp(x,-1.0,1.0), std::clamp(y,-1.0,1.0)},
                     (input.jump_edge || (input.jump && !jump_held_)) && !input.crouch, seconds,
-                    input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5);
+                    input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5, gravity_);
         walker_ = next;
         yaw_ = yaw;
         const bool moving=std::hypot(x,y)>0.05;
@@ -73,5 +75,6 @@ private:
     Locomotion locomotion_=Locomotion::idle;
     bool jump_held_ = false, crouched_ = false;
     std::optional<double> water_level_;
+    double gravity_ = 9.81;
 };
 }
