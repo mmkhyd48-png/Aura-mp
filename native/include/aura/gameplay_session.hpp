@@ -337,12 +337,22 @@ public:
                 if (textdraws_.size() >= 64) textdraws_.pop_front();
                 textdraws_.push_back(std::move(textdraw));
             }
-            if (event.model_request) pending_model_request_ = *event.model_request;
-            if (event.model_url && pending_model_request_) {
+            if (event.model_request) {
+                pending_model_request_ = *event.model_request;
+                if (pending_model_request_->dff_checksum)
+                    model_resources_[pending_model_request_->dff_checksum] =
+                        ModelResource{pending_model_request_->new_id, pending_model_request_->type, 0, pending_model_request_->dff_size};
+                if (pending_model_request_->txd_checksum)
+                    model_resources_[pending_model_request_->txd_checksum] =
+                        ModelResource{pending_model_request_->new_id, pending_model_request_->type, 1, pending_model_request_->txd_size};
+            }
+            if (event.model_url) {
                 const auto& u = *event.model_url;
+                const auto metadata = model_resources_.find(u.checksum);
+                if (metadata == model_resources_.end()) return event.kind;
                 ResourceRequest request{u.url, u.checksum,
-                    u.file_type == 0 ? pending_model_request_->dff_size : pending_model_request_->txd_size,
-                    u.file_type};
+                    metadata->second.expected_size, metadata->second.file_type,
+                    metadata->second.model_id, metadata->second.model_type};
                 request_resource(std::move(request));
             }
             SampObjectUpdate object;
@@ -471,26 +481,40 @@ public:
     bool request_resource(ResourceRequest request) {
         if (!resource_transport_ || request.url.empty() || request.url.size() > 2048) return false;
         std::lock_guard<std::mutex> lock(resource_mutex_);
-        if (!pending_urls_.insert(request.url).second) return false;
+        const auto request_key = request.url + "#" + std::to_string(request.checksum);
+        if (!pending_urls_.insert(request_key).second) return false;
         const auto generation = resource_generation_;
-        const auto url = request.url;
+        const auto model_id = request.model_id;
+        const auto model_type = request.model_type;
+        const auto file_type = request.file_type;
+        const auto expected_checksum = request.checksum;
+        const auto expected_size = request.expected_size;
         auto token = std::make_shared<std::uint64_t>(0);
-        const auto id = resource_transport_->fetch(std::move(request), [this,generation,url,token](ResourceResult result) {
+        const auto id = resource_transport_->fetch(std::move(request), [this,generation,request_key,token,model_id,model_type,file_type,expected_checksum,expected_size](ResourceResult result) {
             std::lock_guard<std::mutex> lock(resource_mutex_);
             if (generation != resource_generation_) return;
-            pending_urls_.erase(url);
+            pending_urls_.erase(request_key);
             pending_resources_.erase(*token);
-            if (result.ok) completed_resources_.push_back({*token, std::move(result)});
+            if (result.ok) completed_resources_.push_back({*token, std::move(result), model_id, model_type, file_type, expected_checksum, expected_size});
         });
         *token = id;
-        if (!id) pending_urls_.erase(url);
+        if (!id) pending_urls_.erase(request_key);
         else pending_resources_.insert(id);
         return id != 0;
     }
     std::deque<ResourceResult> take_resource_results() {
         std::deque<ResourceResult> out;
         std::lock_guard<std::mutex> lock(resource_mutex_);
-        while (!completed_resources_.empty()) { out.push_back(std::move(completed_resources_.front().result)); completed_resources_.pop_front(); }
+        while (!completed_resources_.empty()) {
+            auto item = std::move(completed_resources_.front());
+            if (item.expected_checksum && item.result.checksum == 0) item.result.checksum = item.expected_checksum;
+            if (item.expected_size && item.result.size == 0) item.result.size = item.expected_size;
+            item.result.model_id = item.model_id;
+            item.result.model_type = item.model_type;
+            item.result.file_type = item.file_type;
+            out.push_back(std::move(item.result));
+            completed_resources_.pop_front();
+        }
         return out;
     }
     // Verifies and atomically installs completed files on the gameplay thread.
@@ -510,22 +534,31 @@ public:
                 input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
                 if (!input || (result.checksum && resource_crc32(bytes.data(), bytes.size()) != result.checksum)) continue;
                 auto dst = std::filesystem::path(cache_dir) / source.filename();
-                if (pending_model_request_ && pending_model_request_->new_id > 0 &&
-                    (source.extension() == ".dff" || source.extension() == ".txd"))
-                    dst = std::filesystem::path(cache_dir) / (std::to_string(pending_model_request_->new_id) + source.extension().string());
-                if (pending_model_request_ && pending_model_request_->type == 1 && pending_model_request_->new_id > 0 &&
-                    (source.extension() == ".dff" || source.extension() == ".txd"))
-                    dst = std::filesystem::path(cache_dir) / (std::to_string(pending_model_request_->new_id) + source.extension().string());
+                if (result.model_id > 0 && (source.extension() == ".dff" || source.extension() == ".txd"))
+                    dst = std::filesystem::path(cache_dir) / (std::to_string(result.model_id) + source.extension().string());
                 const auto part = dst.string() + ".part";
                 std::filesystem::copy_file(source, part, std::filesystem::copy_options::overwrite_existing);
                 std::filesystem::rename(part, dst);
+                if (result.model_id > 0 && (source.extension() == ".dff" || source.extension() == ".txd"))
+                    activated_models_[result.model_id] = result.model_type;
+                if (result.model_id > 0 && (result.file_type == 0 || result.file_type == 1)) {
+                    auto& mask = model_file_mask_[result.model_id];
+                    mask = static_cast<std::uint8_t>(mask | (result.file_type == 0 ? 1u : 2u));
+                    if (mask == 3u) {
+                        // RPC 185 is sent only after both validated files have
+                        // reached the atomic cache.  This keeps the server's
+                        // model lifecycle authoritative and avoids advertising
+                        // partially installed models.
+                        (void)network_->send_model_download_completed();
+                    }
+                }
                 ++installed;
             } catch (const std::filesystem::filesystem_error&) { }
         }
-        if (pending_model_request_ && pending_model_request_->new_id > 0)
-            (void)load_cached_object_model(pending_model_request_->new_id, cache_dir);
-        if (pending_model_request_ && pending_model_request_->type == 1 && pending_model_request_->new_id > 0)
-            (void)load_cached_character(pending_model_request_->new_id, cache_dir);
+        for (const auto& [model,type] : activated_models_) {
+            if (type == 1) (void)load_cached_character(model, cache_dir);
+            else (void)load_cached_object_model(model, cache_dir);
+        }
         return installed;
     }
     bool load_cached_character(const std::string& cache_dir) {
@@ -548,7 +581,8 @@ public:
         } catch (const std::runtime_error&) { return false; }
     }
 private:
-    struct CompletedResource { std::uint64_t token; ResourceResult result; };
+    struct ModelResource { std::int32_t model_id; std::uint8_t model_type; std::uint8_t file_type; std::uint32_t expected_size; };
+    struct CompletedResource { std::uint64_t token; ResourceResult result; std::int32_t model_id=0; std::uint8_t model_type=0; std::uint8_t file_type=0; std::uint32_t expected_checksum=0; std::uint32_t expected_size=0; };
     void clear_samp_world() {
         dialog_.reset();
         textdraws_.clear();
@@ -561,6 +595,10 @@ private:
         files_.world().clear_network_vehicles();
         announced_vehicle_.reset();
         vehicle_health_.clear();
+        pending_model_request_.reset();
+        model_resources_.clear();
+        activated_models_.clear();
+        model_file_mask_.clear();
         next_foot_sync_ = {};
     }
     ResourceTransport* resource_transport_ = nullptr;
@@ -570,6 +608,9 @@ private:
     std::mutex resource_mutex_;
     std::deque<CompletedResource> completed_resources_;
     std::optional<SampModelRequest> pending_model_request_;
+    std::unordered_map<std::uint32_t, ModelResource> model_resources_;
+    std::map<std::int32_t, std::uint8_t> activated_models_;
+    std::map<std::int32_t, std::uint8_t> model_file_mask_;
     std::uint8_t local_health_ = 100, local_armour_ = 0;
     std::uint32_t local_money_ = 0;
     bool local_dead_ = false;
