@@ -1,5 +1,11 @@
 # Aura MP — interim Codex handoff
 
+## MTA session and resource work after `b96dcc2`
+
+The native transport interface now takes a nickname, a security callback and outgoing movement updates. Login and integrity approvals are both required. Denials close the session. After spawn, host tests cover movement on foot and in vehicles, input edges, restart and send failure. Lua 5.4.8 optionally executes a verified startup script in a fresh VM. See [MTA_HANDOFF.md](MTA_HANDOFF.md) for configuration, limits and the updated adapter contract.
+
+Debug and ASan/UBSan passed 16/16 each with Lua enabled, including an instrumented Lua library in the sanitizer build. The Lua-disabled session test and all four OpenSA tests passed. Flutter analysis reported no issues and 13/13 tests passed. The launcher still supports browsing only for MTA. Live joining, actual provider approvals, wire delivery and mobile runtime behavior remain unverified. No APK or IPA was built.
+
 ## Multi Theft Auto integration after `55a1660`
 
 The native host can inject an MTA adapter through `GameplaySession::start_mta`. The session verifies staged resources, applies local spawn and remote rosters to the shared world and cleans up on disconnect. See [MTA_HANDOFF.md](MTA_HANDOFF.md) for the event contract and live transport blockers. The launcher remains browser-only for MTA. The fixture-based integration passed both native test builds and the Flutter routing guard passed. No live server or mobile build was used.

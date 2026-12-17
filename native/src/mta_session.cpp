@@ -1,4 +1,6 @@
 #include "aura/mta_session.hpp"
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <mutex>
 #include <optional>
@@ -33,8 +35,10 @@ bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::s
     state_ = MtaState::connecting;
     bool connected = false;
     try {
-        connected = transport_->connect(host_, port_, [this, active](MtaTransport::Bytes bytes) {
+        connected = transport_->connect(host_, port_, nickname_, [this, active](MtaTransport::Bytes bytes) {
             if (!active.expired()) receive_challenge(std::move(bytes));
+        }, [this, active](MtaSecurityEvent event) {
+            if (!active.expired()) security_event(event);
         }, [this, active] {
             if (!active.expired()) finish(MtaState::disconnected, false);
         });
@@ -52,6 +56,7 @@ bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::s
 void MtaClientSession::receive_challenge(MtaTransport::Bytes challenge) {
     if (state_ != MtaState::connecting && state_ != MtaState::authenticating) return;
     state_ = MtaState::authenticating;
+    responded_ = login_accepted_ = integrity_accepted_ = false;
     if (challenge.empty() || challenge.size() > 4096) { finish(MtaState::failed); return; }
     try {
         auto response = authenticator_(challenge);
@@ -61,8 +66,16 @@ void MtaClientSession::receive_challenge(MtaTransport::Bytes challenge) {
     } catch (...) { finish(MtaState::failed); }
 }
 
-void MtaClientSession::authenticated() {
+void MtaClientSession::security_event(MtaSecurityEvent event) {
+    // A denial also invalidates a session that was previously admitted.
+    if (event == MtaSecurityEvent::login_denied || event == MtaSecurityEvent::integrity_denied) {
+        finish(MtaState::failed);
+        return;
+    }
     if (state_ != MtaState::authenticating || !responded_) return;
+    if (event == MtaSecurityEvent::login_accepted) login_accepted_ = true;
+    if (event == MtaSecurityEvent::integrity_accepted) integrity_accepted_ = true;
+    if (!login_accepted_ || !integrity_accepted_) return;
     state_ = MtaState::loading_resources;
     phase_start_ms_ = now_ms_;
 }
@@ -88,6 +101,7 @@ void MtaClientSession::resource_manifest(std::vector<MtaResourceManifest> resour
     }
     manifest_received_ = true;
     resources_ = std::move(resources);
+    script_started_.assign(resources_.size(), false);
     phase_start_ms_ = now_ms_;
     try { fetch_next(); } catch (...) { finish(MtaState::failed); }
 }
@@ -170,6 +184,38 @@ bool MtaClientSession::update_players(const std::vector<MtaPlayer>& roster) {
     return state_ == MtaState::spawned && players_ && players_->replace(roster);
 }
 
+bool MtaClientSession::send_movement(const MtaMovement& movement) {
+    if (state_ != MtaState::spawned) return false;
+    switch (movement.mode) {
+        case MtaMovement::Mode::on_foot:
+            if (movement.vehicle || movement.seat) return false;
+            break;
+        case MtaMovement::Mode::driver:
+            if (!movement.vehicle || movement.seat) return false;
+            break;
+        case MtaMovement::Mode::passenger:
+            if (!movement.vehicle || !movement.seat) return false;
+            break;
+        default: return false;
+    }
+    auto finite = [](double value) { return std::isfinite(value); };
+    if (!std::all_of(movement.position.begin(), movement.position.end(), finite) ||
+        !std::all_of(movement.velocity.begin(), movement.velocity.end(), finite) ||
+        !finite(movement.yaw) || !(std::abs(movement.strafe) <= 1) ||
+        !(std::abs(movement.forward) <= 1)) return false;
+    try {
+        if (transport_->send_movement(movement)) return state_ == MtaState::spawned;
+    } catch (...) { /* Treat transport errors as disconnects. */ }
+    if (attempt_) finish(MtaState::failed);
+    return false;
+}
+
+#ifndef AURA_MTA_LUA
+MtaScriptResult MtaClientSession::run_client_script(std::size_t) {
+    return {MtaScriptStatus::unavailable, {}};
+}
+#endif
+
 void MtaClientSession::finish(MtaState state, bool close) noexcept {
     const bool active = bool(attempt_);
     attempt_.reset();
@@ -182,6 +228,8 @@ void MtaClientSession::finish(MtaState state, bool close) noexcept {
     }
     if (active && close) transport_->close();
     verified_.clear();
+    script_started_.clear();
+    login_accepted_ = integrity_accepted_ = false;
     resources_.clear();
     manifest_received_ = responded_ = false;
     authenticator_ = {};

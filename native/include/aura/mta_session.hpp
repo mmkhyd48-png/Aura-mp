@@ -15,6 +15,13 @@ struct MtaResourceManifest {
     std::string name, checksum;
     std::uint32_t size = 0;
     std::string url;
+    bool client_script = false;
+};
+
+enum class MtaScriptStatus { unavailable, denied, failed, completed };
+struct MtaScriptResult {
+    MtaScriptStatus status;
+    std::vector<std::string> chat;
 };
 
 struct MtaPlayer {
@@ -34,16 +41,32 @@ public:
     virtual void clear() noexcept = 0;
 };
 
+// Engine units and radians. Only the platform transport encodes wire packets.
+struct MtaMovement {
+    enum class Mode { on_foot, driver, passenger };
+    Mode mode = Mode::on_foot;
+    std::uint32_t vehicle = 0;
+    std::uint8_t seat = 0;
+    std::array<double, 3> position{}, velocity{};
+    double yaw = 0, strafe = 0, forward = 0;
+    bool jump = false, sprint = false, crouch = false;
+};
+
+enum class MtaSecurityEvent { login_accepted, integrity_accepted, login_denied, integrity_denied };
+
 // The transport must serialize these callbacks on the session thread.
 // ResourceTransport completions may run on other threads.
 class MtaTransport {
 public:
     using Bytes = std::vector<std::uint8_t>;
     using Receive = std::function<void(Bytes)>;
+    using Security = std::function<void(MtaSecurityEvent)>;
     using Closed = std::function<void()>;
     virtual ~MtaTransport() = default;
-    virtual bool connect(const std::string& host, std::uint16_t port, Receive receive, Closed closed) = 0;
+    virtual bool connect(const std::string& host, std::uint16_t port, const std::string& nickname,
+                         Receive receive, Security security, Closed closed) = 0;
     virtual bool send(Bytes packet) = 0;
+    virtual bool send_movement(const MtaMovement& movement) = 0;
     virtual void close() noexcept = 0;
 };
 
@@ -62,7 +85,8 @@ public:
                Authenticator authenticator, std::uint64_t now_ms = 0);
     void receive_challenge(MtaTransport::Bytes challenge);
     void tick(std::uint64_t now_ms) noexcept;
-    void authenticated();
+    bool send_movement(const MtaMovement& movement);
+    MtaScriptResult run_client_script(std::size_t index);
     void resource_manifest(std::vector<MtaResourceManifest> resources);
     bool spawned() noexcept;
     bool spawned(const MtaPlayer& local);
@@ -75,6 +99,7 @@ public:
     const std::vector<MtaResourceManifest>& resources() const noexcept { return resources_; }
 private:
     struct Download;
+    void security_event(MtaSecurityEvent event);
     void fetch_next();
     void finish(MtaState state, bool close = true) noexcept;
     MtaTransport* transport_ = nullptr;
@@ -90,6 +115,8 @@ private:
     std::uint16_t port_ = 0;
     std::vector<MtaResourceManifest> resources_;
     std::vector<MtaTransport::Bytes> verified_;
+    std::vector<bool> script_started_;
+    bool login_accepted_ = false, integrity_accepted_ = false;
     bool manifest_received_ = false, responded_ = false;
     std::uint64_t now_ms_ = 0, phase_start_ms_ = 0;
 };

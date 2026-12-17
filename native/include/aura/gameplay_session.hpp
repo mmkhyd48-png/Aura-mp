@@ -124,9 +124,7 @@ public:
         if (suspended_) return;
         if (mta_) {
             mta_->session.tick(monotonic_ms());
-            const auto input = input_.consume();
-            if (elapsed > 0 && mta_->session.state() == MtaState::spawned)
-                files_.world().update(input, std::min(elapsed, 0.1));
+            mta_->update(input_.consume(), std::min(elapsed, 0.1));
             return;
         }
         finish_samp_connection();

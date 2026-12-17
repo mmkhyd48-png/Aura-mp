@@ -1,16 +1,32 @@
 # Aura MP — MTA transition handoff
 
-Multi Theft Auto (MTA) now has a native integration path from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. Live connections remain deferred. The project does not ship an MTA wire transport.
+Multi Theft Auto (MTA) has a native integration path from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. Joining a server is blocked by the missing transport and security providers.
 
 ## Host integration
 
 1. `GameplaySession::start_mta` takes a session transport, a resource transport, a content verifier and a challenge responder. The host owns the choice of compatible adapter. SA-MP and MTA cannot run together in one session.
-2. The transport delivers challenge bytes and close notifications on the session thread. After the adapter confirms authentication, it calls `authenticated()` and supplies an explicit decoded `resource_manifest()`, even when the list is empty. No wire packet numbers, checksum algorithm or URL construction are inferred.
-3. The adapter supplies trusted download URLs. Aura accepts up to 4,096 unique names and 64 MiB of nonempty payloads in aggregate. One fetch runs at a time. The completion reads the temporary file and checks actual size and content with the supplied verifier. The transport owns cleanup of that file. The session exposes bytes by manifest index only after all checks pass. It neither installs files nor executes scripts.
+2. `MtaTransport::connect` receives the nickname and callbacks for challenges, security decisions and closure on the session thread. The former `authenticated()` entry point is removed. After a challenge response the adapter must deliver both `login_accepted` and `integrity_accepted` for the current challenge. Another challenge clears previous decisions. Either denial closes the session even after spawn. The synthetic transport only models these decisions. A production adapter must obtain them from the actual providers.
+3. Supply a decoded `resource_manifest()` after both approvals, even when empty. The adapter supplies trusted download URLs. Aura accepts up to 4,096 unique names and 64 MiB of nonempty payloads in aggregate. One fetch runs at a time. The completion reads the temporary file and checks actual size and content with the supplied verifier. The transport owns cleanup of that file. The session exposes in-memory bytes by manifest index only after all checks pass.
 4. The host drives `GameplaySession::tick` on the session thread. Authentication has a 10-second deadline. Resource loading allows 30 seconds between progress events. Call `spawned(local)` after resource readiness and server spawn approval. Submit complete decoded rosters to `update_players` using engine coordinates, radians and normalized IDs. Aura handles interior and dimension filtering, interpolation and removal of absent players.
-5. Close, timeout and explicit disconnect detach outstanding callbacks and release session resources. Call `disconnect_mta()` before selecting a new backend. Any pointer obtained from `mta_session()` expires at teardown.
+5. After spawn, implement `MtaTransport::send_movement` to consume local position, estimated velocity, yaw in radians, controls and vehicle/seat state. Aura sends a fresh baseline on spawn and seat changes, then samples after at least 50 ms of simulated time. Long frames produce at most one update. The adapter owns encoding, delivery and server acknowledgments. A failed send closes the session.
+6. Close, timeout and explicit disconnect detach outstanding callbacks and release session resources. Call `disconnect_mta()` before selecting a new backend. Any pointer obtained from `mta_session()` expires at teardown.
 
 The `mta_session` CTest case exercises this path without sockets. CRC32 is a fixture choice only. The Flutter launcher keeps MTA browsing available and rejects attempts to route MTA gameplay through the SA-MP channel.
+
+## Optional Lua startup
+
+Configure with `-DAURA_MTA_LUA=ON` and Lua 5.4 development files. For a standalone [Lua 5.4.8](https://www.lua.org/ftp/) build set `LUA_SRC` to its compiled `src` directory and run from the repository root.
+
+```sh
+cmake -S native -B build/mta -DBUILD_TESTING=ON -DAURA_MTA_LUA=ON \
+  -DLUA_INCLUDE_DIR="$LUA_SRC" -DLUA_LIBRARY="$LUA_SRC/liblua.a"
+cmake --build build/mta --target mta_session_test
+ctest --test-dir build/mta -R mta_session --output-on-failure
+```
+
+The default build returns `unavailable`. With Lua enabled, the host must explicitly call `run_client_script(index)` on a verified entry marked `client_script`. Only run reviewed fixtures. A checksum alone cannot establish trust. Each entry gets one attempt per session. A fresh VM executes text and dispatches up to 16 handlers registered for `onClientResourceStart` on `resourceRoot`. The bindings include `source`, `localPlayer`, `getResourceName`, `getPlayerName` and `outputChatBox`. Successful execution returns up to 16 local messages of 256 bytes each. Errors discard all output.
+
+Limits are 64 KiB of source, 1 MiB of Lua allocations and a 50,000 instruction hook. No standard libraries or bytecode are enabled. The VM closes immediately after startup. Persistent event processing, full MTA Lua compatibility, device integration and security review for untrusted scripts remain open.
 
 ## Shared architecture
 
@@ -33,15 +49,17 @@ The Flutter launcher already models `Engine.mta`, queries MTA servers through `l
 1. UDP/TCP connection lifecycle, challenge/authentication and anti-cheat-required handshake.
 2. Reliable packet channels, sequence/ack handling and server disconnect reasons.
 3. Wire manifest decoding, approved download origin policy and persistent resource installation.
-4. Wire-level synchronization, outgoing local movement and non-player entities.
+4. Wire encoding and delivery of outgoing local movement, plus non-player entity synchronization.
 5. Chat, HUD, camera, interiors, vehicles and streamed objects.
-6. A sandboxed Lua runtime boundary for server-approved client scripts, with explicit capability limits and host lifecycle teardown.
+6. Persistent resource state, additional compatible Lua bindings and stop events after a trust and isolation review.
 
 The backend must never bypass authentication, anti-cheat or resource verification. Keep protocol parsing separate from gameplay presentation and add malformed-packet fixtures for every message.
 
 The native integration enforces 4 KiB challenge and response bounds. A compatible adapter must still supply actual authentication, handshake and event decoding before enabling mobile gameplay launch.
 
 ## Wire-compatibility escalation
+
+Upstream [CCore.cpp](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/core/CCore.cpp) loads a separate `netc` module and initializes its interface. [CNet.h](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/sdk/net/CNet.h) describes the contract. The workspace lacks a mobile-compatible implementation and authorized login and integrity providers. An authorized server fixture is also needed to verify join, denial, outgoing movement, resource behavior and reconnect.
 
 The pinned sparse tree exposes only the `CNet`/`NetBitStreamInterface` contracts (`Client/sdk/net/CNet.h`, `Shared/sdk/net/bitstream.h`, `Shared/sdk/net/Packets.h`, `Shared/sdk/net/rpc_enums.h`) and client serializers in `Client/mods/deathmatch/logic/CNetAPI.cpp`. It does not contain the concrete CNet implementation, RakNet library/build target, server handshake/auth counterpart, or platform socket/crypto glue. The upstream root is GPL-3.0. Attempted selective retrieval and generic RakNet substitution cannot provide verified MTA mobile compatibility. Viable escalation is explicit approval for a separate GPL backend with complete corresponding source, or an independently licensed MTA protocol/transport implementation plus authorized fixtures.
 
