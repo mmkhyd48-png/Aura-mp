@@ -1,20 +1,191 @@
 #include "aura/mta_session.hpp"
+#include <fstream>
+#include <mutex>
+#include <optional>
+#include <set>
 #include <utility>
 
 namespace aura {
-bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::string nickname, Authenticator authenticator) {
-    if (!transport_ || host.empty() || host.size() > 255 || port == 0 || nickname.empty() || nickname.size() > 24 || !authenticator) return false;
-    host_ = host; port_ = port; nickname_ = std::move(nickname); authenticator_ = std::move(authenticator); resources_.clear(); state_ = MtaState::connecting; deadline_ms_ = 10000;
-    if (!transport_->connect(host_, port_, [this](MtaTransport::Bytes packet) { receive_challenge(std::move(packet)); }, [this] { state_ = MtaState::disconnected; })) { state_ = MtaState::failed; return false; }
-    state_ = MtaState::authenticating; return true;
+struct MtaClientSession::Download {
+    std::mutex mutex;
+    std::optional<MtaTransport::Bytes> result;
+    std::uint64_t token = 0;
+};
+
+MtaClientSession::MtaClientSession(MtaTransport* transport, ResourceTransport* downloads,
+                                   Verifier verify, MtaPlayerSink* players)
+    : transport_(transport), downloads_(downloads), verify_(std::move(verify)), players_(players) {}
+
+MtaClientSession::~MtaClientSession() { disconnect(); }
+
+bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::string nickname,
+                             Authenticator authenticator, std::uint64_t now_ms) {
+    if (!transport_ || host.empty() || host.size() > 255 || !port || nickname.empty() ||
+        nickname.size() > 24 || !authenticator) return false;
+    disconnect();
+    host_ = host;
+    port_ = port;
+    nickname_ = std::move(nickname);
+    authenticator_ = std::move(authenticator);
+    now_ms_ = phase_start_ms_ = now_ms;
+    attempt_ = std::make_shared<Attempt>();
+    const std::weak_ptr<Attempt> active = attempt_;
+    state_ = MtaState::connecting;
+    bool connected = false;
+    try {
+        connected = transport_->connect(host_, port_, [this, active](MtaTransport::Bytes bytes) {
+            if (!active.expired()) receive_challenge(std::move(bytes));
+        }, [this, active] {
+            if (!active.expired()) finish(MtaState::disconnected, false);
+        });
+    } catch (...) {
+        if (!active.expired()) finish(MtaState::failed);
+        return false;
+    }
+    // The adapter may deliver a challenge or a close synchronously in connect.
+    if (active.expired()) return false;
+    if (!connected) { finish(MtaState::failed); return false; }
+    if (state_ == MtaState::connecting) state_ = MtaState::authenticating;
+    return true;
 }
+
 void MtaClientSession::receive_challenge(MtaTransport::Bytes challenge) {
-    if (state_ != MtaState::authenticating || challenge.empty() || challenge.size() > 4096) { state_ = MtaState::failed; return; }
-    const auto response = authenticator_(challenge);
-    if (response.empty() || response.size() > 4096 || !transport_->send(response)) state_ = MtaState::failed;
+    if (state_ != MtaState::connecting && state_ != MtaState::authenticating) return;
+    state_ = MtaState::authenticating;
+    if (challenge.empty() || challenge.size() > 4096) { finish(MtaState::failed); return; }
+    try {
+        auto response = authenticator_(challenge);
+        if (response.empty() || response.size() > 4096) { finish(MtaState::failed); return; }
+        responded_ = true;
+        if (!transport_->send(std::move(response)) && attempt_) finish(MtaState::failed);
+    } catch (...) { finish(MtaState::failed); }
 }
-void MtaClientSession::authenticated() { if (state_ == MtaState::authenticating) { state_ = MtaState::loading_resources; deadline_ms_ = 30000; } }
-void MtaClientSession::resource_manifest(std::vector<MtaResourceManifest> resources) { if (state_ != MtaState::loading_resources) return; if (resources.size() > 4096) { state_ = MtaState::failed; return; } resources_ = std::move(resources); }
-void MtaClientSession::tick(std::uint64_t now_ms) noexcept { if ((state_ == MtaState::authenticating || state_ == MtaState::loading_resources) && now_ms >= deadline_ms_) { if (transport_) transport_->close(); state_ = MtaState::failed; resources_.clear(); } }
-void MtaClientSession::disconnect() noexcept { if (transport_) transport_->close(); resources_.clear(); deadline_ms_ = 0; state_ = MtaState::disconnected; }
+
+void MtaClientSession::authenticated() {
+    if (state_ != MtaState::authenticating || !responded_) return;
+    state_ = MtaState::loading_resources;
+    phase_start_ms_ = now_ms_;
+}
+
+void MtaClientSession::resource_manifest(std::vector<MtaResourceManifest> resources) {
+    if (state_ != MtaState::loading_resources) return;
+    if (manifest_received_ || resources.size() > 4096 || (!resources.empty() && (!downloads_ || !verify_))) {
+        finish(MtaState::failed);
+        return;
+    }
+    // Aura host limits, independent of the eventual network encoding.
+    constexpr std::uint64_t budget = 64u * 1024u * 1024u;
+    std::uint64_t total = 0;
+    std::set<std::string> names;
+    for (const auto& item : resources) {
+        total += item.size;
+        if (!item.size || total > budget || item.name.empty() || item.name.size() > 255 ||
+            item.checksum.empty() || item.checksum.size() > 256 || item.url.empty() ||
+            item.url.size() > 2048 || !names.insert(item.name).second) {
+            finish(MtaState::failed);
+            return;
+        }
+    }
+    manifest_received_ = true;
+    resources_ = std::move(resources);
+    phase_start_ms_ = now_ms_;
+    try { fetch_next(); } catch (...) { finish(MtaState::failed); }
+}
+
+// ResourceTransport owns its temporary file. Consume it in the completion and
+// publish only verified bytes to the session thread.
+static MtaTransport::Bytes verified_bytes(const ResourceResult& result, const MtaResourceManifest& item,
+                                          const MtaClientSession::Verifier& verify) {
+    if (!result.ok || result.path.empty()) return {};
+    std::ifstream in(result.path, std::ios::binary | std::ios::ate);
+    if (!in || in.tellg() != std::streamoff(item.size)) return {};
+    in.seekg(0);
+    MtaTransport::Bytes bytes(item.size);
+    if (!in.read(reinterpret_cast<char*>(bytes.data()), item.size) || !verify(item, bytes)) return {};
+    return bytes;
+}
+
+void MtaClientSession::fetch_next() {
+    if (resources_ready()) return;
+    const auto& item = resources_[verified_.size()];
+    auto job = std::make_shared<Download>();
+    pending_ = job;
+    const std::weak_ptr<Download> weak = job;
+    job->token = downloads_->fetch({item.url, 0, item.size}, [weak, item, verify = verify_](ResourceResult result) {
+        auto pending = weak.lock();
+        if (!pending) return;
+        MtaTransport::Bytes bytes;
+        try { bytes = verified_bytes(result, item, verify); } catch (...) { bytes.clear(); }
+        std::lock_guard<std::mutex> lock(pending->mutex);
+        if (!pending->result) pending->result = std::move(bytes);
+    });
+    if (pending_ != job) {
+        if (job->token) downloads_->cancel(job->token);
+    } else if (!job->token) finish(MtaState::failed);
+}
+
+void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
+    if (now_ms < now_ms_) return;
+    now_ms_ = now_ms;
+    const auto elapsed = now_ms_ - phase_start_ms_;
+    if ((state_ == MtaState::authenticating && elapsed >= 10000) ||
+        (state_ == MtaState::loading_resources && elapsed >= 30000)) {
+        finish(MtaState::failed);
+        return;
+    }
+    if (!pending_) return;
+    MtaTransport::Bytes bytes;
+    {
+        std::lock_guard<std::mutex> lock(pending_->mutex);
+        if (!pending_->result) return;
+        bytes = std::move(*pending_->result);
+    }
+    pending_.reset();
+    if (bytes.empty()) { finish(MtaState::failed); return; }
+    try {
+        verified_.push_back(std::move(bytes));
+        phase_start_ms_ = now_ms_;
+        fetch_next();
+    } catch (...) { finish(MtaState::failed); }
+}
+
+const MtaTransport::Bytes* MtaClientSession::resource(std::size_t index) const noexcept {
+    return resources_ready() && index < verified_.size() ? &verified_[index] : nullptr;
+}
+
+bool MtaClientSession::spawned() noexcept {
+    if (players_ || state_ != MtaState::loading_resources || !resources_ready()) return false;
+    state_ = MtaState::spawned;
+    return true;
+}
+
+bool MtaClientSession::spawned(const MtaPlayer& local) {
+    if (!players_ || state_ != MtaState::loading_resources || !resources_ready() ||
+        !players_->spawn(local)) return false;
+    state_ = MtaState::spawned;
+    return true;
+}
+
+bool MtaClientSession::update_players(const std::vector<MtaPlayer>& roster) {
+    return state_ == MtaState::spawned && players_ && players_->replace(roster);
+}
+
+void MtaClientSession::finish(MtaState state, bool close) noexcept {
+    const bool active = bool(attempt_);
+    attempt_.reset();
+    if (state_ == MtaState::spawned && players_) players_->clear();
+    state_ = state;
+    const auto token = pending_ ? pending_->token : 0;
+    pending_.reset();
+    if (token) {
+        try { downloads_->cancel(token); } catch (...) { /* late callbacks already detached */ }
+    }
+    if (active && close) transport_->close();
+    verified_.clear();
+    resources_.clear();
+    manifest_received_ = responded_ = false;
+    authenticator_ = {};
+}
+
+void MtaClientSession::disconnect() noexcept { finish(MtaState::disconnected); }
 }

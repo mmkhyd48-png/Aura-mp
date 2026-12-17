@@ -1,16 +1,41 @@
 #pragma once
+#include "aura/resource_transport.hpp"
+#include <array>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
-#include <cstdint>
 
 namespace aura {
 enum class MtaState : std::uint8_t { disconnected, connecting, authenticating, loading_resources, spawned, failed };
-struct MtaResourceManifest { std::string name, checksum; std::uint32_t size = 0; };
+// Decoded adapter data, not a wire layout. The adapter supplies the download
+// URL and digest algorithm. Resource names are never used as filesystem paths.
+struct MtaResourceManifest {
+    std::string name, checksum;
+    std::uint32_t size = 0;
+    std::string url;
+};
 
-// Protocol-neutral boundary. MTA wire framing/authentication stays in this
-// adapter until an independently licensed, pinned specification is available.
+struct MtaPlayer {
+    std::uint16_t id;
+    std::array<double, 3> position;
+    float yaw_radians;
+    std::uint32_t model;
+    std::uint8_t interior;
+    std::uint16_t dimension;
+};
+
+class MtaPlayerSink {
+public:
+    virtual ~MtaPlayerSink() = default;
+    virtual bool spawn(const MtaPlayer& local) = 0;
+    virtual bool replace(const std::vector<MtaPlayer>& roster) = 0;
+    virtual void clear() noexcept = 0;
+};
+
+// The transport must serialize these callbacks on the session thread.
+// ResourceTransport completions may run on other threads.
 class MtaTransport {
 public:
     using Bytes = std::vector<std::uint8_t>;
@@ -25,24 +50,47 @@ public:
 class MtaClientSession {
 public:
     using Authenticator = std::function<MtaTransport::Bytes(const MtaTransport::Bytes&)>;
-    explicit MtaClientSession(MtaTransport* transport = nullptr) : transport_(transport) {}
-    bool start(const std::string& host, std::uint16_t port, std::string nickname, Authenticator authenticator);
+    // Runs on the resource completion thread. Capture owned data only.
+    using Verifier = std::function<bool(const MtaResourceManifest&, const MtaTransport::Bytes&)>;
+    // Borrowed adapters must outlive the session.
+    explicit MtaClientSession(MtaTransport* transport = nullptr, ResourceTransport* downloads = nullptr,
+                              Verifier verify = {}, MtaPlayerSink* players = nullptr);
+    ~MtaClientSession();
+    MtaClientSession(const MtaClientSession&) = delete;
+    MtaClientSession& operator=(const MtaClientSession&) = delete;
+    bool start(const std::string& host, std::uint16_t port, std::string nickname,
+               Authenticator authenticator, std::uint64_t now_ms = 0);
     void receive_challenge(MtaTransport::Bytes challenge);
     void tick(std::uint64_t now_ms) noexcept;
     void authenticated();
     void resource_manifest(std::vector<MtaResourceManifest> resources);
-    void spawned() noexcept { if (state_ == MtaState::loading_resources || state_ == MtaState::authenticating) state_ = MtaState::spawned; }
+    bool spawned() noexcept;
+    bool spawned(const MtaPlayer& local);
+    bool update_players(const std::vector<MtaPlayer>& roster);
+    bool resources_ready() const noexcept { return manifest_received_ && verified_.size() == resources_.size(); }
+    const MtaTransport::Bytes* resource(std::size_t index) const noexcept;
     void disconnect() noexcept;
     MtaState state() const noexcept { return state_; }
     const std::string& nickname() const noexcept { return nickname_; }
     const std::vector<MtaResourceManifest>& resources() const noexcept { return resources_; }
 private:
+    struct Download;
+    void fetch_next();
+    void finish(MtaState state, bool close = true) noexcept;
     MtaTransport* transport_ = nullptr;
+    ResourceTransport* downloads_;
+    Verifier verify_;
+    MtaPlayerSink* players_;
+    struct Attempt {};
+    std::shared_ptr<Attempt> attempt_;
+    std::shared_ptr<Download> pending_;
     Authenticator authenticator_;
     MtaState state_ = MtaState::disconnected;
     std::string host_, nickname_;
     std::uint16_t port_ = 0;
     std::vector<MtaResourceManifest> resources_;
-    std::uint64_t deadline_ms_ = 0;
+    std::vector<MtaTransport::Bytes> verified_;
+    bool manifest_received_ = false, responded_ = false;
+    std::uint64_t now_ms_ = 0, phase_start_ms_ = 0;
 };
 }

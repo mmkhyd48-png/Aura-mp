@@ -20,13 +20,18 @@ class LaunchService {
     }
   }
 
-  Future<void> online(Server server, String nickname, String directory) =>
-      _client.invokeMethod<void>('playServer', {
-        'host': server.host,
-        'port': server.port,
-        'nickname': nickname,
-        'gameDir': directory,
-      });
+  Future<void> online(Server server, String nickname, String directory) async {
+    // The existing native playServer method always opens the SA-MP client.
+    if (server.engine == Engine.mta) {
+      throw UnsupportedError('MTA gameplay transport is unavailable.');
+    }
+    await _client.invokeMethod<void>('playServer', {
+      'host': server.host,
+      'port': server.port,
+      'nickname': nickname,
+      'gameDir': directory,
+    });
+  }
 
   Future<bool> offline() async => Platform.isAndroid && await _invoke('gta');
 

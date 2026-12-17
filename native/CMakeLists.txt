@@ -110,7 +110,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(samp_live_test tests/samp_live_test.cpp)
     target_link_libraries(samp_live_test PRIVATE aura_network)
     add_executable(mta_session_test tests/mta_session_test.cpp)
-    target_link_libraries(mta_session_test PRIVATE aura_network)
+    target_link_libraries(mta_session_test PRIVATE aura_network aura_world aura_opensa_audio)
     add_test(NAME mta_session COMMAND mta_session_test)
 
     add_executable(gameplay_test tests/gameplay_test.cpp)

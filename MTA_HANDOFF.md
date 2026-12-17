@@ -1,6 +1,16 @@
 # Aura MP — MTA transition handoff
 
-Status: MTA connectivity is explicitly deferred while the shared engine is stabilized. The existing native session milestone remains transport-fixture-only; no MTA authentication or wire implementation is being changed in this phase.
+Multi Theft Auto (MTA) now has a native integration path from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. Live connections remain deferred. The project does not ship an MTA wire transport.
+
+## Host integration
+
+1. `GameplaySession::start_mta` takes a session transport, a resource transport, a content verifier and a challenge responder. The host owns the choice of compatible adapter. SA-MP and MTA cannot run together in one session.
+2. The transport delivers challenge bytes and close notifications on the session thread. After the adapter confirms authentication, it calls `authenticated()` and supplies an explicit decoded `resource_manifest()`, even when the list is empty. No wire packet numbers, checksum algorithm or URL construction are inferred.
+3. The adapter supplies trusted download URLs. Aura accepts up to 4,096 unique names and 64 MiB of nonempty payloads in aggregate. One fetch runs at a time. The completion reads the temporary file and checks actual size and content with the supplied verifier. The transport owns cleanup of that file. The session exposes bytes by manifest index only after all checks pass. It neither installs files nor executes scripts.
+4. The host drives `GameplaySession::tick` on the session thread. Authentication has a 10-second deadline. Resource loading allows 30 seconds between progress events. Call `spawned(local)` after resource readiness and server spawn approval. Submit complete decoded rosters to `update_players` using engine coordinates, radians and normalized IDs. Aura handles interior and dimension filtering, interpolation and removal of absent players.
+5. Close, timeout and explicit disconnect detach outstanding callbacks and release session resources. Call `disconnect_mta()` before selecting a new backend. Any pointer obtained from `mta_session()` expires at teardown.
+
+The `mta_session` CTest case exercises this path without sockets. CRC32 is a fixture choice only. The Flutter launcher keeps MTA browsing available and rejects attempts to route MTA gameplay through the SA-MP channel.
 
 ## Shared architecture
 
@@ -22,14 +32,14 @@ The Flutter launcher already models `Engine.mta`, queries MTA servers through `l
 
 1. UDP/TCP connection lifecycle, challenge/authentication and anti-cheat-required handshake.
 2. Reliable packet channels, sequence/ack handling and server disconnect reasons.
-3. Resource manifest/download/verification using `ResourceTransport` and the existing atomic cache.
-4. Server-authoritative player/entity synchronization mapped into `GameplayWorld` adapters.
+3. Wire manifest decoding, approved download origin policy and persistent resource installation.
+4. Wire-level synchronization, outgoing local movement and non-player entities.
 5. Chat, HUD, camera, interiors, vehicles and streamed objects.
 6. A sandboxed Lua runtime boundary for server-approved client scripts, with explicit capability limits and host lifecycle teardown.
 
 The backend must never bypass authentication, anti-cheat or resource verification. Keep protocol parsing separate from gameplay presentation and add malformed-packet fixtures for every message.
 
-The current implementation is synthetic/transport-fixture tested only. It enforces 4 KiB challenge/response bounds, authentication/resource deadlines, timeout failure and restart-safe transport cleanup. It is not yet wired to Flutter launch or `GameplaySession`, and it has not been verified against an MTA server.
+The native integration enforces 4 KiB challenge and response bounds. A compatible adapter must still supply actual authentication, handshake and event decoding before enabling mobile gameplay launch.
 
 ## Wire-compatibility escalation
 
@@ -54,4 +64,4 @@ Desktop-only MTA dependencies commonly include Win32/D3D9, DirectInput, Windows 
 - Compressed ApplyPlayerAnimation RPC 86 and 3D text-label strings remain deferred until a complete compatible decoder/fixture is available.
 - Exact HAnim attachment placement is a safe actor-origin fallback when no validated bone binding exists.
 - Vehicle component visibility, paintjob texture mapping and siren PCM identifiers remain asset-dependent.
-- MTA gameplay is not yet implemented; the Flutter MTA path remains query/browser-only.
+- MTA live gameplay remains unavailable. Flutter supports MTA queries and browsing.

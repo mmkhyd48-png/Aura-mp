@@ -16,9 +16,10 @@ The audio changes build on `a3e3102` and its documentation follow-up `5817f42` o
 | Shared radio and effects output | Partially implemented | `GameplaySession` exposes separate interleaved radio and mono effects reads. The iOS source node pulls only mixed effects. | Combine different channel counts and rates at a requested output format and verify simultaneous playback with synthetic tones before testing hardware. |
 | Resource transport | Implemented and host-tested | Deterministic transfer tests cover Range resume, invalid ranges, cancellation, retries, checksum failure and concurrent isolation. | Validate platform filesystem permissions and real server/CDN behavior. |
 | World/resource cache | Implemented and host-tested | Decoded-byte budget includes retained assets; bounded resident/cache eviction and generation-based interrupted-load cleanup are covered in native fixtures. | Profile allocator overhead and eviction quality on target devices. |
-| Flutter launcher/UI | Implemented and host-tested | `flutter analyze` and 12 widget tests pass, including loading/error/recovery and transfer states. | Run on Android/iOS devices for accessibility, safe areas, lifecycle and input behavior. |
+| Flutter launcher/UI | Implemented and host-tested | Analysis is clean and 13 Flutter tests pass, including the guard against routing MTA to the SA-MP channel. | Run on Android/iOS devices for accessibility, safe areas, lifecycle and input behavior. |
 | SA-MP protocol/session | Partially implemented | Host codecs and state integration are tested; multiplayer connectivity remains intentionally deferred. | Authorized-server interoperability and network timing verification. |
-| MTA backend | Missing functionality | Session boundary/state machine exists, but authoritative gameplay framing/authentication/resource transport is not implemented. | Obtain compatible protocol/licensing inputs and implement against an authorized fixture. |
+| Multi Theft Auto (MTA) native integration | Partially implemented | `mta_session` exercises `GameplaySession` with synthetic transports, verified resource staging, local spawn, dimension and interior filtering, remote player interpolation, timeout, restart and disconnect. | Implement persistent installation and additional decoded entity types. Verify mobile host lifecycle. |
+| MTA live gameplay | Missing functionality | No live transport or mobile gameplay launch. The fixture supplies authentication decisions, normalized rosters and the verifier. | Require compatible transport, handshake, anti-cheat integration, wire event decoding, outgoing sync and authorized server verification before enabling live play. |
 | Android/iOS native rendering | Blocked by platform tooling; requires physical-device verification | Linux host cannot compile/run UIKit/Metal or Android GPU paths. | macOS/Xcode, Android SDK/device, GPU captures and lifecycle testing. |
 | APK/IPA compilation | Blocked by platform tooling | Explicitly deferred; no paid CI or hosted build services used. | Target platform toolchains and signing configuration. |
 
@@ -26,7 +27,7 @@ The audio changes build on `a3e3102` and its documentation follow-up `5817f42` o
 
 - Native Debug and ASan/UBSan each passed 16/16 CTest cases with the optional tone. The default suite has 15 cases.
 - All four OpenSA Makefile tests passed. The mixer case also runs under CTest.
-- Previous Flutter evidence at `a3e3102` was a clean analysis and 12 passing tests. This native audio change did not touch Flutter.
+- Flutter analysis was clean and 13/13 tests passed during the MTA integration pass.
 
 To reproduce the optional track case from the repository root with FFmpeg, libvorbis and CMake available, use a fresh build directory.
 

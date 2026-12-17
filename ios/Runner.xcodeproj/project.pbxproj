@@ -31,6 +31,7 @@
 		A0A240000000000000000011 = {isa = PBXBuildFile; fileRef = A0A230000000000000000011; };
 		A0A240000000000000000012 = {isa = PBXBuildFile; fileRef = A0A230000000000000000012; };
 		A0A240000000000000000013 = {isa = PBXBuildFile; fileRef = A0A230000000000000000013; };
+		A0A2400000000000000000A0 = {isa = PBXBuildFile; fileRef = A0A2300000000000000000A0; };
 		A0A240000000000000000014 = {isa = PBXBuildFile; fileRef = A0A230000000000000000014; };
 		A0A240000000000000000015 = {isa = PBXBuildFile; fileRef = A0A230000000000000000015; };
 		A0A240000000000000000016 = {isa = PBXBuildFile; fileRef = A0A230000000000000000016; };
@@ -103,6 +104,7 @@
 		A0A230000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/IfpAnim.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_connection.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_session.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A2300000000000000000A0 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/mta_session.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_foot_sync.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/asset_discovery.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000016 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/environment.cpp"; sourceTree = SOURCE_ROOT; };
@@ -192,6 +194,7 @@
 				A0A230000000000000000011,
 				A0A230000000000000000012,
 				A0A230000000000000000013,
+				A0A2300000000000000000A0,
 				A0A230000000000000000014,
 				A0A230000000000000000015,
 				A0A230000000000000000016,
@@ -380,6 +383,7 @@
 				A0A240000000000000000011,
 				A0A240000000000000000012,
 				A0A240000000000000000013,
+				A0A2400000000000000000A0,
 				A0A240000000000000000014,
 				A0A240000000000000000015,
 				A0A240000000000000000016,

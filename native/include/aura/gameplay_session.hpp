@@ -2,6 +2,7 @@
 #include "aura/gameplay_files.hpp"
 #include "aura/mobile_input.hpp"
 #include "aura/samp_session.hpp"
+#include "aura/mta_gameplay.hpp"
 #include "aura/audio_playback.hpp"
 #include "aura/resource_transport.hpp"
 #include "aura/diagnostics.hpp"
@@ -121,6 +122,13 @@ public:
         if(!std::isfinite(elapsed)||elapsed<0)
             throw std::runtime_error("Invalid frame interval");
         if (suspended_) return;
+        if (mta_) {
+            mta_->session.tick(monotonic_ms());
+            const auto input = input_.consume();
+            if (elapsed > 0 && mta_->session.state() == MtaState::spawned)
+                files_.world().update(input, std::min(elapsed, 0.1));
+            return;
+        }
         finish_samp_connection();
         if(elapsed==0)return;
         // Drop excessive elapsed time after suspension rather than simulating
@@ -240,12 +248,29 @@ public:
                                           spawn.yaw * radians_per_degree, spawn.skin, spawn.custom_skin);
     }
     void remove_remote_player(std::uint16_t id) { files_.world().remove_remote_player(id); }
+    // Host-injected MTA adapter. No fallback to the SA-MP transport.
+    bool start_mta(std::shared_ptr<MtaTransport> transport, std::shared_ptr<ResourceTransport> downloads,
+                   MtaClientSession::Verifier verify, const std::string& host, std::uint16_t port,
+                   std::string nickname, MtaClientSession::Authenticator authenticate) {
+        if (mta_ || pending_samp_.valid() || network_->state() != SampConnectionState::disconnected)
+            return false;
+        mta_ = std::make_unique<MtaGameplay>(files_.world(), std::move(transport),
+                                            std::move(downloads), std::move(verify));
+        if (mta_->session.start(host, port, std::move(nickname), std::move(authenticate), monotonic_ms()))
+            return true;
+        mta_.reset();
+        return false;
+    }
+    MtaClientSession* mta_session() noexcept { return mta_ ? &mta_->session : nullptr; }
+    void disconnect_mta() noexcept { mta_.reset(); input_.reset(); }
     bool connect_samp(const SampEndpoint& endpoint, const char* nickname,
                      std::uint32_t challenge, std::uint32_t timeout_ms = 2000) {
+        if (mta_) return false;
         disconnect_samp();
         return network_->connect(endpoint, nickname, challenge, timeout_ms);
     }
     bool start_samp(SampEndpoint endpoint, std::string nickname, std::uint32_t challenge = 0) {
+        if (mta_) return false;
         finish_samp_connection();
         if (pending_samp_.valid()) return false;
         disconnect_samp();
@@ -489,6 +514,7 @@ public:
         return event.kind;
     }
     void disconnect_samp() noexcept {
+        if (mta_) return;
         cancel_resource_downloads();
         network_->disconnect();
         connecting_ = false;
@@ -731,7 +757,12 @@ private:
         connecting_ = false;
     }
 
+    static std::uint64_t monotonic_ms() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
     GameplayFiles files_;
+    std::unique_ptr<MtaGameplay> mta_;
     MobileInput input_;
     std::unique_ptr<SampClientSession> network_ = std::make_unique<SampClientSession>();
     std::future<std::unique_ptr<SampClientSession>> pending_samp_;

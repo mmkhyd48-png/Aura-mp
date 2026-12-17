@@ -6,6 +6,27 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('MTA selection never enters the SA-MP platform channel', () async {
+    const channel = MethodChannel('com.auramp.launcher/client');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await expectLater(
+      LaunchService().online(
+        const Server('Test', '127.0.0.1', 22003, Engine.mta),
+        'Aura_Test',
+        '/synthetic',
+      ),
+      throwsUnsupportedError,
+    );
+    expect(calls, isEmpty);
+  });
+
   test(
     'server selection sends native gameplay the imported folder and endpoint',
     () async {

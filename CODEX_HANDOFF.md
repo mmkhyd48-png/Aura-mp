@@ -1,5 +1,9 @@
 # Aura MP — interim Codex handoff
 
+## Multi Theft Auto integration after `55a1660`
+
+The native host can inject an MTA adapter through `GameplaySession::start_mta`. The session verifies staged resources, applies local spawn and remote rosters to the shared world and cleans up on disconnect. See [MTA_HANDOFF.md](MTA_HANDOFF.md) for the event contract and live transport blockers. The launcher remains browser-only for MTA. The fixture-based integration passed both native test builds and the Flutter routing guard passed. No live server or mobile build was used.
+
 ## Engine stability pass — 2026-12-16
 - Fixed `AudioMixer` engine-voice lifecycle handling. Empty engine clips no longer reach a zero-length modulo operation, changing engine clips reset their cursor, and `clear()` releases the engine reference and cursor.
 - Fixed skeletal locomotion crossfades to account for quaternion hemisphere signs before normalized interpolation, avoiding long-path rotations during transitions. The existing synthetic animation fixture and all native suites pass.
