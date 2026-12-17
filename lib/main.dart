@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -126,7 +128,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   final serverSearch = TextEditingController();
   final settingsSearch = TextEditingController();
   final direct = TextEditingController();
-  late final TextEditingController nickname, manifest;
+  late final TextEditingController nickname, manifest, vacPackage;
   late final Timer timer;
   int screen = 0;
   int fileTab = 0;
@@ -151,6 +153,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     nickname = TextEditingController(text: config.string('nickname'));
     manifest = TextEditingController(text: config.string('manifest'));
+    vacPackage = TextEditingController(text: config.string('vacPackage'));
     unawaited(_initializeStorage());
     unawaited(refreshServers());
     timer = Timer.periodic(
@@ -199,6 +202,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       direct,
       nickname,
       manifest,
+      vacPackage,
     ]) {
       controller.dispose();
     }
@@ -257,6 +261,30 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   Future<void> connect(Server server) async {
+    if (server.requiresVac) {
+      if (openingGame || picking) return;
+      const requirement =
+          'This server requires the official VAC-enabled Valrise client.';
+      if (defaultTargetPlatform != TargetPlatform.android) {
+        toast(requirement);
+        return;
+      }
+      setState(() => openingGame = true);
+      try {
+        final available = await launcher.hasValriseClient(
+          vacPackage.text.trim(),
+        );
+        toast(switch (available) {
+          true => 'Configured app detected. Aura MP does not support VAC.',
+          false =>
+            '$requirement Check its installation and package ID in Settings.',
+          null => '$requirement Could not check the configured app.',
+        });
+      } finally {
+        if (mounted) setState(() => openingGame = false);
+      }
+      return;
+    }
     if (server.engine == Engine.mta) {
       await sheet<void>(MtaConnection(server));
       return;
@@ -393,7 +421,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       borderRadius: BorderRadius.circular(14),
     ),
     padding: padding,
-    child: child,
+    // Keep tile feedback above the card's opaque decoration.
+    child: Material(type: MaterialType.transparency, child: child),
   );
 
   Widget badge(String label, Color color, {bool dot = false}) => Container(
@@ -668,9 +697,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              server.name,
-              style: const TextStyle(
+            serverTitle(
+              server,
+              const TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w900,
                 letterSpacing: -.6,
@@ -821,6 +850,27 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     ),
   );
 
+  Widget serverTitle(Server server, TextStyle style, {bool singleLine = false}) {
+    final name = Text(
+      server.name,
+      maxLines: singleLine ? 1 : null,
+      overflow: singleLine ? TextOverflow.ellipsis : null,
+      style: style,
+    );
+    if (!server.requiresVac) return name;
+    return Row(
+      children: [
+        Flexible(child: name),
+        const SizedBox(width: 8),
+        Semantics(
+          label: 'Valrise Anti-Cheat required',
+          excludeSemantics: true,
+          child: badge('VAC', muted),
+        ),
+      ],
+    );
+  }
+
   Widget serverTile(Server server) {
     final live = statuses[server.id];
     final saved = favorites.contains(server.id);
@@ -842,11 +892,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               size: 20,
             ),
           ),
-          title: Text(
-            server.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+          title: serverTitle(
+            server,
+            const TextStyle(fontWeight: FontWeight.w700),
+            singleLine: true,
           ),
           subtitle: Text(
             '${server.engine.label}  ·  ${live == null ? (statuses.containsKey(server.id) ? 'No response' : 'Querying…') : '${live.players}/${live.capacity}  ·  ${live.ping} ms'}',
@@ -985,9 +1034,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                server.name,
-                style: const TextStyle(
+              serverTitle(
+                server,
+                const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1593,6 +1642,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   Widget settings() {
     final term = settingsSearch.text.trim().toLowerCase();
     bool show(String words) => words.toLowerCase().contains(term);
+    final android = defaultTargetPlatform == TargetPlatform.android;
     final version = config.string('version', '0.3.7');
     const versions = ['0.3.7', '0.3.7-R5', '0.3.DL', 'MTA 1.6'];
     final sections = <(String, String, Widget)>[
@@ -1626,7 +1676,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ),
       (
         'Multiplayer',
-        'Client version Package Manifest URL Refresh',
+        android
+            ? 'Client version Package Manifest URL Refresh Official VAC Client Package ID Valrise'
+            : 'Client version Package Manifest URL Refresh',
         card(
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1656,6 +1708,31 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                 'The installed client controls its actual protocol version.',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
+              if (android) ...[
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: vacPackage,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength: 255,
+                  decoration: const InputDecoration(
+                    labelText: 'Official VAC Client Package ID',
+                    helperText:
+                        'Checks app availability only. Aura cannot verify VAC.',
+                    helperMaxLines: 2,
+                    counterText: '',
+                  ),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) {
+                    final id = value?.trim() ?? '';
+                    return id.isEmpty || LaunchService.validPackageId(id)
+                        ? null
+                        : 'Enter an Android package ID.';
+                  },
+                  onChanged: (value) =>
+                      unawaited(config.set('vacPackage', value.trim())),
+                ),
+              ],
               const SizedBox(height: 14),
               TextField(
                 controller: manifest,
@@ -1793,6 +1870,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (!mounted) return;
     nickname.clear();
     manifest.clear();
+    vacPackage.clear();
     widget.onTheme();
     await refreshManifest(showMessage: false);
     toast('Defaults restored.');

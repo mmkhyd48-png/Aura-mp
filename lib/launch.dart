@@ -6,6 +6,23 @@ import 'config.dart';
 
 class LaunchService {
   static const _client = MethodChannel('com.auramp.launcher/client');
+  static final _packageId = RegExp(r'^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$');
+
+  static bool validPackageId(String value) =>
+      value.length <= 255 && _packageId.hasMatch(value);
+
+  // A launch intent only tells us whether Android can find a launcher
+  // activity. It cannot establish that VAC is enabled or authorize a join.
+  Future<bool?> hasValriseClient(String packageId) async {
+    if (!validPackageId(packageId)) return false;
+    try {
+      return await _client.invokeMethod<bool>('hasValriseClient', packageId);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
 
   Future<bool> hasGameDirectory(String directory) async =>
       await _client.invokeMethod<bool>('gameDirectoryReady', directory) ??
@@ -21,6 +38,11 @@ class LaunchService {
   }
 
   Future<void> online(Server server, String nickname, String directory) async {
+    if (server.requiresVac) {
+      throw UnsupportedError(
+        'This server requires the official VAC-enabled Valrise client.',
+      );
+    }
     // The existing native playServer method always opens the SA-MP client.
     if (server.engine == Engine.mta) {
       throw UnsupportedError('MTA gameplay transport is unavailable.');

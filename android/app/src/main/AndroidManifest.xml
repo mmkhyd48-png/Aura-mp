@@ -20,6 +20,11 @@
             <data android:mimeType="text/plain" />
         </intent>
         <package android:name="com.rockstargames.gtasa" />
+        <!-- The VAC client ID is selected locally in Settings at runtime. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />

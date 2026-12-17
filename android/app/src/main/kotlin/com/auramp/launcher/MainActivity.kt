@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "gta" -> result.success(openGta())
+                    "hasValriseClient" -> result.success(hasValriseClient(call.arguments as? String))
                     "gameDirectoryReady" -> {
                         val directory = call.arguments as? String
                         Thread {
@@ -101,6 +102,15 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun hasValriseClient(configured: String?): Boolean? {
+        if (configured.isNullOrBlank() || configured == packageName) return false
+        return try {
+            packageManager.getLaunchIntentForPackage(configured) != null
+        } catch (_: SecurityException) {
+            null
+        }
     }
 
     private fun openGta(): Boolean = try {
