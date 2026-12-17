@@ -1,6 +1,6 @@
 # Aura MP
 
-Aura MP 1.0.0 is a Flutter launcher for Android and iOS. It queries SA-MP/open.mp and MTA:SA servers, hands SA-MP connections to compatible installed clients, and manages game files and mods in app storage.
+Aura MP 1.0.0 is a Flutter launcher for Android and iOS. It queries SA-MP/open.mp and MTA:SA servers, connects to participating MTA servers through the [Aura server resource](mta/README.md), hands SA-MP connections to compatible installed clients, and manages game files and mods in app storage.
 
 ## Build
 
@@ -16,7 +16,7 @@ The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. The GitHub 
 
 ## Launch and storage
 
-The SA-MP handoff sends a `samp://host:port?nickname=...` URL. Android can also open the UniSAMP package and launch the original GTA: San Andreas Android package for offline play. MTA:SA supports live browser queries in Aura MP. The installed game client manages game execution, protocol compatibility, and its own storage.
+The SA-MP handoff sends a `samp://host:port?nickname=...` URL. Android can also open the UniSAMP package and launch the original GTA: San Andreas Android package for offline play. MTA:SA supports live browser queries and authenticated server data when the operator installs `aura_link`. Native MTA gameplay remains unavailable. The installed game client manages game execution, protocol compatibility, and its own storage.
 
 The app stores imported files in the `Aura MP/Game` folder inside its documents directory. On iOS that directory is available from Files. Use an archive with game folders at the root or select the folder containing them. The Files Ready badge checks for the expected folder names. Disabled mods live in `Aura MP/Disabled Mods`. Import and install packages sourced from files you trust and have permission to use.
 

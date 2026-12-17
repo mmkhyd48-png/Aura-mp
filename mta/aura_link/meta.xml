@@ -1,0 +1,6 @@
+<meta>
+    <info name="Aura MP" type="script" version="1.0.0" />
+    <min_mta_version server="1.6.0-9.22639" />
+    <script src="server.lua" type="server" />
+    <export function="route" type="server" http="true" router="true" />
+</meta>

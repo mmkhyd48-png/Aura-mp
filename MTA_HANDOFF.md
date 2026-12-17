@@ -1,6 +1,12 @@
 # Aura MP — MTA transition handoff
 
-Multi Theft Auto (MTA) has a native integration path from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. Joining a server is blocked by the missing transport and security providers.
+## Live MTA server connection
+
+Flutter connects to participating Multi Theft Auto (MTA) servers through the [aura_link resource](mta/README.md). The official Linux MTA server v1.6-release-24159 authenticated dedicated web accounts, maintained simultaneous connections, expired dropped sessions and rejected stale messages. The client passed both HTTP loopback and local HTTPS proxy tests. The server resource uses MTA's own Lua environment. It works independently of the optional native startup VM below.
+
+## Native gameplay
+
+The native integration path runs from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. Joining as a player is blocked by the missing client transport and security providers. Web authorization never supplies native login or anti-cheat decisions.
 
 ## Host integration
 
@@ -40,7 +46,7 @@ Limits are 64 KiB of source, 1 MiB of Lua allocations and a 50,000 instruction h
 
 ## Existing launcher/query functionality
 
-The Flutter launcher already models `Engine.mta`, queries MTA servers through `lib/query.dart`, displays player counts/rules, stores server selections and explicitly refuses to start MTA gameplay. `lib/main.dart` currently offers browsing/live query only; it must be changed only when a real backend exists.
+The launcher uses `lib/query.dart` for ASE queries and `lib/mta_connection.dart` for the dedicated resource connection. `lib/launch.dart` continues to reject attempts to route MTA gameplay to the SA-MP channel.
 
 ## Recommended separate backend
 
@@ -59,7 +65,7 @@ The native integration enforces 4 KiB challenge and response bounds. A compatibl
 
 ## Wire-compatibility escalation
 
-Upstream [CCore.cpp](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/core/CCore.cpp) loads a separate `netc` module and initializes its interface. [CNet.h](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/sdk/net/CNet.h) describes the contract. The workspace lacks a mobile-compatible implementation and authorized login and integrity providers. An authorized server fixture is also needed to verify join, denial, outgoing movement, resource behavior and reconnect.
+Upstream [CCore.cpp](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/core/CCore.cpp) loads a separate `netc` module and initializes its interface. [CNet.h](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/sdk/net/CNet.h) describes the contract. The workspace lacks a mobile-compatible implementation and authorized login and integrity providers. Once available, verify player admission, denial, outgoing movement, resource behavior and reconnect against an isolated server.
 
 The pinned sparse tree exposes only the `CNet`/`NetBitStreamInterface` contracts (`Client/sdk/net/CNet.h`, `Shared/sdk/net/bitstream.h`, `Shared/sdk/net/Packets.h`, `Shared/sdk/net/rpc_enums.h`) and client serializers in `Client/mods/deathmatch/logic/CNetAPI.cpp`. It does not contain the concrete CNet implementation, RakNet library/build target, server handshake/auth counterpart, or platform socket/crypto glue. The upstream root is GPL-3.0. Attempted selective retrieval and generic RakNet substitution cannot provide verified MTA mobile compatibility. Viable escalation is explicit approval for a separate GPL backend with complete corresponding source, or an independently licensed MTA protocol/transport implementation plus authorized fixtures.
 
@@ -82,4 +88,4 @@ Desktop-only MTA dependencies commonly include Win32/D3D9, DirectInput, Windows 
 - Compressed ApplyPlayerAnimation RPC 86 and 3D text-label strings remain deferred until a complete compatible decoder/fixture is available.
 - Exact HAnim attachment placement is a safe actor-origin fallback when no validated bone binding exists.
 - Vehicle component visibility, paintjob texture mapping and siren PCM identifiers remain asset-dependent.
-- MTA live gameplay remains unavailable. Flutter supports MTA queries and browsing.
+- MTA live gameplay remains unavailable. Flutter supports queries, browsing and authenticated resource sessions.

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 import 'files.dart';
 import 'launch.dart';
+import 'mta_connection.dart';
 import 'query.dart';
 
 const canvas = Color(0xff09070e);
@@ -257,9 +258,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 
   Future<void> connect(Server server) async {
     if (server.engine == Engine.mta) {
-      toast(
-        'MTA:SA gameplay is unavailable on mobile. You can still browse and query MTA servers.',
-      );
+      await sheet<void>(MtaConnection(server));
       return;
     }
     final player = nickname.text.trim();
@@ -707,7 +706,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(6),
             ),
             const SizedBox(height: 21),
-            cta('PLAY ONLINE', Icons.play_arrow_rounded, () => connect(server)),
+            cta(
+              server.engine == Engine.mta ? 'MTA CONNECTION' : 'PLAY ONLINE',
+              server.engine == Engine.mta ? Icons.link : Icons.play_arrow_rounded,
+              () => connect(server),
+            ),
             const SizedBox(height: 9),
             SizedBox(
               width: double.infinity,
@@ -784,7 +787,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     builder: (dialog) => AlertDialog(
       title: const Text('Help'),
       content: const Text(
-        'Set your nickname, add a server or choose one from the list, then tap Connect. Aura opens SA-MP gameplay with your imported GTA San Andreas files. MTA servers support browsing and live queries on mobile. Import your game files from Files & Mods.',
+        'Set your nickname, add a server or choose one from the list, then tap Connect. Aura opens SA-MP gameplay with your imported GTA San Andreas files. MTA supports live queries and authenticated server data where the operator has installed aura_link. MTA gameplay is unavailable. Import your game files from Files & Mods.',
       ),
       actions: [
         TextButton(

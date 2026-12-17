@@ -16,10 +16,11 @@ The audio changes build on `a3e3102` and its documentation follow-up `5817f42` o
 | Shared radio and effects output | Partially implemented | `GameplaySession` exposes separate interleaved radio and mono effects reads. The iOS source node pulls only mixed effects. | Combine different channel counts and rates at a requested output format and verify simultaneous playback with synthetic tones before testing hardware. |
 | Resource transport | Implemented and host-tested | Deterministic transfer tests cover Range resume, invalid ranges, cancellation, retries, checksum failure and concurrent isolation. | Validate platform filesystem permissions and real server/CDN behavior. |
 | World/resource cache | Implemented and host-tested | Decoded-byte budget includes retained assets; bounded resident/cache eviction and generation-based interrupted-load cleanup are covered in native fixtures. | Profile allocator overhead and eviction quality on target devices. |
-| Flutter launcher/UI | Implemented and host-tested | Analysis is clean and 13 Flutter tests pass, including the guard against routing MTA to the SA-MP channel. | Run on Android/iOS devices for accessibility, safe areas, lifecycle and input behavior. |
+| Flutter launcher/UI | Implemented and host-tested | Analysis is clean and 17 Flutter tests pass, including the guard against routing MTA to the SA-MP channel. | Run on Android/iOS devices for accessibility, safe areas, lifecycle and input behavior. |
 | SA-MP protocol/session | Partially implemented | Host codecs and state integration are tested; multiplayer connectivity remains intentionally deferred. | Authorized-server interoperability and network timing verification. |
 | Multi Theft Auto (MTA) native integration | Partially implemented | `mta_session` exercises `GameplaySession` with synthetic transports, verified resource staging, local spawn, dimension and interior filtering, remote player interpolation, timeout, restart and disconnect. | Implement persistent installation and additional decoded entity types. Verify mobile host lifecycle. |
-| MTA server connectivity | Missing functionality | Flutter tests cover ASE queries on loopback. Native gameplay uses an injected test transport. | Supply a compatible mobile transport, decode real events and verify join and reconnect on an authorized server before enabling gameplay launch. |
+| MTA server resource connection | Implemented and host-tested | The official MTA 1.6 server ran the Lua resource and authenticated the Flutter client over loopback HTTP and local HTTPS. Two accounts received live updates. Denial, expiry, stale requests and reconnect passed. | The operator must install the resource, configure scoped accounts and provide HTTPS. Verify mobile lifecycle and remote deployments. |
+| MTA player connection | Missing functionality | The native gameplay transport exists only as a test adapter. The web session does not create a player. | Supply a compatible mobile networking implementation, decode real events and verify player admission and reconnect with authorized providers. |
 | MTA authentication and anti-cheat | Partially implemented | The session requires separate login and integrity approvals. Synthetic tests cover missing, denied, stale and revoked decisions. | Integrate authorized authentication and integrity providers. Verify successful admission and rejection against a real server. |
 | MTA outgoing synchronization | Partially implemented | Host tests capture on-foot, driver and passenger movement, velocity, short input events, seat changes, suspension and send failures. | Encode and transmit movement with a compatible transport and compare with server observations. |
 | MTA Lua resource execution | Partially implemented | Optional Lua 5.4 startup executes verified synthetic text once, dispatches a resource-start event and returns local chat output. Tests cover errors, capability limits and disabled builds. | Add persistent events and compatible bindings, establish trust for scripts and verify device lifecycle. |
@@ -31,7 +32,7 @@ The audio changes build on `a3e3102` and its documentation follow-up `5817f42` o
 - Native Debug and ASan/UBSan each passed 16/16 CTest cases with the optional tone. The default suite has 15 cases.
 - Both full runs enabled Lua 5.4.8. The sanitizer run included an instrumented Lua library. The separate default Lua-disabled build passed the targeted `mta_session` test. See [MTA_HANDOFF.md](MTA_HANDOFF.md) for the host configuration.
 - All four OpenSA Makefile tests passed. The mixer case also runs under CTest.
-- Flutter analysis was clean and 13/13 tests passed during the MTA integration pass.
+- Flutter analysis was clean and 17/17 tests passed. The separate [live test](tool/mta_live_test.dart) passed against MTA v1.6-release-24159. See [server setup](mta/README.md).
 
 To reproduce the optional track case from the repository root with FFmpeg, libvorbis and CMake available, use a fresh build directory.
 
@@ -51,5 +52,5 @@ Audio routing is still independently testable. A shared output path must preserv
 
 1. GPU rendering, GPU skinning, audio-device timing and mobile UI lifecycle need physical Android/iOS verification.
 2. APK/IPA builds need their platform SDKs, signing setup and target-device checks; they remain deferred.
-3. SA-MP live connectivity and MTA wire compatibility need authorized server fixtures. No speculative protocol implementation is accepted.
+3. SA-MP live connectivity and MTA player admission require authorized gameplay tests. The local MTA resource test covers web sessions only.
 4. Completion means the above acceptance checks pass on target hardware/authorized fixtures; host regression success alone is insufficient.

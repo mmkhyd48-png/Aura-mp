@@ -1,5 +1,11 @@
 # Aura MP — interim Codex handoff
 
+## MTA server connection after `79e8749`
+
+The Flutter launcher opens a live session with the [aura_link server resource](mta/README.md) through MTA Resource Web Access. Credentials stay in memory. The official Linux server v1.6-release-24159 ran the resource on loopback with public listing disabled. The live Flutter test passed directly and through an HTTPS proxy, including the packaged ZIP. Access denial, port mismatch, concurrent sessions, heartbeat expiry, stale request rejection and reconnect were verified.
+
+Flutter analysis was clean, 17/17 Flutter tests passed, both native CTest builds passed 16/16 including ASan/UBSan, and all four OpenSA checks passed. No public server, physical device or mobile build was used. Native gameplay still requires a supported transport and player security providers. Keep web sessions separate from the native admission flow.
+
 ## MTA session and resource work after `b96dcc2`
 
 The native transport interface now takes a nickname, a security callback and outgoing movement updates. Login and integrity approvals are both required. Denials close the session. After spawn, host tests cover movement on foot and in vehicles, input edges, restart and send failure. Lua 5.4.8 optionally executes a verified startup script in a fresh VM. See [MTA_HANDOFF.md](MTA_HANDOFF.md) for configuration, limits and the updated adapter contract.

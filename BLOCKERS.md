@@ -38,11 +38,10 @@
 - Vehicle position/angle/velocity/damage RPCs 159/160/91/106 are now wired to resident vehicles. Gravity and full nonresident vehicle creation/removal/component synchronization remain follow-up items; unknown IDs are safely ignored.
 - Gravity field 201 now affects player physics with bounded validation. Remaining actionable SA-MP gaps are nonresident vehicle creation/removal and full component/material presentation; protocol layouts requiring compressed strings remain deferred.
 - Vehicle stream-in replacement now preserves occupancy and removes stale model references only on explicit stream-out. Remaining vehicle gaps are asset-dependent component/paintjob/siren presentation; no proprietary mappings were added.
-- Multi Theft Auto has a synthetic-tested `GameplaySession` integration. See `MTA_HANDOFF.md` for resource verification, spawn and player roster contracts. The Flutter launcher is query/browser-only for MTA.
-- MTA login and integrity decisions come from a test adapter. A production adapter needs authorized providers and a compatible transport for real connection, handshake, event decoding and movement delivery. Host movement snapshots stop at the adapter. No authorized server fixture was available.
+- Flutter connected to the official MTA v1.6-release-24159 server over loopback HTTP and local HTTPS using [aura_link](mta/README.md). Other servers require installation, an HTTPS endpoint and dedicated web accounts. Remote deployment and physical mobile devices remain untested.
+- Native MTA gameplay login and integrity decisions come from a test adapter. A production adapter needs authorized providers and a compatible client transport for handshake, event decoding and movement delivery. Web account access does not admit a player. Host movement snapshots stop at the adapter.
 - Verified resources stay in memory. Optional Lua 5.4 runs reviewed startup fixtures only. Persistent installation, ongoing script events, full MTA API compatibility and isolation for untrusted resources remain open.
-- MTA upstream is pinned to `dbd06997a90738adfbfc035be1cc88a012e17fce`; its CNet/NetBitStream/RakNet-derived gameplay transport is GPL-3.0 and desktop-specific. Aura's native session has bounded challenge/auth/resource timeouts and cleanup, but no wire-level MTA compatibility or authorized-server result is claimed.
-- MTA exact blocker: concrete CNet implementation, RakNet library/build sources, server handshake/auth counterpart and Win32/CEF/socket glue are not available in the selective source set; upstream is GPL-3.0. No wire compatibility or authorized-server result is claimed.
+- The pinned MTA source set at `dbd06997a90738adfbfc035be1cc88a012e17fce` exposes CNet and NetBitStream contracts. It lacks the concrete mobile client implementation, matching handshake and platform integration. The local Linux server provides the server side only.
 # Current verification notes (2026-12-16)
 
 - General engine cache/rendering changes are host-tested; all 13 native suites pass.
@@ -51,4 +50,4 @@
 - Skeletal hierarchy, looping and CPU skinning edge cases are host-tested, including non-uniform-scale normals and malformed duplicate keys. Actual GPU skinning precision/performance and mobile runtime animation output remain unverified without a device.
 - Collision import and kinematic vehicle sweeps are host-tested with bounded substeps and degenerate-face filtering. Suspension response and collision behavior against live streamed geometry still require device/live-server verification.
 - Audio mixing/resampling and looping are host-tested with synthetic PCM; hardware device latency, mixer backend behavior and platform decoder integration remain unverified. Resource cache budgets and interrupted-load generation cleanup remain covered and bounded.
-- Live MTA connectivity is blocked by the missing mobile networking module and provider integrations described in [MTA_HANDOFF.md](MTA_HANDOFF.md).
+- Native MTA gameplay is blocked by the missing mobile networking module and provider integrations described in [MTA_HANDOFF.md](MTA_HANDOFF.md).
