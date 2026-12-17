@@ -2,9 +2,7 @@
 #include "aura/gameplay_files.hpp"
 #include "aura/mobile_input.hpp"
 #include "aura/samp_session.hpp"
-#include "AudioBank.h"
-#include "RadioStream.h"
-#include "aura/audio_mixer.hpp"
+#include "aura/audio_playback.hpp"
 #include "aura/resource_transport.hpp"
 #include "aura/diagnostics.hpp"
 #include <deque>
@@ -97,21 +95,17 @@ public:
     std::uint8_t local_armour() const noexcept { return local_armour_; }
     std::uint32_t local_money() const noexcept { return local_money_; }
     bool local_dead() const noexcept { return local_dead_; }
-    bool load_audio(const std::string& directory) { return sfx_.load(directory) && radio_table_.load(directory); }
+    bool load_audio(const std::string& directory) { return audio_.load(directory); }
     bool play_sfx(int bank, int sound, float gain = 1.0f) {
-        if (bank < 0 || sound < 0) return false;
-        SfxBank loaded; if (!sfx_.loadBank(bank, loaded) || static_cast<std::size_t>(sound) >= loaded.sounds.size()) return false;
-        sfx_cache_.push_back(std::move(loaded));
-        return mixer_.play(sfx_cache_.back().sounds[static_cast<std::size_t>(sound)], gain);
+        return audio_.play(bank, sound, gain);
     }
-    std::size_t read_mixed_frames(std::int16_t* output, std::size_t frames) { return mixer_.read(output, frames); }
-    bool open_radio_track(std::size_t track) { return radio_.openTrack(radio_table_, track); }
+    std::size_t read_mixed_frames(std::int16_t* output, std::size_t frames) { return audio_.read_mixed(output, frames); }
+    bool open_radio_track(std::size_t track) { return audio_.open_track(track); }
     std::size_t read_radio_frames(std::int16_t* output, std::size_t frames) {
-        if (!output || !frames) return 0;
-        return radio_.read(output, frames);
+        return audio_.read_track(output, frames);
     }
-    int radio_channels() const noexcept { return radio_.channels; }
-    int radio_rate() const noexcept { return radio_.rate; }
+    int radio_channels() const noexcept { return audio_.channels(); }
+    int radio_rate() const noexcept { return audio_.rate(); }
     bool load_population(const std::string& paths, const std::string& popcycle,
                          const std::string& car_groups) {
         return files_.world().load_population(paths, popcycle, car_groups);
@@ -122,7 +116,7 @@ public:
     void suspend() noexcept { suspended_ = true; input_.reset(); }
     void resume() noexcept { suspended_ = false; }
     bool suspended() const noexcept { return suspended_; }
-    void memory_warning() noexcept { files_.world().trim_memory(); diagnostics_.add("memory warning: released streamed assets"); }
+    void memory_warning() noexcept { files_.world().trim_memory(); audio_.trim(); diagnostics_.add("memory warning: released streamed assets"); }
     void tick(double elapsed) {
         if(!std::isfinite(elapsed)||elapsed<0)
             throw std::runtime_error("Invalid frame interval");
@@ -752,11 +746,7 @@ private:
     bool connection_error_ = false;
     bool spawn_error_ = false;
     std::chrono::steady_clock::time_point next_foot_sync_{};
-    SfxBanks sfx_;
-    TrackTable radio_table_;
-    RadioStream radio_;
-    AudioMixer mixer_;
-    std::vector<SfxBank> sfx_cache_;
+    AudioPlayback audio_;
     bool suspended_ = false;
 };
 }

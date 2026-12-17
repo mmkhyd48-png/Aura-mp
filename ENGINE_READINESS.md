@@ -1,16 +1,19 @@
 # Aura MP Engine Readiness
 
-Assessment at commit `a3e3102` on `native/gameplay-controller`, with the December 30, 2026 development deadline in view. This matrix describes observed implementation and test evidence; passing host tests do not imply device or live-server readiness.
+The audio changes build on `a3e3102` and its documentation follow-up `5817f42` on `native/gameplay-controller`. The development deadline is December 30, 2026. Host results apply to the tested paths only.
 
 | Subsystem | Classification | Evidence / concrete scope | Remaining acceptance criteria |
 |---|---|---|---|
-| RenderWare/DFF/TXD/IMG parsing | Implemented and host-tested | Synthetic archive, scene, texture, skin and malformed-input fixtures; 13 native CTest suites pass. | Validate larger real-world asset corpus without exceeding memory budgets. |
+| RenderWare/DFF/TXD/IMG parsing | Implemented and host-tested | The `img_archive` and `renderware` cases exercise synthetic archives, scenes, textures, skin and malformed inputs. | Validate larger real-world asset corpus without exceeding memory budgets. |
 | Shared sky, lighting and fog model | Implemented and host-tested | Environment/time-cycle interpolation and malformed-lighting rejection are covered by native fixtures; GLES/Metal shaders use the aligned exponential fog model. | Confirm visual parity, blending and precision on physical GLES/Metal devices. |
 | Water height/geometry | Implemented and host-tested | Sloped polygon interpolation, finite-data checks and water phase are covered synthetically. | Device verification of transparency ordering, animated geometry and GPU depth behavior. |
 | Skeletal hierarchy and animation | Implemented and host-tested | Parent-world resolution, quaternion hemisphere crossfade, looping, duplicate-key rejection, skin index validation and inverse-transpose normals are covered by synthetic tests. | Verify GPU skinning precision/performance and mobile runtime output. |
 | Collision and walker physics | Implemented and host-tested | Spatial indexing, uneven slopes, degenerate-face filtering, dynamic transforms, bounded walker substeps and finite-input validation pass native/sanitizer tests. | Validate feel and edge cases against device frame pacing and streamed live geometry. |
 | Vehicle physics/suspension | Partially implemented | OpenSA solver is retained with 50 Hz subdivision; kinematic fallback uses distance-bounded 10 cm sweeps. | Physical suspension behavior, wheel contact and live vehicle synchronization require device/live-server verification. |
-| Audio bank/mixer | Implemented and host-tested | Synthetic OpenSA audio fixtures plus mixer tests cover lifecycle clearing, clipping saturation, linear sample-rate conversion and continuous looping. | Verify platform mixer latency, device clocks and decoder integration. |
+| Sound effects and cache | Implemented and host-tested | `audio_playback` loads individual PCM clips, reuses them with the pack offline, evicts least recently used idle clips and exercises memory warnings, truncated data and catalog replacement. | Profile memory pressure with device audio active. The default 16 MiB and 128-entry limits cover retained PCM. Transient reads, metadata and compressed tracks are separate. |
+| PCM mixer | Implemented and host-tested | `audio_mixer` checks linear upsampling, continuous looping, cancellation of loud voices before final saturation and both int16 limits. | Measure callback timing and output levels on devices. |
+| Incremental Vorbis playback | Implemented and host-tested | `audio_track` opens a generated stereo tone, verifies consecutive reads across failed track selection, restarts at frame zero and releases playback on catalog replacement. | The decoder reads PCM incrementally while retaining the compressed track in memory. Verify longer tracks and device routing. |
+| Shared radio and effects output | Partially implemented | `GameplaySession` exposes separate interleaved radio and mono effects reads. The iOS source node pulls only mixed effects. | Combine different channel counts and rates at a requested output format and verify simultaneous playback with synthetic tones before testing hardware. |
 | Resource transport | Implemented and host-tested | Deterministic transfer tests cover Range resume, invalid ranges, cancellation, retries, checksum failure and concurrent isolation. | Validate platform filesystem permissions and real server/CDN behavior. |
 | World/resource cache | Implemented and host-tested | Decoded-byte budget includes retained assets; bounded resident/cache eviction and generation-based interrupted-load cleanup are covered in native fixtures. | Profile allocator overhead and eviction quality on target devices. |
 | Flutter launcher/UI | Implemented and host-tested | `flutter analyze` and 12 widget tests pass, including loading/error/recovery and transfer states. | Run on Android/iOS devices for accessibility, safe areas, lifecycle and input behavior. |
@@ -21,16 +24,23 @@ Assessment at commit `a3e3102` on `native/gameplay-controller`, with the Decembe
 
 ## Test evidence
 
-- Native CTest: 13/13 passing in the restored CMake 3.31.6 environment.
-- OpenSA Makefile tests: 4/4 passing.
-- ASan/UBSan CTest: 13/13 passing.
-- Flutter analyze: no issues.
-- Flutter tests: 12/12 passing.
-- Tests use synthetic assets/fixtures; no multiplayer server, proprietary game assets or external service was required.
+- Native Debug and ASan/UBSan each passed 16/16 CTest cases with the optional tone. The default suite has 15 cases.
+- All four OpenSA Makefile tests passed. The mixer case also runs under CTest.
+- Previous Flutter evidence at `a3e3102` was a clean analysis and 12 passing tests. This native audio change did not touch Flutter.
+
+To reproduce the optional track case from the repository root with FFmpeg, libvorbis and CMake available, use a fresh build directory.
+
+```sh
+audio_build=$(mktemp -d)
+ffmpeg -v error -f lavfi -i sine=frequency=440:sample_rate=22050:duration=0.1 -ac 2 -c:a libvorbis "$audio_build/tone.ogg"
+cmake -S native -B "$audio_build" -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DAURA_TEST_OGG="$audio_build/tone.ogg"
+cmake --build "$audio_build" --parallel 2
+ctest --test-dir "$audio_build" --output-on-failure
+```
 
 ## Remaining actionable independent engine work
 
-No additional independent, synthetic-testable engine defect was identified in this assessment beyond the implemented rendering, animation, collision, audio, cache and transfer paths. Feature-first development is therefore blocked on platform/device validation, authorized multiplayer interoperability, and the incomplete MTA backend; these cannot be responsibly completed from the current Linux/tooling scope without new platform or protocol authority.
+Audio routing is still independently testable. A shared output path must preserve the existing raw track API and mix effects without consuming track frames twice. A synthetic stereo tone plus a mono impulse can check channel balance, sample timing, clipping and continuity across different callback sizes.
 
 ## Explicit blockers and acceptance criteria
 

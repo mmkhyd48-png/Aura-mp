@@ -1,6 +1,8 @@
 #include "RadioStream.h"
 #include <cstdio>
 #include <cstring>
+#include <limits>
+#include <memory>
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "stb_vorbis.c"
 
@@ -20,6 +22,7 @@ bool RadioStream::open(const std::string &path)
 	for (size_t i = 0; i + 4 <= raw.size() && i < 20000; i++)
 		if (raw[i] == 'O' && raw[i + 1] == 'g' && raw[i + 2] == 'g' && raw[i + 3] == 'S') { at = i; break; }
 	if (!at) return false;
+	end();
 	ogg.assign(raw.begin() + at, raw.end());
 	int err = 0;
 	stb_vorbis *v = stb_vorbis_open_memory(ogg.data(), (int)ogg.size(), &err, nullptr);
@@ -78,22 +81,28 @@ bool RadioStream::openTrack(const TrackTable &t, size_t id)
 	if (id >= t.tracks.size()) return false;
 	const auto &e = t.tracks[id];
 	if (e.pack >= t.packs.size()) return false;
-	FILE *f = std::fopen((t.dir + "/streams/" + t.packs[e.pack]).c_str(), "rb");
-	if (!f) return false;
-	uint32_t start = e.offset + 0x1F84;
-	if (e.size <= 0x1F84) { std::fclose(f); return false; }
-	ogg.resize(e.size - 0x1F84);
-	std::fseek(f, (long)start, SEEK_SET);
-	size_t got = std::fread(ogg.data(), 1, ogg.size(), f);
-	std::fclose(f);
-	if (got != ogg.size()) return false;
-	for (size_t i = 0; i < ogg.size(); i++) ogg[i] ^= kStreamKey[(start + i) & 15];
+	if (e.size <= 0x1F84 || e.size - 0x1F84 > std::numeric_limits<int>::max()) return false;
+	const auto closeFile = [](FILE *handle) { std::fclose(handle); };
+	std::unique_ptr<FILE, decltype(closeFile)> file(
+	    std::fopen((t.dir + "/streams/" + t.packs[e.pack]).c_str(), "rb"), closeFile);
+	FILE *f = file.get();
+	if (!f || std::fseek(f, 0, SEEK_END) != 0) return false;
+	const uint64_t start = uint64_t(e.offset) + 0x1F84;
+	const auto length = std::ftell(f);
+	if (length < 0 || uint64_t(e.offset) + e.size > uint64_t(length) ||
+	    std::fseek(f, static_cast<long>(start), SEEK_SET) != 0) return false;
+	std::vector<uint8_t> payload(e.size - 0x1F84);
+	if (std::fread(payload.data(), 1, payload.size(), f) != payload.size()) return false;
+	for (size_t i = 0; i < payload.size(); i++) payload[i] ^= kStreamKey[(start + i) & 15];
 	int err = 0;
-	stb_vorbis *v = stb_vorbis_open_memory(ogg.data(), (int)ogg.size(), &err, nullptr);
+	stb_vorbis *v = stb_vorbis_open_memory(payload.data(), (int)payload.size(), &err, nullptr);
 	if (!v) return false;
 	stb_vorbis_info in = stb_vorbis_get_info(v);
+	end();
+	// The decoder borrows the payload buffer. Swapping preserves its address.
+	ogg.swap(payload);
 	channels = in.channels; rate = (int)in.sample_rate;
-	stb_vorbis_close(v);
+	dec = v;
 	return true;
 }
 
@@ -117,7 +126,8 @@ bool RadioStream::begin()
 
 size_t RadioStream::read(int16_t *out, size_t frames)
 {
-	if (!dec) return 0;
+	if (!dec || !out || channels <= 0 || !frames ||
+	    frames > size_t(std::numeric_limits<int>::max()) / channels) return 0;
 	int r = stb_vorbis_get_samples_short_interleaved((stb_vorbis *)dec, channels, out, (int)(frames * channels));
 	return r > 0 ? (size_t)r : 0;
 }

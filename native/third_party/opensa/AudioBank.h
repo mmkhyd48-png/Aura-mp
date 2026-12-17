@@ -12,8 +12,10 @@ struct SfxBank { std::vector<SfxSound> sounds; };
 struct SfxBanks {
 	bool load(const std::string &audioDir);                 // reads BankLkup.dat and PakFiles.dat
 	bool loadBank(int bank, SfxBank &out) const;            // reads one bank's sounds from its pak
+	bool loadSound(int bank, int sound, size_t maxBytes, SfxSound &out) const;
 	size_t bankCount() const { return m_lk.size(); }
 private:
+	bool readBank(int bank, int selected, size_t maxBytes, SfxBank &out) const;
 	struct Lk { uint8_t pak; uint32_t offset, bytes; };
 	std::vector<Lk> m_lk;
 	std::vector<std::string> m_paks;

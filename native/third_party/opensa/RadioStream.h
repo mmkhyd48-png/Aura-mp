@@ -17,6 +17,7 @@ struct RadioStream {
 	int channels = 0, rate = 0;
 	bool open(const std::string &path);
 	// one track of a pack: Ogg starts at entry.offset + sizeof(tTrackInfo)=0x1F84 (CAETrackLoader::GetDataStream, 0x4E0D20)
+	// Success starts incremental playback. A failed selection preserves the current cursor.
 	bool openTrack(const TrackTable &t, size_t id);
 	uint64_t lengthFrames() const;
 	// incremental decode: begin(), then read() until it returns 0, end()
@@ -25,6 +26,7 @@ struct RadioStream {
 	void end();
 	RadioStream() = default;
 	RadioStream(const RadioStream &) = delete;
+	RadioStream& operator=(const RadioStream &) = delete;
 	~RadioStream() { end(); }
 	void *dec = nullptr;
 	// decode up to maxFrames interleaved 16-bit frames starting at the stream start; returns frames decoded
