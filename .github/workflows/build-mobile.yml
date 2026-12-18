@@ -1,8 +1,11 @@
 name: Build Aura MP
+
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+  push:
+    branches:
+      - native/gameplay-controller
+      - main
 
 permissions:
   contents: read
@@ -33,7 +36,7 @@ jobs:
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: AuraMP-Android
+          name: AuraMP-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 
@@ -48,13 +51,15 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
+      - name: Verify ARM64 device binary
+        run: lipo build/ios/iphoneos/Runner.app/Runner -verify_arch arm64
       - name: Package unsigned IPA
         run: |
-          mkdir -p Payload
-          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
-          ditto -c -k --keepParent Payload AuraMP.ipa
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa && zip -r AuraMP.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: AuraMP-iOS-unsigned
-          path: AuraMP.ipa
+          name: AuraMP-iOS-IPA
+          path: build/ios/ipa/AuraMP.ipa
           if-no-files-found: error
