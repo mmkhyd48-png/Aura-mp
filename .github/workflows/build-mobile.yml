@@ -11,7 +11,9 @@ permissions:
   contents: read
 
 jobs:
+  # Check visibility before allocating either hosted runner to avoid paid minutes.
   build-android:
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +43,7 @@ jobs:
           if-no-files-found: error
 
   build-ios:
+    if: github.event.repository.visibility == 'public'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
