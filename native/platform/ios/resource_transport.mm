@@ -1,12 +1,10 @@
 #import <Foundation/Foundation.h>
 #include "resource_transport.hpp"
 #include <atomic>
-#include <mutex>
 #include <unordered_map>
 #include <fstream>
 #include <vector>
 
-namespace {
 static constexpr std::uint32_t kMaxResourceSize = 64u * 1024u * 1024u;
 
 @interface AuraResourceDownload : NSObject<NSURLSessionDownloadDelegate>
@@ -38,25 +36,34 @@ static constexpr std::uint32_t kMaxResourceSize = 64u * 1024u * 1024u;
 }
 @end
 
+namespace {
 class IosResourceTransport final : public aura::ResourceTransport {
+    struct Pending {
+        NSURLSession* session;
+        Completion callback;
+    };
+    // The Metal host issues requests, cancels them and tears down on the main
+    // queue. Delegate queues only perform I/O and never dereference the host.
+    using Requests = std::unordered_map<std::uint64_t, Pending>;
+    std::shared_ptr<Requests> requests_ = std::make_shared<Requests>();
 public:
     IosResourceTransport() = default;
-    ~IosResourceTransport() override { cancel_all(); }
+    ~IosResourceTransport() override {
+        for (auto& entry : *requests_) [entry.second.session invalidateAndCancel];
+    }
     std::uint64_t fetch(aura::ResourceRequest request, Completion completion) override {
         if (request.url.empty() || request.expected_size > kMaxResourceSize || !completion) return 0;
         NSURL* url = [NSURL URLWithString:[NSString stringWithUTF8String:request.url.c_str()]];
         if (!url || !url.scheme || !url.host) return 0;
         const auto token = _next.fetch_add(1);
-        NSString* name = [NSString stringWithFormat:@"aura-%llu.part", (unsigned long long)token];
+        NSString* name = [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"part"];
         NSURL* destination = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
         NSMutableURLRequest* http = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0];
         AuraResourceDownload* delegate = [AuraResourceDownload new];
         delegate.destination = destination;
         delegate.maximumBytes = request.expected_size ? request.expected_size : kMaxResourceSize;
-        __weak IosResourceTransport* weakSelf = this;
+        const std::weak_ptr<Requests> pending = requests_;
         delegate.completion = ^(NSURL* file, NSError* error) {
-            IosResourceTransport* self = weakSelf;
-            if (!self) return;
             aura::ResourceResult result;
             if (file && !error) {
                 std::ifstream input(file.path.UTF8String, std::ios::binary | std::ios::ate);
@@ -69,22 +76,33 @@ public:
                     result.path = file.path.UTF8String ?: "";
                 }
             }
-            self->finish(token, std::move(completion), std::move(result));
+            dispatch_async(dispatch_get_main_queue(), ^{
+                auto requests = pending.lock();
+                if (requests && requests->count(token)) {
+                    auto entry = std::move(requests->at(token));
+                    requests->erase(token);
+                    [entry.session finishTasksAndInvalidate];
+                    entry.callback(result);
+                } else if (file) {
+                    [[NSFileManager defaultManager] removeItemAtURL:file error:nil];
+                }
+            });
         };
         NSOperationQueue* queue = [[NSOperationQueue alloc] init]; queue.maxConcurrentOperationCount = 1;
         NSURLSession* session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.defaultSessionConfiguration delegate:delegate delegateQueue:queue];
         NSURLSessionDownloadTask* task = [session downloadTaskWithRequest:http];
-        { std::lock_guard<std::mutex> lock(_mutex); _sessions[token] = session; _delegates[token] = delegate; _tasks[token] = task; _callbacks[token] = std::move(completion); }
+        requests_->emplace(token, Pending{session, std::move(completion)});
         [task resume];
         return token;
     }
-    void cancel(std::uint64_t token) override { std::lock_guard<std::mutex> lock(_mutex); auto it=_tasks.find(token); if(it!=_tasks.end()){[it->second cancel]; _tasks.erase(it);} _delegates.erase(token); _callbacks.erase(token); }
+    void cancel(std::uint64_t token) override {
+        auto it = requests_->find(token);
+        if (it == requests_->end()) return;
+        [it->second.session invalidateAndCancel];
+        requests_->erase(it);
+    }
 private:
-    void finish(std::uint64_t token, Completion cb, aura::ResourceResult result) { { std::lock_guard<std::mutex> lock(_mutex); [_sessions[token] invalidateAndCancel]; _sessions.erase(token); _tasks.erase(token); _delegates.erase(token); _callbacks.erase(token); } if (cb) cb(std::move(result)); }
-    void cancel_all() { std::lock_guard<std::mutex> lock(_mutex); for(auto& p:_tasks)[p.second cancel]; for(auto& p:_sessions)[p.second invalidateAndCancel]; _sessions.clear(); _tasks.clear(); _delegates.clear(); _callbacks.clear(); }
-    std::atomic<std::uint64_t> _next{1}; std::mutex _mutex;
-    std::unordered_map<std::uint64_t, NSURLSession*> _sessions;
-    std::unordered_map<std::uint64_t, NSURLSessionDownloadTask*> _tasks; std::unordered_map<std::uint64_t, AuraResourceDownload*> _delegates; std::unordered_map<std::uint64_t, Completion> _callbacks;
+    std::atomic<std::uint64_t> _next{1};
 };
 }
 namespace aura { std::unique_ptr<ResourceTransport> make_ios_resource_transport() { return std::make_unique<IosResourceTransport>(); } }

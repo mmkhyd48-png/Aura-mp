@@ -13,7 +13,7 @@ permissions:
 jobs:
   # Check visibility before allocating either hosted runner to avoid paid minutes.
   build-android:
-    if: github.event.repository.visibility == 'public'
+    if: github.event.repository.visibility == 'public' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,8 @@ jobs:
 
   build-ios:
     if: github.event.repository.visibility == 'public'
-    runs-on: macos-latest
+    runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

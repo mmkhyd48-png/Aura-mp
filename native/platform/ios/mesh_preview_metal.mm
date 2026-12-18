@@ -29,7 +29,9 @@
     CGContextRef c = UIGraphicsGetCurrentContext();
     CGContextSetFillColorWithColor(c, [UIColor colorWithWhite:0 alpha:.62].CGColor);
     CGContextFillEllipseInRect(c, rect);
-    CGContextSaveGState(c); CGContextSetClipToMask(c, rect, nil);
+    CGContextSaveGState(c);
+    CGContextAddEllipseInRect(c, rect);
+    CGContextClip(c);
     CGContextSetStrokeColorWithColor(c, [UIColor colorWithWhite:1 alpha:.18].CGColor);
     CGContextSetLineWidth(c, 1.0);
     CGFloat midX=CGRectGetMidX(rect), midY=CGRectGetMidY(rect);
@@ -100,7 +102,7 @@
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depth;
     id<MTLBuffer> _vertexBuffers[3];
-    float _waterPhase;
+    aura::PreviewLighting _lighting;
     bool _bufferInFlight[3];
     NSUInteger _bufferSlot;
     NSMutableArray<id<MTLTexture>>* _textures;
@@ -210,7 +212,7 @@ static void previewError(NSError** error, NSString* message) {
         [textures addObject:metalTexture];
     }
     _textures = textures;
-    _waterPhase = scene.lighting.water_phase;
+    _lighting = scene.lighting;
     _textureSnapshot = scene.textures;
     _batches = scene.batches;
     return YES;
@@ -398,7 +400,9 @@ static void previewError(NSError** error, NSString* message) {
 }
 - (void)showDiagnostics {
     if (!_game) return; UIViewController* host=[self gameplayPresenter]; if(!host || host.presentedViewController) return;
-    UITextView* text=[[UITextView alloc] initWithFrame:CGRectZero]; text.editable=NO; text.text=_game->diagnostic_log(); text.font=[UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    UITextView* text=[[UITextView alloc] initWithFrame:CGRectZero]; text.editable=NO;
+    text.text = [NSString stringWithUTF8String:_game->diagnostic_log().c_str()] ?: @"";
+    text.font=[UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
     UIViewController* panel=[UIViewController new]; panel.view.backgroundColor=UIColor.systemBackgroundColor; text.translatesAutoresizingMaskIntoConstraints=NO; [panel.view addSubview:text];
     [NSLayoutConstraint activateConstraints:@[[text.leadingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.leadingAnchor constant:16],[text.trailingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.trailingAnchor constant:-16],[text.topAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.topAnchor constant:16],[text.bottomAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.bottomAnchor constant:-64]]];
     UIButton* copy=[UIButton buttonWithType:UIButtonTypeSystem]; [copy setTitle:@"Copy Log" forState:UIControlStateNormal]; copy.translatesAutoresizingMaskIntoConstraints=NO; [copy addAction:[UIAction actionWithHandler:^(UIAction* a){ UIPasteboard.generalPasteboard.string=text.text ?: @""; }] forControlEvents:UIControlEventTouchUpInside]; [panel.view addSubview:copy];
@@ -599,7 +603,9 @@ static void previewError(NSError** error, NSString* message) {
                     if (line) [_chatLines addObject:line];
                 }
                 while (_chatLines.count > 4) [_chatLines removeObjectAtIndex:0];
-                if (auto dialog = _game->take_samp_dialog()) {
+                UIViewController* presenter = [self gameplayPresenter];
+                if (auto dialog = presenter && !presenter.presentedViewController
+                        ? _game->take_samp_dialog() : std::nullopt) {
                     NSString* title = [NSString stringWithUTF8String:dialog->title.c_str()] ?: @"Server";
                     UIAlertController* alert = [UIAlertController alertControllerWithTitle:title
                         message:[NSString stringWithUTF8String:dialog->body.c_str()] ?: @""
@@ -611,16 +617,17 @@ static void previewError(NSError** error, NSString* message) {
                             if (dialog->style == 3) field.secureTextEntry = YES;
                         }];
                     }
+                    __weak UIAlertController* weakAlert = alert;
                     const auto response = [NSString stringWithUTF8String:dialog->first_button.c_str()] ?: @"OK";
                     [alert addAction:[UIAlertAction actionWithTitle:response style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-                        NSString* text = input && alert.textFields.count ? alert.textFields.firstObject.text : @"";
+                        NSString* text = input ? weakAlert.textFields.firstObject.text : @"";
                         _game->send_samp_dialog_response({dialog->id, 1, -1, text.UTF8String ?: ""});
                     }]];
                     const auto cancel = [NSString stringWithUTF8String:dialog->second_button.c_str()] ?: @"Cancel";
                     [alert addAction:[UIAlertAction actionWithTitle:cancel style:UIAlertActionStyleCancel handler:^(UIAlertAction*) {
                         _game->send_samp_dialog_response({dialog->id, 0, -1, ""});
                     }]];
-                    [self presentViewController:alert animated:YES completion:nil];
+                    [presenter presentViewController:alert animated:YES completion:nil];
                 }
                 if (auto td = _game->take_samp_textdraw()) {
                     UILabel* label = [[UILabel alloc] initWithFrame:CGRectMake(td->x * self.bounds.size.width,
@@ -697,7 +704,7 @@ static void previewError(NSError** error, NSString* message) {
         for (std::size_t i=0; i+4<raw.size() && water.size()<24576; i+=5) {
             const float x = std::fmod(raw[i] * 0.01f, 1.8f) - 0.9f;
             const float y = std::fmod(raw[i+1] * 0.01f, 1.8f) - 0.9f;
-            const float wave = 0.015f * std::sin(_waterPhase + raw[i+3]*x + raw[i+4]*y);
+            const float wave = 0.015f * std::sin(_lighting.water_phase + raw[i+3]*x + raw[i+4]*y);
             water.insert(water.end(), {x, y, 0.88f + wave, 1.0f, x, y, 0.65f, 0.0f});
         }
     }
@@ -723,8 +730,8 @@ static void previewError(NSError** error, NSString* message) {
     if (!encoder) return;
     [encoder setRenderPipelineState:_pipeline];
     [encoder setDepthStencilState:_depth];
-    struct FogParams { float x, y, z, w; } fog = {scene.lighting.fog_color[0], scene.lighting.fog_color[1],
-                                                  scene.lighting.fog_color[2], scene.lighting.fog_density};
+    struct FogParams { float x, y, z, w; } fog = {_lighting.fog_color[0], _lighting.fog_color[1],
+                                                  _lighting.fog_color[2], _lighting.fog_density};
     [encoder setFragmentBytes:&fog length:sizeof(fog) atIndex:0];
     if (bytes) [encoder setVertexBuffer:buffer offset:0 atIndex:0];
     NSUInteger first = 0;
@@ -772,9 +779,10 @@ static void previewError(NSError** error, NSString* message) {
 }
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    if (_game) _game->disconnect_samp();
-    _resourceTransport.reset();
     [_audioEngine stop];
+    if (_game) _game->disconnect_samp();
+    _game.reset();
+    _resourceTransport.reset();
     [AVAudioSession.sharedInstance setActive:NO error:nil];
 }
 @end
