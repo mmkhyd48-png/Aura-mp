@@ -125,5 +125,6 @@ int main() {
     check(session.send_movement(movement), "movement encoded by codec");
     session.disconnect();
     check(!transport->connected(), "disconnect closes socket");
+    check(session.last_error() == "MTA disconnected by host", "disconnect diagnostic");
     return 0;
 }

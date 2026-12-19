@@ -71,6 +71,9 @@ public:
     // thread.  The default is intentionally a no-op so existing injected
     // adapters remain source compatible.
     virtual void pump() noexcept {}
+    // Optional, sanitized transport diagnostic.  Existing adapters may return
+    // an empty string; credentials and challenge bytes must never be included.
+    virtual const char* error() const noexcept { return ""; }
     virtual void close() noexcept = 0;
 };
 
@@ -99,13 +102,14 @@ public:
     const MtaTransport::Bytes* resource(std::size_t index) const noexcept;
     void disconnect() noexcept;
     MtaState state() const noexcept { return state_; }
+    const std::string& last_error() const noexcept { return last_error_; }
     const std::string& nickname() const noexcept { return nickname_; }
     const std::vector<MtaResourceManifest>& resources() const noexcept { return resources_; }
 private:
     struct Download;
     void security_event(MtaSecurityEvent event);
     void fetch_next();
-    void finish(MtaState state, bool close = true) noexcept;
+    void finish(MtaState state, bool close = true, const char* reason = nullptr) noexcept;
     MtaTransport* transport_ = nullptr;
     ResourceTransport* downloads_;
     Verifier verify_;
@@ -123,5 +127,6 @@ private:
     bool login_accepted_ = false, integrity_accepted_ = false;
     bool manifest_received_ = false, responded_ = false;
     std::uint64_t now_ms_ = 0, phase_start_ms_ = 0;
+    std::string last_error_;
 };
 }

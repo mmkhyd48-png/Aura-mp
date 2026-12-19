@@ -57,6 +57,7 @@ public:
     bool send(Bytes packet) override;
     bool send_movement(const MtaMovement& movement) override;
     void pump() noexcept override;
+    const char* error() const noexcept override { return error_.c_str(); }
     void close() noexcept override;
 
     bool connected() const noexcept { return fd_ >= 0; }

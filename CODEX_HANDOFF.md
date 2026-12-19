@@ -15,7 +15,9 @@ adapter. It resolves IPv4/IPv6 endpoints, uses nonblocking I/O, enforces a
 only from `MtaClientSession::tick()`/the session thread, and handles malformed
 datagrams, callback exceptions, peer close and reconnect teardown safely. The
 new `MtaTransport::pump()` method defaults to a no-op so existing injected
-adapters remain source-compatible. `native/tests/mta_socket_transport_test.cpp`
+adapters remain source-compatible. `MtaClientSession::last_error()` now gives
+the host a bounded stage diagnostic without exposing credentials or challenge
+bytes. `native/tests/mta_socket_transport_test.cpp`
 proves a loopback challenge, authentication response, both security decisions,
 spawn, movement encoding and clean disconnect with a synthetic wire codec.
 

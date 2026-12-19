@@ -29,6 +29,7 @@ bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::s
     port_ = port;
     nickname_ = std::move(nickname);
     authenticator_ = std::move(authenticator);
+    last_error_.clear();
     now_ms_ = phase_start_ms_ = now_ms;
     attempt_ = std::make_shared<Attempt>();
     const std::weak_ptr<Attempt> active = attempt_;
@@ -40,15 +41,15 @@ bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::s
         }, [this, active](MtaSecurityEvent event) {
             if (!active.expired()) security_event(event);
         }, [this, active] {
-            if (!active.expired()) finish(MtaState::disconnected, false);
+            if (!active.expired()) finish(MtaState::disconnected, false, "MTA peer closed the transport");
         });
     } catch (...) {
-        if (!active.expired()) finish(MtaState::failed);
+        if (!active.expired()) finish(MtaState::failed, true, "MTA transport connect exception");
         return false;
     }
     // The adapter may deliver a challenge or a close synchronously in connect.
     if (active.expired()) return false;
-    if (!connected) { finish(MtaState::failed); return false; }
+    if (!connected) { finish(MtaState::failed, true); return false; }
     if (state_ == MtaState::connecting) state_ = MtaState::authenticating;
     return true;
 }
@@ -57,19 +58,20 @@ void MtaClientSession::receive_challenge(MtaTransport::Bytes challenge) {
     if (state_ != MtaState::connecting && state_ != MtaState::authenticating) return;
     state_ = MtaState::authenticating;
     responded_ = login_accepted_ = integrity_accepted_ = false;
-    if (challenge.empty() || challenge.size() > 4096) { finish(MtaState::failed); return; }
+    if (challenge.empty() || challenge.size() > 4096) { finish(MtaState::failed, true, "Invalid or oversized MTA challenge"); return; }
     try {
         auto response = authenticator_(challenge);
-        if (response.empty() || response.size() > 4096) { finish(MtaState::failed); return; }
+        if (response.empty() || response.size() > 4096) { finish(MtaState::failed, true, "Authenticator returned an invalid MTA response"); return; }
         responded_ = true;
         if (!transport_->send(std::move(response)) && attempt_) finish(MtaState::failed);
-    } catch (...) { finish(MtaState::failed); }
+    } catch (...) { finish(MtaState::failed, true, "MTA authenticator exception"); }
 }
 
 void MtaClientSession::security_event(MtaSecurityEvent event) {
     // A denial also invalidates a session that was previously admitted.
     if (event == MtaSecurityEvent::login_denied || event == MtaSecurityEvent::integrity_denied) {
-        finish(MtaState::failed);
+        finish(MtaState::failed, true, event == MtaSecurityEvent::login_denied
+            ? "MTA login was denied" : "MTA integrity was denied");
         return;
     }
     if (state_ != MtaState::authenticating || !responded_) return;
@@ -83,7 +85,7 @@ void MtaClientSession::security_event(MtaSecurityEvent event) {
 void MtaClientSession::resource_manifest(std::vector<MtaResourceManifest> resources) {
     if (state_ != MtaState::loading_resources) return;
     if (manifest_received_ || resources.size() > 4096 || (!resources.empty() && (!downloads_ || !verify_))) {
-        finish(MtaState::failed);
+        finish(MtaState::failed, true, "Invalid MTA resource manifest");
         return;
     }
     // Aura host limits, independent of the eventual network encoding.
@@ -103,7 +105,7 @@ void MtaClientSession::resource_manifest(std::vector<MtaResourceManifest> resour
     resources_ = std::move(resources);
     script_started_.assign(resources_.size(), false);
     phase_start_ms_ = now_ms_;
-    try { fetch_next(); } catch (...) { finish(MtaState::failed); }
+    try { fetch_next(); } catch (...) { finish(MtaState::failed, true, "MTA resource scheduling failed"); }
 }
 
 // ResourceTransport owns its temporary file. Consume it in the completion and
@@ -135,7 +137,7 @@ void MtaClientSession::fetch_next() {
     });
     if (pending_ != job) {
         if (job->token) downloads_->cancel(job->token);
-    } else if (!job->token) finish(MtaState::failed);
+    } else if (!job->token) finish(MtaState::failed, true, "MTA resource transport rejected the request");
 }
 
 void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
@@ -143,14 +145,15 @@ void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
     // be serialized on this thread.  A socket-backed adapter therefore only
     // polls when the host ticks the gameplay session.
     if (transport_) {
-        try { transport_->pump(); } catch (...) { finish(MtaState::failed); return; }
+        try { transport_->pump(); } catch (...) { finish(MtaState::failed, true, "MTA transport pump exception"); return; }
     }
     if (now_ms < now_ms_) return;
     now_ms_ = now_ms;
     const auto elapsed = now_ms_ - phase_start_ms_;
     if ((state_ == MtaState::authenticating && elapsed >= 10000) ||
         (state_ == MtaState::loading_resources && elapsed >= 30000)) {
-        finish(MtaState::failed);
+        finish(MtaState::failed, true, state_ == MtaState::authenticating
+            ? "MTA authentication timed out" : "MTA resource loading timed out");
         return;
     }
     if (!pending_) return;
@@ -161,12 +164,12 @@ void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
         bytes = std::move(*pending_->result);
     }
     pending_.reset();
-    if (bytes.empty()) { finish(MtaState::failed); return; }
+    if (bytes.empty()) { finish(MtaState::failed, true, "MTA resource verification failed"); return; }
     try {
         verified_.push_back(std::move(bytes));
         phase_start_ms_ = now_ms_;
         fetch_next();
-    } catch (...) { finish(MtaState::failed); }
+    } catch (...) { finish(MtaState::failed, true, "MTA resource completion failed"); }
 }
 
 const MtaTransport::Bytes* MtaClientSession::resource(std::size_t index) const noexcept {
@@ -176,6 +179,7 @@ const MtaTransport::Bytes* MtaClientSession::resource(std::size_t index) const n
 bool MtaClientSession::spawned() noexcept {
     if (players_ || state_ != MtaState::loading_resources || !resources_ready()) return false;
     state_ = MtaState::spawned;
+    last_error_.clear();
     return true;
 }
 
@@ -183,6 +187,7 @@ bool MtaClientSession::spawned(const MtaPlayer& local) {
     if (!players_ || state_ != MtaState::loading_resources || !resources_ready() ||
         !players_->spawn(local)) return false;
     state_ = MtaState::spawned;
+    last_error_.clear();
     return true;
 }
 
@@ -212,7 +217,7 @@ bool MtaClientSession::send_movement(const MtaMovement& movement) {
     try {
         if (transport_->send_movement(movement)) return state_ == MtaState::spawned;
     } catch (...) { /* Treat transport errors as disconnects. */ }
-    if (attempt_) finish(MtaState::failed);
+    if (attempt_) finish(MtaState::failed, true, "MTA movement send failed");
     return false;
 }
 
@@ -222,7 +227,10 @@ MtaScriptResult MtaClientSession::run_client_script(std::size_t) {
 }
 #endif
 
-void MtaClientSession::finish(MtaState state, bool close) noexcept {
+void MtaClientSession::finish(MtaState state, bool close, const char* reason) noexcept {
+    if (reason && *reason) last_error_ = reason;
+    else if (transport_ && transport_->error() && *transport_->error()) last_error_ = transport_->error();
+    else if (state == MtaState::disconnected && last_error_.empty()) last_error_ = "MTA disconnected";
     const bool active = bool(attempt_);
     attempt_.reset();
     if (state_ == MtaState::spawned && players_) players_->clear();
@@ -241,5 +249,5 @@ void MtaClientSession::finish(MtaState state, bool close) noexcept {
     authenticator_ = {};
 }
 
-void MtaClientSession::disconnect() noexcept { finish(MtaState::disconnected); }
+void MtaClientSession::disconnect() noexcept { finish(MtaState::disconnected, true, "MTA disconnected by host"); }
 }
