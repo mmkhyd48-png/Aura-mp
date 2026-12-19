@@ -6,6 +6,27 @@ The Flutter launcher opens a live session with the [aura_link server resource](m
 
 Flutter analysis was clean, 17/17 Flutter tests passed, both native CTest builds passed 16/16 including ASan/UBSan, and all four OpenSA checks passed. No public server, physical device or mobile build was used. Native gameplay still requires a supported transport and player security providers. Keep web sessions separate from the native admission flow.
 
+## MTA socket transport milestone
+
+`native/include/aura/mta_socket_transport.hpp` and
+`native/src/mta_socket_transport.cpp` add a concrete portable connected-UDP
+adapter. It resolves IPv4/IPv6 endpoints, uses nonblocking I/O, enforces a
+65,507-byte datagram limit and bounded decode-event budget, dispatches callbacks
+only from `MtaClientSession::tick()`/the session thread, and handles malformed
+datagrams, callback exceptions, peer close and reconnect teardown safely. The
+new `MtaTransport::pump()` method defaults to a no-op so existing injected
+adapters remain source-compatible. `native/tests/mta_socket_transport_test.cpp`
+proves a loopback challenge, authentication response, both security decisions,
+spawn, movement encoding and clean disconnect with a synthetic wire codec.
+
+The adapter intentionally requires `MtaWireCodec` for packet construction and
+decoding. This is the legal boundary for a separately licensed, verified MTA
+wire implementation; Aura does not guess the `netc` handshake or bypass login
+and anti-cheat. The read-only `samuk190/mta-sa-neon-android` review found an
+AGPL-3.0 Neon/San Andreas Online implementation, not proof of classic MTA Blue
+interoperability, so no code or binary was imported. Android and iOS runtime
+connectivity remain untested and are not claimed.
+
 ## MTA session and resource work after `b96dcc2`
 
 The native transport interface now takes a nickname, a security callback and outgoing movement updates. Login and integrity approvals are both required. Denials close the session. After spawn, host tests cover movement on foot and in vehicles, input edges, restart and send failure. Lua 5.4.8 optionally executes a verified startup script in a fresh VM. See [MTA_HANDOFF.md](MTA_HANDOFF.md) for configuration, limits and the updated adapter contract.

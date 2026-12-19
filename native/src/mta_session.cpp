@@ -139,6 +139,12 @@ void MtaClientSession::fetch_next() {
 }
 
 void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
+    // Network adapters are owned by the host, but all session callbacks must
+    // be serialized on this thread.  A socket-backed adapter therefore only
+    // polls when the host ticks the gameplay session.
+    if (transport_) {
+        try { transport_->pump(); } catch (...) { finish(MtaState::failed); return; }
+    }
     if (now_ms < now_ms_) return;
     now_ms_ = now_ms;
     const auto elapsed = now_ms_ - phase_start_ms_;

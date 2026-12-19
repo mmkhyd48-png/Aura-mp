@@ -6,7 +6,7 @@ Flutter connects to participating Multi Theft Auto (MTA) servers through the [au
 
 ## Native gameplay
 
-The native integration path runs from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. Joining as a player is blocked by the missing client transport and security providers. Web authorization never supplies native login or anti-cheat decisions.
+The native integration path runs from an injected adapter to `GameplaySession` and `GameplayWorld`. Host tests exercise decoded events and synthetic resources. `MtaSocketTransport` now supplies a real, bounded connected-UDP host and `MtaClientSession::tick()` calls its `pump()` on the session thread. Packet construction and decoding remain supplied by `MtaWireCodec`; Aura does not guess the MTA wire handshake or silently accept a server. Joining as a player still requires a verified codec plus the server's legitimate authentication and integrity providers. Web authorization never supplies native login or anti-cheat decisions.
 
 ## Host integration
 
@@ -68,6 +68,12 @@ The native integration enforces 4 KiB challenge and response bounds. A compatibl
 Upstream [CCore.cpp](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/core/CCore.cpp) loads a separate `netc` module and initializes its interface. [CNet.h](https://github.com/multitheftauto/mtasa-blue/blob/master/Client/sdk/net/CNet.h) describes the contract. The workspace lacks a mobile-compatible implementation and authorized login and integrity providers. Once available, verify player admission, denial, outgoing movement, resource behavior and reconnect against an isolated server.
 
 The pinned sparse tree exposes only the `CNet`/`NetBitStreamInterface` contracts (`Client/sdk/net/CNet.h`, `Shared/sdk/net/bitstream.h`, `Shared/sdk/net/Packets.h`, `Shared/sdk/net/rpc_enums.h`) and client serializers in `Client/mods/deathmatch/logic/CNetAPI.cpp`. It does not contain the concrete CNet implementation, RakNet library/build target, server handshake/auth counterpart, or platform socket/crypto glue. The upstream root is GPL-3.0. Attempted selective retrieval and generic RakNet substitution cannot provide verified MTA mobile compatibility. Viable escalation is explicit approval for a separate GPL backend with complete corresponding source, or an independently licensed MTA protocol/transport implementation plus authorized fixtures.
+
+### Current source-level transport status
+
+`native/include/aura/mta_socket_transport.hpp` and `native/src/mta_socket_transport.cpp` close the platform-socket gap without importing MTA code. The adapter resolves IPv4/IPv6 UDP endpoints, uses a nonblocking connected socket, bounds each datagram to 65,507 bytes and each pump to 32 datagrams/128 decoded events, serializes callbacks on the caller's session thread, and closes cleanly on malformed input, callback exceptions, peer close or reconnect. Existing injected transports remain source-compatible because `MtaTransport::pump()` has a no-op default. A codec is still mandatory: `MtaWireCodec::begin`, `encode_client`, `encode_movement` and `decode` are the only place where a verified server wire layout may be implemented. This prevents a raw UDP socket from being mistaken for an authenticated MTA client.
+
+The public `samuk190/mta-sa-neon-android` tree was inspected as a research reference only. It is AGPL-3.0 and describes a **Neon/San Andreas Online** protocol, not proof of classic MTA Blue interoperability. Its source is not copied, linked or compiled into Aura. The official MTA Blue tree remains GPL-3.0-or-later and still lacks the concrete `netc` implementation in the pinned checkout. A separately licensed, independently implemented codec and an authorized test server are therefore still required before claiming MTA gameplay connectivity.
 
 ## Official references and licensing
 

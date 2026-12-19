@@ -67,6 +67,10 @@ public:
                          Receive receive, Security security, Closed closed) = 0;
     virtual bool send(Bytes packet) = 0;
     virtual bool send_movement(const MtaMovement& movement) = 0;
+    // Polls a platform transport and delivers decoded callbacks on the caller's
+    // thread.  The default is intentionally a no-op so existing injected
+    // adapters remain source compatible.
+    virtual void pump() noexcept {}
     virtual void close() noexcept = 0;
 };
 

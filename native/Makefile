@@ -14,12 +14,18 @@ audio_mixer_test: tests/audio_mixer_test.cpp third_party/opensa/AudioBank.cpp
 traffic_test: tests/traffic_test.cpp
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $@
 
+mta_socket_transport_test: tests/mta_socket_transport_test.cpp src/mta_session.cpp src/mta_socket_transport.cpp
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -pthread -o $@
+
+mta-tests: mta_socket_transport_test
+	./mta_socket_transport_test
+
 test-opensa: opensa_population_test opensa_audio_test audio_mixer_test traffic_test
 	./opensa_population_test
 	./opensa_audio_test
 	./audio_mixer_test
 	./traffic_test
 
-.PHONY: test-opensa clean
+.PHONY: test-opensa mta-tests clean
 clean:
-	rm -f opensa_population_test opensa_audio_test audio_mixer_test traffic_test
+	rm -f opensa_population_test opensa_audio_test audio_mixer_test traffic_test mta_socket_transport_test

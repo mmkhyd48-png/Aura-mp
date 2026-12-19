@@ -1,0 +1,81 @@
+#pragma once
+
+#include "aura/mta_session.hpp"
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace aura {
+
+// A wire codec is deliberately separate from the socket.  MTA Blue's CNet
+// implementation is provided by an external netc module and is not present in
+// Aura; keeping packet construction here would require guessing that module's
+// handshake or copying GPL implementation.  A verified, independently
+// licensed codec can be supplied without changing GameplaySession.
+struct MtaWireEvent {
+    enum class Kind : std::uint8_t { challenge, security, payload, closed };
+    Kind kind = Kind::payload;
+    MtaSecurityEvent security = MtaSecurityEvent::login_denied;
+    MtaTransport::Bytes bytes;
+};
+
+class MtaWireCodec {
+public:
+    virtual ~MtaWireCodec() = default;
+
+    // Encode the initial datagram.  Returning false must include a bounded,
+    // user-safe reason in error (never credentials or tokens).
+    virtual bool begin(const std::string& host, std::uint16_t port,
+                       const std::string& nickname, MtaTransport::Bytes& datagram,
+                       std::string& error) = 0;
+    virtual bool encode_client(const MtaTransport::Bytes& packet,
+                               MtaTransport::Bytes& datagram,
+                               std::string& error) = 0;
+    virtual bool encode_movement(const MtaMovement& movement,
+                                 MtaTransport::Bytes& datagram,
+                                 std::string& error) = 0;
+    // Decode one complete UDP datagram into bounded logical events.  The
+    // socket adapter enforces the byte/event limits before invoking callbacks.
+    virtual bool decode(const MtaTransport::Bytes& datagram,
+                        std::vector<MtaWireEvent>& events,
+                        std::string& error) = 0;
+};
+
+// Portable connected-UDP host for a verified MTA wire codec.  It owns no
+// gameplay state and never invokes callbacks from a worker thread; callers
+// invoke pump() from the GameplaySession thread.
+class MtaSocketTransport final : public MtaTransport {
+public:
+    explicit MtaSocketTransport(std::shared_ptr<MtaWireCodec> codec);
+    ~MtaSocketTransport() override;
+    MtaSocketTransport(const MtaSocketTransport&) = delete;
+    MtaSocketTransport& operator=(const MtaSocketTransport&) = delete;
+
+    bool connect(const std::string& host, std::uint16_t port,
+                 const std::string& nickname, Receive receive,
+                 Security security, Closed closed) override;
+    bool send(Bytes packet) override;
+    bool send_movement(const MtaMovement& movement) override;
+    void pump() noexcept override;
+    void close() noexcept override;
+
+    bool connected() const noexcept { return fd_ >= 0; }
+    const std::string& last_error() const noexcept { return error_; }
+    std::size_t queued_bytes() const noexcept { return queued_bytes_; }
+
+private:
+    bool write_datagram(const MtaTransport::Bytes& datagram);
+    void fail(std::string reason) noexcept;
+    void dispatch(std::vector<MtaWireEvent> events) noexcept;
+
+    std::shared_ptr<MtaWireCodec> codec_;
+    int fd_ = -1;
+    Receive receive_;
+    Security security_;
+    Closed closed_;
+    std::string error_;
+    std::size_t queued_bytes_ = 0;
+    bool closing_ = false;
+};
+
+} // namespace aura
