@@ -617,3 +617,10 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Corrected `AudioMixer` sample-rate handling: voices now use linear resampling instead of scaling amplitude by the rate ratio, accumulate with saturation, and preserve continuous engine looping across output buffers.
 - Existing bounded resource cache and generation-based interrupted-load cleanup remain intact; the 10 cm vehicle sweep adds bounded work proportional to distance and retains finite-input validation.
 - Native CTest, OpenSA, ASan/UBSan and Flutter checks pass. Platform audio-device timing and live streaming prioritization remain unverified.
+
+# Multiplayer lifecycle and sync follow-up — 2026-12-19
+
+- Corrected local SA-MP death handling in `GameplaySession`: health updates now apply only to the spawned local player, use the assigned server player ID instead of a hard-coded zero, clear local occupancy/camera/transient movement exactly once on death, and keep the actor stationary until the authoritative spawn RPC arrives. Disconnect/reset restores health, armour and lifecycle state.
+- Corrected server packet 207/200/211 dispatch so a local player or local driver is not inserted into the remote-player registry. Remote animation, vehicle and passenger state remains independent while local health/armour is consumed from authoritative broadcasts.
+- Completed the existing connected-session codec path for packet 200 and 211 incoming frames and added bounded vehicle/passenger frame encoding for non-legacy sessions. Legacy SA-MP framing remains unchanged.
+- Added synthetic regressions for death/respawn cleanup, packet 200/211 codec dispatch and modern sync frame bounds; local-vs-remote movement ownership is guarded by the assigned spawn ID in the session path. Nineteen host native executables passed in this workspace, including gameplay, SA-MP connection, MTA fixture, resource transport and stress tests. No live server, iOS/Android device or Flutter SDK was available for runtime verification.

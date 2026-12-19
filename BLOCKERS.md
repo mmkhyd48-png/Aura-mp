@@ -42,6 +42,7 @@
 - Native MTA gameplay login and integrity decisions come from a test adapter. A production adapter needs authorized providers and a compatible client transport for handshake, event decoding and movement delivery. Web account access does not admit a player. Host movement snapshots stop at the adapter.
 - Verified resources stay in memory. Optional Lua 5.4 runs reviewed startup fixtures only. Persistent installation, ongoing script events, full MTA API compatibility and isolation for untrusted resources remain open.
 - The pinned MTA source set at `dbd06997a90738adfbfc035be1cc88a012e17fce` exposes CNet and NetBitStream contracts. It lacks the concrete mobile client implementation, matching handshake and platform integration. The local Linux server provides the server side only.
+- SA-MP lifecycle fixes are host-tested, but live death/respawn and packet timing still require an authorized server. Packet 200/211 modern framing is now dispatched by Aura's bounded codec; interoperability with a real non-legacy endpoint remains unverified.
 # Current verification notes (2026-12-16)
 
 - General engine cache/rendering changes are host-tested; all 13 native suites pass.

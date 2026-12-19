@@ -131,6 +131,12 @@ void check_legacy_loss_and_vehicle_sync() {
           car->vehicle_health == 750 && car->siren && !car->landing_gear &&
           car->hydra_thrust == 0x12345678 && car->has_trailer && car->trailer_id == 12);
     check(!aura::decode_samp_vehicle_sync(broadcast.data(), 351));
+    std::vector<std::uint8_t> vehicle_frame{0x84, 1, 0, 0, 0, 0x60, 0x01};
+    vehicle_frame.insert(vehicle_frame.end(), broadcast.begin(), broadcast.end());
+    aura::SampSessionCodec incoming_codec;
+    const auto vehicle_event = incoming_codec.decode(vehicle_frame);
+    check(vehicle_event.kind == aura::SampPacketKind::vehicle_sync &&
+          vehicle_event.vehicle_movement && vehicle_event.vehicle_movement->vehicle_id == 42);
     const auto outgoing = aura::encode_samp_vehicle_sync(*car);
     check(outgoing.size() == 64 && outgoing[0] == 200 && outgoing[1] == 42 &&
           outgoing[9] == 0 && outgoing[12] == 0x3f &&
@@ -152,6 +158,11 @@ void check_legacy_loss_and_vehicle_sync() {
           rider->armour == 100 && rider->left_right == 0x1234 &&
           rider->up_down == 0x5678 && rider->keys == 0x9abc &&
           rider->position == std::array<float, 3>{10, -20, 15});
+    std::vector<std::uint8_t> passenger_frame{0x84, 2, 0, 0, 0, 0xd8, 0x00};
+    passenger_frame.insert(passenger_frame.end(), passenger.begin(), passenger.end());
+    const auto passenger_event = incoming_codec.decode(passenger_frame);
+    check(passenger_event.kind == aura::SampPacketKind::passenger_sync &&
+          passenger_event.passenger_movement && passenger_event.passenger_movement->player_id == 7);
     check(!aura::decode_samp_passenger_sync(passenger.data(), passenger.size() * 8 - 1));
     aura::SampPassengerSync rider_out;
     rider_out.player_id = 7; rider_out.vehicle_id = 42; rider_out.drive_by_seat_weapon = 0x0102;
@@ -233,6 +244,23 @@ int main() {
     check(event.kind == aura::SampPacketKind::rpc && event.sequence == 7);
     check(event.rpc.id == 32 && event.rpc.payload == outgoing.payload);
     check(codec.decode(wire).kind == aura::SampPacketKind::ignored);
+    aura::SampVehicleSync modern_vehicle;
+    modern_vehicle.vehicle_id = 42;
+    modern_vehicle.driver.position = {10, -20, 15};
+    modern_vehicle.driver.health = 100;
+    modern_vehicle.driver.armour = 25;
+    const auto modern_vehicle_wire = codec.encode_vehicle_sync(8, modern_vehicle);
+    const auto modern_vehicle_body = aura::encode_samp_vehicle_sync(modern_vehicle);
+    check(modern_vehicle_wire.size() == modern_vehicle_body.size() + 7 &&
+          std::equal(modern_vehicle_body.begin(), modern_vehicle_body.end(), modern_vehicle_wire.begin() + 7));
+    aura::SampPassengerSync modern_passenger;
+    modern_passenger.player_id = 7;
+    modern_passenger.vehicle_id = 42;
+    modern_passenger.position = {10, -20, 15};
+    const auto modern_passenger_wire = codec.encode_passenger_sync(9, modern_passenger);
+    const auto modern_passenger_body = aura::encode_samp_passenger_sync(modern_passenger);
+    check(modern_passenger_wire.size() == modern_passenger_body.size() + 7 &&
+          std::equal(modern_passenger_body.begin(), modern_passenger_body.end(), modern_passenger_wire.begin() + 7));
     const auto ack = codec.decode(aura::SampSessionCodec::encode_ack(7));
     check(ack.kind == aura::SampPacketKind::ack && ack.sequence == 7);
     aura::SampChatMessage chat;

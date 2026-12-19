@@ -129,6 +129,10 @@ public:
                                                const SampRpcMessage& rpc) const;
     std::vector<std::uint8_t> encode_foot_sync(std::uint32_t sequence,
                                                const SampFootSync& sync) const;
+    std::vector<std::uint8_t> encode_vehicle_sync(std::uint32_t sequence,
+                                                  const SampVehicleSync& sync) const;
+    std::vector<std::uint8_t> encode_passenger_sync(std::uint32_t sequence,
+                                                    const SampPassengerSync& sync) const;
     static std::vector<std::uint8_t> encode_ack(std::uint32_t sequence);
     SampPacketEvent decode(const std::vector<std::uint8_t>& packet);
     std::uint32_t next_sequence() const noexcept { return next_sequence_; }

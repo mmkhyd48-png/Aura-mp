@@ -4,6 +4,8 @@
 #include "aura/animated_character.hpp"
 #include <limits>
 #include <stdexcept>
+#include <filesystem>
+#include <fstream>
 
 using namespace aura;
 static void check(bool ok) { if (!ok) throw std::runtime_error("Gameplay regression"); }
@@ -236,4 +238,27 @@ int main() {
     visuals.repair();
     check(!visuals.door_damaged(2) && !visuals.panel_damaged(4) &&
           !visuals.light_damaged(1) && !visuals.tyre_damaged(3));
+
+    // Server-authoritative death is a gameplay-session transition, not just a
+    // HUD value. A positive health update must not resurrect the actor before
+    // the next spawn RPC, and teardown must restore a clean session state.
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "aura-gameplay-health-fixture";
+    std::error_code cleanup;
+    fs::remove_all(root, cleanup);
+    fs::create_directory(root);
+    std::ofstream(root / "map.ide") << "objs\n1, Test, Paint, 100, 0\nend\n";
+    std::ofstream(root / "map.ipl") << "inst\n1, Test, 1, 1000, 0, 0, 0, 0, 0, 1, -1\nend\n";
+    std::ofstream(root / "map.img", std::ios::binary).write("VER2\0\0\0\0", 8);
+    std::ofstream(root / "map.col", std::ios::binary).put('\n');
+    GameplaySession session(root.string(), {0, 0, 0}, 0, true);
+    session.apply_server_armour(60);
+    check(session.local_armour() == 60 && !session.local_dead());
+    session.apply_server_health(0);
+    check(session.local_health() == 0 && session.local_dead());
+    session.apply_server_health(80);
+    check(session.local_health() == 0 && session.local_dead());
+    session.disconnect_samp();
+    check(session.local_health() == 100 && session.local_armour() == 0 && !session.local_dead());
+    fs::remove_all(root, cleanup);
 }

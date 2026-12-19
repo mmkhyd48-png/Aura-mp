@@ -67,6 +67,20 @@ std::vector<std::uint8_t> SampSessionCodec::encode_foot_sync(
     return frame(sequence, body);
 }
 
+std::vector<std::uint8_t> SampSessionCodec::encode_vehicle_sync(
+    std::uint32_t sequence, const SampVehicleSync& sync) const {
+    const auto body = encode_samp_vehicle_sync(sync);
+    if (body.empty() || body.size() + 7 > mtu_) return {};
+    return frame(sequence, body);
+}
+
+std::vector<std::uint8_t> SampSessionCodec::encode_passenger_sync(
+    std::uint32_t sequence, const SampPassengerSync& sync) const {
+    const auto body = encode_samp_passenger_sync(sync);
+    if (body.empty() || body.size() + 7 > mtu_) return {};
+    return frame(sequence, body);
+}
+
 std::vector<std::uint8_t> SampSessionCodec::frame(
     std::uint32_t sequence, const std::vector<std::uint8_t>& body) const {
     std::vector<std::uint8_t> packet{0x84};
@@ -119,7 +133,21 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         const auto delta = (sequence - previous) & 0xffffff;
         return delta != 0 && delta < 0x800000;
     };
-    if (packet[7] == samp_foot_sync_id) {
+    if (packet[7] == samp_vehicle_sync_id) {
+        if (received_any_ && !is_newer(highest_received_)) return event;
+        event.vehicle_movement = decode_samp_vehicle_sync(packet.data() + 7, bit_length);
+        if (!event.vehicle_movement) { event.kind = SampPacketKind::malformed; return event; }
+        event.kind = SampPacketKind::vehicle_sync;
+        highest_received_ = event.sequence;
+        received_any_ = true;
+    } else if (packet[7] == samp_passenger_sync_id) {
+        if (received_any_ && !is_newer(highest_received_)) return event;
+        event.passenger_movement = decode_samp_passenger_sync(packet.data() + 7, bit_length);
+        if (!event.passenger_movement) { event.kind = SampPacketKind::malformed; return event; }
+        event.kind = SampPacketKind::passenger_sync;
+        highest_received_ = event.sequence;
+        received_any_ = true;
+    } else if (packet[7] == samp_foot_sync_id) {
         // Movement can arrive ahead of an RPC in a lower-numbered datagram.
         if (last_movement_sequence_ && !is_newer(*last_movement_sequence_)) return event;
         event.movement = decode_samp_foot_sync(packet.data() + 7, bit_length);
@@ -527,17 +555,21 @@ bool SampClientSession::notify_vehicle(std::uint16_t id, bool entering) {
 }
 
 bool SampClientSession::send_vehicle_sync(const SampVehicleSync& sync) {
-    if (!legacy_transport_ || state() != SampConnectionState::connected) return false;
+    if (state() != SampConnectionState::connected) return false;
     const auto body = encode_samp_vehicle_sync(sync);
-    if (body.empty() || !connection_.send(legacy::encode(send_sequence_, 6, body))) return false;
+    const auto packet = legacy_transport_ ? legacy::encode(send_sequence_, 6, body)
+                                          : codec_.encode_vehicle_sync(send_sequence_, sync);
+    if (body.empty() || packet.empty() || !connection_.send(packet)) return false;
     ++send_sequence_;
     return true;
 }
 
 bool SampClientSession::send_passenger_sync(const SampPassengerSync& sync) {
-    if (!legacy_transport_ || state() != SampConnectionState::connected) return false;
+    if (state() != SampConnectionState::connected) return false;
     const auto body = encode_samp_passenger_sync(sync);
-    if (body.empty() || !connection_.send(legacy::encode(send_sequence_, 6, body))) return false;
+    const auto packet = legacy_transport_ ? legacy::encode(send_sequence_, 6, body)
+                                          : codec_.encode_passenger_sync(send_sequence_, sync);
+    if (body.empty() || packet.empty() || !connection_.send(packet)) return false;
     ++send_sequence_;
     return true;
 }

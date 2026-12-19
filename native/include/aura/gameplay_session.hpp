@@ -96,6 +96,26 @@ public:
     std::uint8_t local_armour() const noexcept { return local_armour_; }
     std::uint32_t local_money() const noexcept { return local_money_; }
     bool local_dead() const noexcept { return local_dead_; }
+    // Applies a server-authoritative health update and performs the local
+    // death transition exactly once. A positive health update never resurrects
+    // the actor; only the subsequent authoritative spawn RPC does that.
+    void apply_server_health(float health) noexcept {
+        if (!std::isfinite(health) || health < 0 || health > 100) return;
+        const auto value = static_cast<std::uint8_t>(std::lround(health));
+        if (local_dead_ && value > 0) return;
+        const bool died = value == 0 && !local_dead_;
+        local_health_ = value;
+        if (!died) return;
+        local_dead_ = true;
+        input_.reset();
+        files_.world().reset_local_occupancy();
+        announced_vehicle_.reset();
+        diagnostics_.add("local player death received");
+    }
+    void apply_server_armour(float armour) noexcept {
+        if (!std::isfinite(armour) || armour < 0 || armour > 100) return;
+        local_armour_ = static_cast<std::uint8_t>(std::lround(armour));
+    }
     bool load_audio(const std::string& directory) { return audio_.load(directory); }
     bool play_sfx(int bank, int sound, float gain = 1.0f) {
         return audio_.play(bank, sound, gain);
@@ -144,6 +164,12 @@ public:
         }
         const auto input = input_.consume();
         if (multiplayer_ && network_->play_state() != SampPlayState::playing) return;
+        if (local_dead_) {
+            // Keep a dead actor stationary and stop advertising movement until
+            // the server sends the next spawn sequence.
+            input_.reset();
+            return;
+        }
         const auto previous_vehicle = world.driver_vehicle();
         const auto previous = previous_vehicle ? world.vehicle(*previous_vehicle).position : world.walker().feet;
         world.update(input, step);
@@ -340,9 +366,15 @@ public:
                 files_.world().set_local_player_id(spawn->player_id);
                 files_.world().set_local_skin(spawn->skin, spawn->custom_skin);
                 local_health_ = 100; local_armour_ = 0; local_dead_ = false;
+                local_spawned_ = true;
+                files_.world().clear_camera_attachment();
+                files_.world().set_controllable(true);
+                files_.world().set_special_action(0);
+                files_.world().set_local_velocity({0, 0, 0});
                 announced_vehicle_.reset();
                 next_foot_sync_ = {};
                 input_.reset();
+                diagnostics_.add("local player spawned");
             }
             SampChatMessage chat;
             if (decode_samp_chat(event.rpc, chat) && !chat.text.empty()) {
@@ -444,8 +476,8 @@ public:
                     (void)files_.world().set_remote_skin(skin_update.player_id, skin_update.skin, skin_update.custom ? skin_update.custom_skin : 0);
             }
             float player_health = 0, player_armour = 0;
-            if (decode_samp_player_health(event.rpc, player_health)) local_health_ = static_cast<std::uint8_t>(std::lround(player_health));
-            if (decode_samp_player_armour(event.rpc, player_armour)) local_armour_ = static_cast<std::uint8_t>(std::lround(player_armour));
+            if (local_spawned_ && decode_samp_player_health(event.rpc, player_health)) apply_server_health(player_health);
+            if (local_spawned_ && decode_samp_player_armour(event.rpc, player_armour)) apply_server_armour(player_armour);
             if (event.rpc.id == 163 && event.rpc.payload.size() == 2)
                 remove_remote_player(event.rpc.payload[0] | (event.rpc.payload[1] << 8));
             SampCheckpointUpdate checkpoint;
@@ -478,17 +510,19 @@ public:
         }
         if (event.movement) {
             const auto& sync = *event.movement;
-            if (sync.player_id == 0) {
-                local_health_ = sync.health; local_armour_ = sync.armour;
-                local_dead_ = (sync.health == 0);
+            const bool local = local_spawned_ && sync.player_id == files_.world().local_player_id();
+            if (local) {
+                apply_server_health(sync.health);
+                apply_server_armour(sync.armour);
+            } else {
+                const auto& p = sync.position;
+                const auto& q = sync.rotation;
+                const auto heading = -std::atan2(2 * (q[3] * q[2] + q[0] * q[1]),
+                                                1 - 2 * (q[1] * q[1] + q[2] * q[2]));
+                files_.world().set_remote_vehicle(sync.player_id, std::nullopt);
+                files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, heading);
+                files_.world().set_remote_animation(sync.player_id, sync.animation_id, sync.animation_flags);
             }
-            const auto& p = sync.position;
-            const auto& q = sync.rotation;
-            const auto heading = -std::atan2(2 * (q[3] * q[2] + q[0] * q[1]),
-                                            1 - 2 * (q[1] * q[1] + q[2] * q[2]));
-            files_.world().set_remote_vehicle(sync.player_id, std::nullopt);
-            files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, heading);
-            files_.world().set_remote_animation(sync.player_id, sync.animation_id, sync.animation_flags);
         }
         if (event.vehicle_movement) {
             const auto& sync = *event.vehicle_movement;
@@ -497,17 +531,27 @@ public:
             const auto yaw = -std::atan2(2 * (q[3] * q[2] + q[0] * q[1]),
                                         1 - 2 * (q[1] * q[1] + q[2] * q[2]));
             files_.world().move_network_vehicle(sync.vehicle_id, {p[0], p[1], p[2]}, yaw);
-            files_.world().set_remote_vehicle(sync.driver.player_id, sync.vehicle_id);
-            files_.world().move_remote_player(sync.driver.player_id, {p[0], p[1], p[2]}, yaw);
-            if (auto found = vehicle_health_.find(sync.vehicle_id); found != vehicle_health_.end())
-                found->second = sync.vehicle_health;
+            if (local_spawned_ && sync.driver.player_id == files_.world().local_player_id()) {
+                apply_server_health(sync.driver.health);
+                apply_server_armour(sync.driver.armour);
+            } else {
+                files_.world().set_remote_vehicle(sync.driver.player_id, sync.vehicle_id);
+                files_.world().move_remote_player(sync.driver.player_id, {p[0], p[1], p[2]}, yaw);
+                if (auto found = vehicle_health_.find(sync.vehicle_id); found != vehicle_health_.end())
+                    found->second = sync.vehicle_health;
+            }
         }
         if (event.passenger_movement) {
             const auto& sync = *event.passenger_movement;
             const auto& p = sync.position;
             const auto seat = sync.drive_by_seat_weapon & 0x3u;
-            files_.world().set_remote_vehicle(sync.player_id, sync.vehicle_id, seat ? seat : 255);
-            files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, 0.0f);
+            if (local_spawned_ && sync.player_id == files_.world().local_player_id()) {
+                apply_server_health(sync.health);
+                apply_server_armour(sync.armour);
+            } else {
+                files_.world().set_remote_vehicle(sync.player_id, sync.vehicle_id, seat ? seat : 255);
+                files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, 0.0f);
+            }
         }
         return event.kind;
     }
@@ -657,6 +701,7 @@ private:
         files_.world().set_local_player_id(0);
         files_.world().set_local_skin(0, 0);
         files_.world().set_local_velocity({0,0,0});
+        files_.world().clear_camera_attachment();
         announced_vehicle_.reset();
         vehicle_health_.clear();
         pending_model_request_.reset();
@@ -664,6 +709,10 @@ private:
         activated_models_.clear();
         model_file_mask_.clear();
         next_foot_sync_ = {};
+        local_health_ = 100;
+        local_armour_ = 0;
+        local_dead_ = false;
+        local_spawned_ = false;
     }
     ResourceTransport* resource_transport_ = nullptr;
     std::uint64_t resource_generation_ = 1;
@@ -678,6 +727,7 @@ private:
     std::uint8_t local_health_ = 100, local_armour_ = 0;
     std::uint32_t local_money_ = 0;
     bool local_dead_ = false;
+    bool local_spawned_ = false;
     std::array<double,3> camera_position_{0,0,3};
     std::array<double,3> camera_target_{0,0,0};
     std::unordered_map<std::uint16_t, SampObjectUpdate> network_objects_;

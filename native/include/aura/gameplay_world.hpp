@@ -134,6 +134,15 @@ public:
     }
     void set_local_facing(double angle) noexcept { controller_.set_heading(angle); }
     void set_local_velocity(std::array<double,3> velocity) noexcept { if (std::all_of(velocity.begin(), velocity.end(), [](double v){return std::isfinite(v)&&std::abs(v)<1000;})) server_velocity_ = velocity; }
+    // Clear only the local actor's occupancy and transient movement state.
+    // Streamed vehicles, players and objects remain owned by the session.
+    void reset_local_occupancy() noexcept {
+        vehicles_.reset_occupancy();
+        server_velocity_ = {0, 0, 0};
+        transition_from_.reset();
+        animation_time_ = 0;
+        clear_camera_attachment();
+    }
     void set_gravity(double gravity) noexcept { controller_.set_gravity(gravity); gravity_ = controller_.gravity(); }
     double gravity() const noexcept { return gravity_; }
     std::array<double,3> local_velocity() const noexcept { return server_velocity_; }
