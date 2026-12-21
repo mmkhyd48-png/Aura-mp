@@ -93,9 +93,11 @@ bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
     catch (...) { error_ = "MTA wire codec failed while opening transport"; }
     if (!begun || !write_datagram(datagram)) {
         if (error_.empty()) error_ = "MTA wire codec rejected connection";
-        const auto reason = error_;
-        close();
-        error_ = reason;
+        receive_ = {};
+        security_ = {};
+        closed_ = {};
+        if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
+        queued_bytes_ = 0;
         return false;
     }
     return true;
