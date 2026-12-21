@@ -132,7 +132,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     endif()
 
     add_executable(gameplay_test tests/gameplay_test.cpp)
-    target_link_libraries(gameplay_test PRIVATE aura_world aura_network)
+    target_link_libraries(gameplay_test PRIVATE aura_world aura_network aura_opensa_audio)
     add_test(NAME gameplay COMMAND gameplay_test)
     add_executable(performance_benchmark tests/performance_benchmark.cpp)
     add_test(NAME performance_benchmark COMMAND performance_benchmark)
