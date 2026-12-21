@@ -1,9 +1,68 @@
 # Changelog
 
+All notable changes to **Aura MP** are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/).
+
 ## Unreleased
 
-- Added bounded DFF mesh and D3D9 TXD texture decoding, shared preview geometry, and standalone MetalKit and JNI-backed GLES previews.
-- Configured Android SDK setup before the hosted release job invokes `sdkmanager`.
+Branch: `native/gameplay-controller` (base commit `869ba9f`)
 
-- Added a portable native IMG v2 resource index, fixture tests, CMake build, and native CI.
-- Recorded the launcher baseline, supplied reference findings, license screening and device acceptance gaps.
+### Status Matrix
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| SA-MP / open.mp engine & sync | Implemented | Live-server timing & `StringCompressor` still pending |
+| Android ARM64 build | CI configured | Release APK build via GitHub Actions (`build-mobile.yml`) |
+| iOS Metal / ARM64 build | Blocker fixed | Moved Obj-C declarations to global scope in `resource_transport.mm` |
+| MTA backend | Foundation only | Requires independently verified `MtaWireCodec` for MTA Blue |
+
+### Added
+
+#### Engine & assets
+- Shared Flutter/native gameplay architecture for Android and iOS.
+- Bounded IDE, IPL, IMG, COL, DFF and TXD discovery/loading.
+- Multi-IMG archive discovery, `handling.cfg`, Timecyc and WaterDat parsing.
+- World streaming, LOD handling, collision indexing and memory budgets.
+- Dynamic object rendering, movement, rotation, removal and collision cleanup.
+- Custom DFF/TXD resource downloading, validation, atomic installation and caching.
+- Custom character/skin activation and cache isolation support.
+
+#### Rendering, physics & audio
+- Android GLES and iOS Metal renderer foundations with persistent triple-buffered frame-buffer ownership.
+- Water geometry, lighting, fog, sky/weather state and render-scale support.
+- Graphics presets, draw distance and 30/60 FPS settings with persistence.
+- openSA vehicle physics and handling integration.
+- Skeletal/HAnim/IFP animation blending and locomotion transitions.
+- Vehicle entry, exit, driver/passenger seating and interpolation.
+- Audio mixing, resampling, looping and lifecycle cleanup.
+
+#### SA-MP / open.mp gameplay
+- RakNet offline handshake, connected session, login, ACK/NACK, retransmission, chat and player streaming.
+- Player movement/state, health, armour, skin, animation and attachment handling.
+- Vehicles, occupancy, passengers, position/rotation/velocity, damage and siren state.
+- Synchronized world objects, checkpoints, race checkpoints, pickups and map icons.
+- Interior/virtual-world filtering, spawn/respawn cleanup, reconnect handling, camera overrides and spectating.
+- Bounded 0.3DL resource metadata/download/cache handling.
+
+#### Launcher, diagnostics & MTA foundation
+- Server selection, first-launch resource validation, retry/import/return-to-launcher recovery flows.
+- Bounded diagnostic logging (engine, resource, Metal, multiplayer, spawning, memory warnings, disconnects).
+- Resumable downloads, retries, cancellation, size/checksum validation and rollback.
+- Valrise `requiresVac` metadata and configurable official-client package checks.
+- Separate MTA backend boundary, session interfaces, resource staging/validation and bounded nonblocking IPv4/IPv6 UDP `MtaSocketTransport`.
+- Synthetic loopback MTA transport tests (challenge, auth decisions, spawning, movement, disconnect).
+
+### Fixed
+
+- **iOS build blocker (`native/platform/ios/resource_transport.mm`):**
+  - Moved `@interface`/`@implementation AuraResourceDownload` out of the anonymous C++ namespace to global scope (fixes Xcode `Objective-C declarations may only appear in global scope`).
+  - Replaced invalid `__weak` qualifier on C++ class `IosResourceTransport*` with a `std::shared_ptr<std::atomic<bool>>` alive flag.
+  - Fixed moved-from `completion` callback invocation by retrieving and erasing the stored callback in `finish()`.
+
+### Known Issues & Open Blockers
+
+- **MTA wire compatibility:** `MtaWireCodec` for MTA Blue `netc` framing, handshake, BitStream/reliability and auth/integrity is pending. No anti-cheat bypass or incompatible GPL/AGPL code is included.
+- **MTA real-server validation:** Login, spawn, chat, movement, resources and Lua events not yet verified against an authorized MTA server.
+- **SA-MP compressed strings:** 3D text labels and compressed `ApplyPlayerAnimation` strings await a RakNet Huffman `StringCompressor` integration.
+- **Live-server & device validation:** Physical Android (ARM64) and iOS (iPad/iPhone) testing for Metal/GLES output, audio routing, touch controls, memory pressure and suspend/resume is still pending.
+- **Asset-dependent features:** Vehicle paintjobs, component visibility, damage geometry, siren audio mappings and exact per-model passenger seating remain to be verified with lawful assets.
