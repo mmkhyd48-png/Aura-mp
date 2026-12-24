@@ -41,3 +41,76 @@ Use a disposable [official Linux MTA server](https://linux.multitheftauto.com/) 
 Run `flutter test --no-pub tool/mta_live_test.dart` from the repository root. The test opens two accounts, verifies isolation, stops heartbeats for 17 seconds, checks stale requests and reconnects. For the TLS variant, proxy `https://localhost:22443` to the same instance and set `AURA_TEST_TLS_CERT` to the test CA certificate path. Only the test process loads that trust anchor.
 
 Both modes passed on the official Linux x64 v1.6-release-24159 server. The TLS test also passed with the zipped resource. Mobile runtime behavior and native player admission remain unverified.
+
+## Optional Aura World companion sandbox
+
+The separate `aura_world` resource is an **opt-in companion gameplay
+experiment**, not an ordinary MTA client, not a SA-MP adapter and not an
+anti-cheat bypass. An authenticated, separately authorized web account
+controls a server-created **ped**, not a native player element. The Flutter
+launcher shows a simple top-down sandbox map, directional controls and
+companion-only chat. It requires no GTA assets for this preview. Official
+MTA servers without this installed resource cannot be joined through it.
+The existing server metadata resource remains unchanged.
+
+### Set up an isolated sandbox on your MTA server
+
+- Install `mta/aura_world` as `mods/deathmatch/resources/aura_world/`. Use a
+  current MTA 1.6 release with HTTP router support. Reserve MTA dimension
+  **65001** exclusively for this sandbox; do not place normal players, other
+  resources or game modes there. The fixed 48×48 m test square is centered
+  at (1600, -2500) near the Los Santos airport. This is server-authoritative
+  position movement on a flat square, not collision-aware GTA gameplay.
+- Issue separate non-admin `aura_…` web accounts to authorized participants.
+  Merge an ACL group and rights into your existing config:
+
+```xml
+<group name="AuraWorld">
+    <acl name="AuraWorld"/>
+    <object name="user.aura_example"/>
+</group>
+<acl name="AuraWorld">
+    <right name="resource.aura_world.http" access="true"/>
+    <right name="resource.aura_world.play" access="true"/>
+</acl>
+```
+
+- Start the resource explicitly. For remote use, proxy only POST requests
+  to `/aura_world/v1/open`, `/aura_world/v1/step`, and
+  `/aura_world/v1/close` over HTTPS with a trusted certificate on the
+  selected MTA server hostname. Do not expose the server's HTTP listener,
+  admin API or credentials. Disable credential logging and caching.
+- In Aura MP select an MTA entry, then **Open optional Aura World sandbox**.
+  Use the HTTPS port and dedicated web account. The existing resource
+  status connection is independent.
+
+The server enforces one session per account, up to 16 server-owned peds.
+It owns position, heading, model, spawn and dimension; clients cannot
+supply those fields as movement authority. It validates normalized
+direction inputs, caps movement by server elapsed time, rate-limits steps
+and chat, rejects stale session IDs/sequences, and removes the ped on
+close, lease expiration (15 s) or resource stop. The roster and bounded
+chat history contain companion actors only; no player impersonation,
+player commands, native admission or global chat are provided. The
+server-owner ACL and HTTPS are essential; do not grant these rights
+globally.
+
+### Live verification
+
+Configure a disposable official Linux MTA server on loopback ports
+22403/22405, with `aura_world` as the only resource. Grant both rights
+to `aura_test1` and `aura_test2`; grant only the HTTP right to
+`aura_other`. Use the same disposable password via `AURA_TEST_PASSWORD`
+only in these local tests.
+
+```sh
+python3 tool/mta_world_live_test.py
+flutter test --no-pub tool/mta_world_dart_live_test.dart
+```
+
+The Python test verifies real server-created actor positions, concurrent
+accounts, roster changes, movement bounds, companion chat, access
+denial, replay rejection, explicit close and expiration. The Dart test
+exercises the same resource from the mobile app's actual HTTP client.
+Neither test claims stock MTA native player admission or physical-device
+performance.

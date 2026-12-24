@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 Branch: `native/gameplay-controller` (base commit `869ba9f`)
 
+### MTA opt-in companion integration (2026-12-25)
+
+- Add the operator-installed `aura_world` resource: real server-owned ped movement, actor roster and isolated chat on an officially released MTA server.
+- Add a labeled Flutter companion map, dedicated HTTPS client, bounded snapshots and lease cleanup, plus a separate shared native authoritative-view adapter.
+- Verify real server behavior from Python and Dart clients, 27 Flutter tests, 20 native tests and ARM64 NDK native library. Ordinary stock MTA player admission and native 3D mobile host wiring remain unavailable.
+
 ### SA-MP protocol fixes (2026-12-24)
 
 - Decode real legacy RakNet compressed dialog and 3D-label strings with the exact RPC length; support pre-spawn dialog replies on established sessions.

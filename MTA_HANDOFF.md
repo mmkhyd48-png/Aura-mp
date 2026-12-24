@@ -99,3 +99,22 @@ Desktop-only MTA dependencies commonly include Win32/D3D9, DirectInput, Windows 
 - Exact HAnim attachment placement is a safe actor-origin fallback when no validated bone binding exists.
 - Vehicle component visibility, paintjob texture mapping and siren PCM identifiers remain asset-dependent.
 - MTA live gameplay remains unavailable. Flutter supports queries, browsing and authenticated resource sessions.
+
+## Opt-in server companion path (2026-12-25)
+
+An independently implemented `aura_world` resource now creates actual
+server-owned peds on authorized MTA servers and exposes narrow, bounded
+movement/roster/chat over the official Resource Web Access interface.
+Flutter has a separate **Aura World companion** route and a strict HTTPS
+client for this API. This intentionally does not drive the official
+MTA admission logic or report any native players as connected. The
+sandbox is flat, restricted to a reserved dimension, and requires an
+operator-installed resource and dedicated ACL. See [setup and live
+tests](mta/README.md#optional-aura-world-companion-sandbox). The shared native `MtaCompanionGameplay` adapter accepts strictly bounded
+authoritative snapshots, interpolates remote actors without extrapolation,
+and exposes normalized native joystick direction. It has a tested
+`GameplaySession` entry point independent of SA-MP and native MTA
+admission. Android/iOS host wiring from the Dart resource link to this
+adapter and physical 3D execution remain future companion milestones.
+Standard MTA Blue still requires authorized mobile netcode and security
+providers.

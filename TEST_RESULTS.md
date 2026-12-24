@@ -1,5 +1,12 @@
 # Test results
 
+## 2026-12-25 MTA companion verification (base 70a09d1)
+
+- Official Linux x64 MTA 1.6 package from [linux.multitheftauto.com](https://linux.multitheftauto.com/); disposable loopback `127.0.0.1:22403/22405`, listing and LAN announcements disabled, only `aura_world` installed. Python `tool/mta_world_live_test.py` and Flutter/Dart `tool/mta_world_dart_live_test.dart` passed against its actual Resource Web Access API with dedicated, non-admin accounts. Server-created peds moved, other clients observed their exact positions, companion chat traversed the server, unauthorized account/replay/invalid movement/rate-limit requests were rejected, and peds were removed on close and timeout. Native player count remained zero.
+- Official Flutter 3.50.4/Dart 3.14.4; all 88 locked hosted dependency archives checked against the committed SHA-256 values; `flutter pub get --offline --enforce-lockfile`, `flutter analyze --no-pub` clean and `flutter test --no-pub`: 27/27 passing, including strict response parsing, redirect refusal, rate limit/coalescing, cleanup and widget background handling.
+- Native CMake 3.31.6/GCC: 20/20 CTest and 20/20 ASan/UBSan (LeakSanitizer disabled by sandbox limitation). The new companion test verifies authoritative pose, roster bounds and cleanup, no local physics/extrapolation, normalized direction and separation from native SA-MP/MTA transports.
+- Android NDK r28c ARM64/API24 Release linked `libaura_gl_preview.so`. The new native adapter interface compiles; Dart-to-native 3D host wiring and physical-device runs are not complete. No APK/IPA, GitHub Actions or paid services.
+
 ## 2026-12-24 SA-MP compressed text and end-to-end local server
 
 - Debug CTest: **19/19**; ASan/UBSan: **19/19** (LeakSanitizer disabled because ptrace is restricted in the sandbox). Independent compressed fixture vectors from openmultiplayer/RakNet `64d8ddb` cover empty, short, newline/tab, colour marker and long strings, exact bit counts, truncations and malformed payloads.

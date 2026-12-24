@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
 import 'mta_link.dart';
+import 'mta_world_connection.dart';
 
 class MtaConnection extends StatefulWidget {
   const MtaConnection(this.server, {super.key, this.createLink = MtaLink.new});
@@ -156,6 +157,15 @@ class _MtaConnectionState extends State<MtaConnection>
           FilledButton(
             onPressed: connect,
             child: const Text('Connect to resource'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MtaWorldConnection(widget.server),
+              ),
+            ),
+            child: const Text('Open optional Aura World sandbox'),
           ),
         ] else ...[
           if (data == null)

@@ -219,7 +219,6 @@ public:
             teleport_local(p, false);
         }
         if(input.enter_exit)toggle_vehicle();
-        const double blend = std::min(1.0, std::max(0.0, seconds * 12.0));
         if (camera_override_.active) {
             if (camera_attachment_ != CameraAttachment::none) {
                 std::array<double,3> p{}; bool found=false;
@@ -233,19 +232,7 @@ public:
             for (unsigned i=0;i<3;++i) { camera_override_.current.eye[i] += (camera_override_.target.eye[i]-camera_override_.current.eye[i])*camera_blend; camera_override_.current.target[i] += (camera_override_.target.target[i]-camera_override_.current.target[i])*camera_blend; }
             camera_override_.current.fov_degrees += (camera_override_.target.fov_degrees-camera_override_.current.fov_degrees)*camera_blend;
         }
-        for (auto& remote : remote_players_) {
-            remote.pose_time += seconds;
-            remote.target_age = std::min(2.0, remote.target_age + seconds);
-            const double adaptive = std::clamp(seconds * (remote.target_age > 0.25 ? 8.0 : 12.0), 0.0, 1.0);
-            for (unsigned axis = 0; axis < 3; ++axis) {
-                remote.position[axis] += (remote.target[axis] - remote.position[axis]) * adaptive;
-                const double horizon = std::min(0.20, remote.target_age);
-                remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * horizon;
-            }
-            constexpr double tau = 6.283185307179586;
-            const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);
-            remote.yaw = static_cast<float>(std::remainder(remote.yaw + heading_delta * blend, tau));
-        }
+        advance_remote_players(seconds, true);
         // Remote targets advance even when the local observer is walking.
         vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
         if(vehicles_.driver()) {
@@ -281,6 +268,15 @@ public:
             if(animation_time_>=transition_duration_)transition_from_.reset();
         }
         controller_ = next;
+    }
+
+    // Resource companion positions are authoritative and must not be moved by
+    // the local walker, collision/vehicle simulation or extrapolation.
+    void advance_companion_view(double seconds) {
+        if (!std::isfinite(seconds) || seconds <= 0) return;
+        advance_remote_players(std::min(seconds, 0.1), false);
+        animation_time_ += std::min(seconds, 0.1);
+        refresh(controller_);
     }
 
     bool spawn_local_player(std::array<double, 3> position, double heading) {
@@ -699,6 +695,22 @@ private:
         auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);
         if(transition_from_)return AnimatedCharacter::blend(*transition_from_,std::move(mesh),animation_time_/transition_duration_);
         return mesh;
+    }
+    void advance_remote_players(double seconds, bool extrapolate) {
+        const double blend = std::clamp(seconds * 12.0, 0.0, 1.0);
+        for (auto& remote : remote_players_) {
+            remote.pose_time += seconds;
+            remote.target_age = std::min(2.0, remote.target_age + seconds);
+            const double adaptive = std::clamp(seconds * (remote.target_age > 0.25 ? 8.0 : 12.0), 0.0, 1.0);
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                remote.position[axis] += (remote.target[axis] - remote.position[axis]) * adaptive;
+                const double horizon = std::min(0.20, remote.target_age);
+                if (extrapolate) remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * horizon;
+            }
+            constexpr double tau = 6.283185307179586;
+            const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);
+            remote.yaw = static_cast<float>(std::remainder(remote.yaw + heading_delta * blend, tau));
+        }
     }
     void refresh(const GameplayController& controller) {
         window_.update(objects_, controller.walker().feet, interior_, limits_.radius,

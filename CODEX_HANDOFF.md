@@ -1,5 +1,28 @@
 # Aura MP — interim Codex handoff
 
+## Opt-in MTA companion milestone (2026-12-25)
+
+`mta/aura_world` is an independent server-owner-installed HTTP resource.
+It creates server-owned ped actors (not native players), accepts bounded
+normalized movement in a reserved dimension, returns authoritative
+positions and roster, and supports companion-only chat. The existing
+`aura_link` metadata resource remains distinct. The Flutter MTA sheet
+offers a separate companion screen and strict HTTPS client. The Python
+and actual Dart live integration tests passed against the official Linux
+MTA 1.6 server with dedicated resource accounts on loopback; native
+player count stayed zero. Flutter analyzer and 27 tests pass; native 20
+tests, sanitizer 20 tests and NDK ARM64 native library build pass.
+
+`MtaCompanionGameplay` and the `GameplaySession` companion methods are
+separate from native MTA and SA-MP. The next integration step is to expose
+the validated Dart snapshots (sequence, local ID, fixed dimension,
+actor position/heading/model) and joystick direction across Android and
+iOS view host APIs, with dedicated companion-only 3D session lifecycle.
+Do not fake native MTA login/integrity events for this resource. Official
+MTA netcode/security access and physical Android/iOS validation remain
+blocked. See [resource setup and tests](mta/README.md) and
+[MTA_HANDOFF.md](MTA_HANDOFF.md).
+
 ## Verified SA-MP dialog, messages and 3D-label decoding (2026-12-24)
 
 The previous compressed-string blocker is resolved at the source layer. The
