@@ -1,5 +1,10 @@
 # Blockers
 
+## Android runtime smoke test (2026-12-25; base 8eb211e)
+
+- Resolved local x86_64 debug APK packaging and installation: signature verified, official Android 9 software emulator installed it, and Android recorded the launcher displayed. Hardware virtualization is unavailable in this cloud, Android System UI stalls and a smooth interactive/3D session was not verified. The actual device/ARM64 performance test remains open.
+- The installed app’s real MTA companion test was stopped by the cloud network policy when the isolated MTA server attempted an automatic update request. Do not interpret this as a mobile protocol failure or circumvent the network restriction. Stock MTA compatibility and iOS runtime remain unverified.
+
 ## Companion native-view integration (2026-12-25; base 2c6f2ef)
 
 - Flutter now offers an experimental 3D companion view when imported game assets are available. The native view accepts only verified resource actor snapshots and returns directional input; platform failure falls back to the map. Android JNI, Java and Kotlin compile locally; the iOS UIKit/Metal source path is wired but not compiled in Xcode.

@@ -1,5 +1,12 @@
 # Test results
 
+## 2026-12-25 Android APK and emulator smoke test (base 8eb211e)
+
+- Official Flutter 3.50.4/Dart 3.14.4, Android SDK 36/35, NDK r28c, Gradle 9.5.0 and JDK 21 produced a full x86_64 debug APK locally with `flutter build apk --debug --target-platform android-x64 --no-pub`. APK v2 signature verified; SHA-256 `4c0765075f556c80bc7a72a16e38aae871fb1385d4a2672d572f0e46f81aa36a` (95,753,482 bytes). This is an emulator build, not an ARM64 phone release.
+- Also built a signed ARM64 debug APK using `flutter build apk --debug --target-platform android-arm64 --no-pub` (94,942,197 bytes, SHA-256 `b360c961dc5b75032e8ebb84cfe3d2fff1dae2339f8ed38e5ba4262157ba391a`). APK v2 verification passed; ARM64 Flutter runtime and native preview library present; min SDK 24, target SDK 36. Package verification only; no ARM64 device install.
+- Official AOSP Android 9/API 28 x86_64 emulator without hardware virtualization: package and activity services booted, ADB install returned Success, Aura MP process started and MainActivity resumed. First launch timed out while Android System UI reported an ANR. A second boot with two virtual cores and 2 GiB RAM displayed the real Flutter launcher (ActivityManager reported +1m25s26ms); screenshot captures the actual launcher behind the system warning. No smooth or interactive gameplay claim. Android 11 software emulation never reached stable package/activity services.
+- This run did not complete the installed app’s live MTA companion test: the isolated MTA server attempted an external updater request blocked by the cloud network policy. The previously verified Linux MTA resource/Python/Dart/native tests remain separate. No stock MTA player admission, physical-device performance, or iOS build verified. No paid services, CI runs or main merge.
+
 ## 2026-12-25 native companion bridge (base 2c6f2ef)
 
 - Re-ran the real Linux MTA 1.6 loopback server with the opt-in resource. Both Python and Dart two-account movement/chat/cleanup integration tests passed. Optional coordinate-only fixture exported the actual server's two rosters; the C++ platform row decoder and authoritative world adapter accepted them, applied local movement and the second actor. No native MTA player was admitted.

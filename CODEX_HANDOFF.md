@@ -1,5 +1,19 @@
 # Aura MP — interim Codex handoff
 
+## Android debug package and emulator smoke test (2026-12-25)
+
+The official Flutter/Android toolchain produced a signed x86_64 debug APK
+locally without GitHub Actions, plus a signed ARM64 debug APK for future
+physical-device testing (not run on ARM64). The AOSP API 28 emulator installed the x86_64 build,
+resumed the launcher activity and rendered the real Flutter home screen.
+The system UI ANR and slow software emulation prevent an interactive
+gameplay/performance sign-off. The full installed-app MTA companion test
+was interrupted by the cloud network policy on the MTA server updater.
+Earlier real MTA resource tests remain valid as separately recorded.
+Use a hardware-accelerated Android emulator or authorized physical
+Android device for next runtime acceptance; iOS has been deferred.
+See TEST_RESULTS.md for precise evidence and APK checksum.
+
 ## Embedded companion native-view milestone (2026-12-25)
 
 The resource-only sandbox now integrates the native view path end-to-end at
