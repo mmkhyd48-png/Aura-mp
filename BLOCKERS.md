@@ -1,5 +1,10 @@
 # Blockers
 
+## Actual SA-MP Android join (2026-12-25)
+
+- Resolved the synthetic test map spawn problem by providing matching COL2 ground geometry. Android joined the actual local open.mp server, spawned, received chat and the server dialog; the original test asset generator and server fixture are now available. No gameplay source or debug APK change needed.
+- The visual result uses original primitive shapes only, not GTA:SA files; real map/characters/textures and physical-device performance require authorized assets and device. Native MTA connection and Android live companion resource connection remain separate outstanding gates.
+
 ## Android runtime smoke test (2026-12-25; base 8eb211e)
 
 - Resolved local x86_64 debug APK packaging and installation: signature verified, official Android 9 software emulator installed it, and Android recorded the launcher displayed. Hardware virtualization is unavailable in this cloud, Android System UI stalls and a smooth interactive/3D session was not verified. The actual device/ARM64 performance test remains open.

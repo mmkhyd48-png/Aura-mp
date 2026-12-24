@@ -1,5 +1,13 @@
 # Test results
 
+## 2026-12-25 live SA-MP Android join (base a79f619)
+
+- Installed the same verified x86_64 debug APK on an official AOSP API 28 emulator using software CPU/GLES emulation. Hosted official open.mp 1.6.7.3218 under QEMU i386/Linux with the real legacy network on 127.0.0.1:27777, announcement disabled. Emulator used its documented 10.0.2.2 host address. No public server or third-party player was involved.
+- First join: actual server logged AuraTest player 0 connecting, spawning, then disconnecting at the spawn boundary. Native UI correctly reported missing loaded collision geometry; the original test COL was a placeholder, not a product networking regression.
+- Generated a matching original COL2 ground triangle; verified the shipped parser read the exact three vertices. Replaced only the disposable map fixture (no production code or APK modifications). Second join at 04:14 IST: server recorded CONNECT and SPAWN, Android showed Playing, received the server chat, rendered synthetic terrain and displayed the server-sent confirmation dialog. Server had no PART before screenshot/teardown. This verifies actual SA-MP join, spawn and incoming chat/dialog on installed Android, not GTA asset fidelity, physical-device performance or ordinary MTA interoperability.
+- Reproduce the original fixture with `python3 tool/make_android_join_fixture.py <directory>` and compile `native/tests/fixtures/samp_android_join.pwn` using official open.mp Pawn compiler. This fixture is original synthetic geometry, not GTA:SA assets.
+- Native MTA admission remains unavailable in Aura. The previously verified Linux opt-in MTA companion resource is distinct; its installed-app connection remains blocked by the cloud network restriction on the MTA server updater. No mock connection or screenshot was reported as a real MTA connection.
+
 ## 2026-12-25 Android APK and emulator smoke test (base 8eb211e)
 
 - Official Flutter 3.50.4/Dart 3.14.4, Android SDK 36/35, NDK r28c, Gradle 9.5.0 and JDK 21 produced a full x86_64 debug APK locally with `flutter build apk --debug --target-platform android-x64 --no-pub`. APK v2 signature verified; SHA-256 `4c0765075f556c80bc7a72a16e38aae871fb1385d4a2672d572f0e46f81aa36a` (95,753,482 bytes). This is an emulator build, not an ARM64 phone release.

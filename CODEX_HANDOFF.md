@@ -1,5 +1,19 @@
 # Aura MP — interim Codex handoff
 
+## Real Android SA-MP join (2026-12-25)
+
+The actual installed x86_64 Aura MP APK connected to a private open.mp
+1.6.7.3218 server, spawned as AuraTest and received its chat message
+and confirmation dialog. The initial join disconnected because the
+synthetic collision fixture was empty; a matching parser-verified
+COL2 triangle resolved it without production source changes. See
+TEST_RESULTS.md and `tool/make_android_join_fixture.py` plus
+`native/tests/fixtures/samp_android_join.pwn` for reproduction.
+This verifies Android SA-MP admission on a local server, not full GTA
+asset visuals, physical device performance, public server compatibility
+or native MTA admission. The prior real Linux MTA companion tests
+remain valid; mobile MTA resource testing is still unverified.
+
 ## Android debug package and emulator smoke test (2026-12-25)
 
 The official Flutter/Android toolchain produced a signed x86_64 debug APK
