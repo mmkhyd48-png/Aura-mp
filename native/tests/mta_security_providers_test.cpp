@@ -2,6 +2,7 @@
 #include "aura/mta_wire_codec.hpp"
 
 #include <arpa/inet.h>
+#include <atomic>
 #include <chrono>
 #include <netinet/in.h>
 #include <stdexcept>
@@ -16,17 +17,27 @@ static void check(bool condition, const char* message) {
 }
 
 static void test_providers_unit() {
-    TokenChallengeAuthProvider auth("aura-test-secret");
+    TokenChallengeAuthProvider auth("0123456789abcdef0123456789abcdef");
     const MtaTransport::Bytes challenge = {0xDE, 0xAD, 0xBE, 0xEF};
     const auto r = auth.respond("Aura", challenge);
-    check(r.ok && r.response.size() == 16, "auth response generated");
-    check(TokenChallengeAuthProvider::verify_response("aura-test-secret", "Aura", challenge, r.response),
+    check(r.ok && r.response.size() == 32, "auth response generated");
+    const MtaTransport::Bytes expected = {0x63, 0x33, 0x64, 0xB7, 0x9A, 0x92, 0x80, 0x92, 0x41, 0xF2, 0x8A, 0x20, 0xB1, 0x1D, 0x88, 0x7C, 0xB9, 0xB7, 0xCE, 0x3D, 0x34, 0x77, 0xAF, 0xF8, 0xCD, 0xFE, 0xB3, 0xFF, 0xE8, 0x5E, 0xC2, 0xC5};
+    check(r.response == expected, "independent HMAC-SHA-256 vector");
+    check(TokenChallengeAuthProvider::verify_response("0123456789abcdef0123456789abcdef", "Aura", challenge, r.response),
           "auth response verifies with matching secret");
-    check(!TokenChallengeAuthProvider::verify_response("wrong-secret", "Aura", challenge, r.response),
+    check(!TokenChallengeAuthProvider::verify_response("1123456789abcdef0123456789abcdef", "Aura", challenge, r.response),
           "auth response rejected with wrong secret");
-    check(!TokenChallengeAuthProvider::verify_response("aura-test-secret", "Other", challenge, r.response),
+    check(!TokenChallengeAuthProvider::verify_response("0123456789abcdef0123456789abcdef", "Other", challenge, r.response),
           "auth response rejected with wrong nickname");
 
+    check(!TokenChallengeAuthProvider::verify_response("0123456789abcdef0123456789abcdef", "Aura", {1, 2}, r.response),
+          "changed challenge rejected");
+    auto tampered = r.response;
+    tampered[0] ^= 1;
+    check(!TokenChallengeAuthProvider::verify_response("0123456789abcdef0123456789abcdef", "Aura", challenge, tampered),
+          "tampered proof rejected");
+    TokenChallengeAuthProvider weak_secret("short");
+    check(!weak_secret.respond("Aura", challenge).ok, "short secret rejected");
     TokenChallengeAuthProvider empty_secret("");
     check(!empty_secret.respond("Aura", challenge).ok, "empty secret rejected");
 
@@ -39,6 +50,13 @@ static void test_providers_unit() {
     check(ok_res.ok && ok_res.manifest_crc32 != 0, "valid manifest accepted");
     check(!integrity.verify("aura-9.9.9", {entry}).ok, "mismatched build_id rejected");
 
+    check(!integrity.verify("aura-0.1.0", {entry, entry}).ok, "duplicate resource rejected");
+    auto changed = entry;
+    changed.client_script = true;
+    check(integrity.verify("aura-0.1.0", {changed}).manifest_crc32 != ok_res.manifest_crc32, "script flag covered by diagnostic");
+    changed.checksum.clear();
+    check(!integrity.verify("aura-0.1.0", {changed}).ok, "empty checksum rejected");
+
     MtaResourceManifest bad_entry;
     bad_entry.name = "empty.lua";
     bad_entry.size = 0;
@@ -48,14 +66,16 @@ static void test_providers_unit() {
 struct AuthorizedTestServer {
     int fd = -1;
     std::uint16_t port = 0;
-    std::string secret = "aura-local-key";
+    std::string secret = "fixture-only-aura-key-32-bytes-123";
     std::thread worker;
-    bool auth_verified = false;
-    bool saw_movement = false;
+    std::atomic<bool> auth_verified{false};
+    std::atomic<bool> saw_movement{false};
 
     AuthorizedTestServer() {
         fd = ::socket(AF_INET, SOCK_DGRAM, 0);
         check(fd >= 0, "server socket");
+        timeval timeout{2, 0};
+        check(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0, "receive timeout");
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -67,8 +87,8 @@ struct AuthorizedTestServer {
         worker = std::thread([this] { run(); });
     }
     ~AuthorizedTestServer() {
-        if (fd >= 0) ::close(fd);
         if (worker.joinable()) worker.join();
+        if (fd >= 0) ::close(fd);
     }
     void send_frame(const sockaddr_in& peer, socklen_t len, MtaWireFrameKind kind,
                     std::uint32_t seq, std::uint32_t ack, const MtaTransport::Bytes& payload) {
@@ -114,6 +134,7 @@ struct AuthorizedTestServer {
         send_frame(peer, len, MtaWireFrameKind::security, 3, seq,
                    {static_cast<std::uint8_t>(MtaSecurityEvent::integrity_accepted)});
 
+        // Fixture-only acceptance: these events are NOT MTA Blue attestations.
         // 4. Expect movement snapshot
         n = ::recvfrom(fd, buf, sizeof(buf), 0, reinterpret_cast<sockaddr*>(&peer), &len);
         if (n > 0 && AuraMtaWireCodec::decode_frame({buf, buf + n}, kind, seq, ack, payload, err) &&
@@ -157,5 +178,23 @@ int main() {
     }
     session.disconnect();
     check(server.saw_movement, "authorized server received movement");
+    // The custom test server rejects a different well-sized key; it cannot
+    // advance the session to resource loading or spawn.
+    AuthorizedTestServer denied;
+    TokenChallengeAuthProvider wrong("wrong-key-for-local-fixture-only!");
+    auto denied_codec = std::make_shared<AuraMtaWireCodec>();
+    auto denied_transport = std::make_shared<MtaSocketTransport>(denied_codec);
+    MtaClientSession denied_session(denied_transport.get());
+    check(denied_session.start("127.0.0.1", denied.port, "Aura",
+                              [&wrong](const MtaTransport::Bytes& challenge) {
+                                  return wrong.respond("Aura", challenge).response;
+                              }, 0), "denial fixture start");
+    for (std::uint64_t now = 1; now < 200 && denied_session.state() == MtaState::authenticating; ++now) {
+        denied_session.tick(now);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(denied_session.state() == MtaState::failed, "wrong key fails closed");
+    check(denied_session.last_error() == "MTA login was denied", "server denial reached session");
+    check(!denied.auth_verified && !denied_session.spawned(), "denied peer never spawns");
     return 0;
 }

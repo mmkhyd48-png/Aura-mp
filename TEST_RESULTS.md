@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-12-24 local blocker recovery (base ad63194)
+
+- Native Debug build: CMake 3.31.6/GCC 14.2; **18/18 CTest suites passed**.
+- AddressSanitizer + UndefinedBehaviorSanitizer: **18/18 CTest suites passed** with fail-fast settings; LeakSanitizer disabled because sandbox ptrace prevents leak detection. Leak checking itself is unverified.
+- Custom MTA wire and security provider tests: 20 consecutive passes each. The fixture checks a Python-generated HMAC-SHA-256 known-answer value, incorrect key, wrong challenge, replay, legacy version, remote endpoint refusal and malformed resource metadata. It is not an official MTA Blue server.
+- Android NDK r28c (28.2.13676358), ARM64-v8a, API 24, Release: native GLES/JNI library `libaura_gl_preview.so` cross-compiled and linked; `file` confirmed ELF AArch64 for Android 24. Fixed the C++20 structured-binding capture warning for C++17. This is not a packaged or installed APK.
+- iOS Runner: five added file references and source phase entries resolve to existing source files. No Xcode or iPhoneOS SDK available on Linux; not an iOS build.
+- No GitHub Actions, Codemagic, paid services, real public game servers, APK/IPA packaging or physical devices used.
+
 - Native Release host CMake build and CTest passed (1 test executable). Fixtures cover case-insensitive lookup, alternate sector fields, malformed records, duplicate names and unsafe entry names.
 - The same test passed with GCC warnings-as-errors and UndefinedBehaviorSanitizer. Android NDK Clang produced an AArch64 ELF object and a static library. Runtime execution on Android was not performed.
 - Baseline launcher Flutter analysis and five automated tests passed. Android debug APK built and its signature was verified. The [baseline CI run](https://github.com/mmkhyd48-png/Aura-mp/actions/runs/48856511086) built an unsigned iOS IPA and stopped the Android release job at `sdkmanager`.

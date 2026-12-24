@@ -1,5 +1,9 @@
 # Aura MP — MTA transition handoff
 
+## AURA fixture protocol v2 (2026-12-24)
+
+The two recent commits (`a8ece15`, `ad63194`) add an independent custom wire format and local UDP test peer. This is not the MTA Blue protocol. The fixture now requires numeric loopback, a 32–1024 byte shared key and HMAC-SHA-256 over the ASCII domain `Aura-MTA-auth-v2`, little-endian 32-bit nickname length and nickname bytes, then little-endian 32-bit challenge length and bytes. Version 1 is incompatible and rejected. The fixture server should use a fresh single-use challenge outside deterministic tests. Replay/ack validation fails closed; there is no retransmission, authenticated server transport, or network deployment support. Manifest CRC32 is diagnostic only; the real content verifier and authorized integrity provider remain separate. The test invokes resource readiness/spawn directly, not from a real MTA network event. The earlier official MTA web session remains independently supported.
+
 ## Live MTA server connection
 
 Flutter connects to participating Multi Theft Auto (MTA) servers through the [aura_link resource](mta/README.md). The official Linux MTA server v1.6-release-24159 authenticated dedicated web accounts, maintained simultaneous connections, expired dropped sessions and rejected stale messages. The client passed both HTTP loopback and local HTTPS proxy tests. The server resource uses MTA's own Lua environment. It works independently of the optional native startup VM below.

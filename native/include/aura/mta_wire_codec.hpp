@@ -8,15 +8,17 @@
 namespace aura {
 
 // Clean-room, independently licensed framing codec for Aura's open MTA-style
-// UDP transport (`AURA` magic + version 1 + sequence/ack + CRC32).
+// UDP transport (`AURA` magic + version 2 + sequence/ack + CRC32).
 //
 // This does NOT implement or bypass closed-source MTA Blue `netc` or its
 // anti-cheat checks. It provides a verified, bounded wire format for
-// compatible custom/test servers and end-to-end MtaSocketTransport testing.
+// a controlled loopback fixture and end-to-end MtaSocketTransport testing.
+// No retransmission, server authentication, encrypted transport or remote
+// endpoint support: never route real MTA server joins through this codec.
 //
 // Frame layout (little-endian):
 //   [0..3]   magic "AURA" (0x41 0x55 0x52 0x41)
-//   [4]      version (1)
+//   [4]      version (2)
 //   [5]      frame kind (MtaWireFrameKind)
 //   [6..9]   sequence (uint32)
 //   [10..13] ack (uint32)
@@ -34,10 +36,10 @@ enum class MtaWireFrameKind : std::uint8_t {
 
 class AuraMtaWireCodec final : public MtaWireCodec {
 public:
-    static constexpr std::uint8_t kVersion = 1;
+    static constexpr std::uint8_t kVersion = 2;
     static constexpr std::size_t kHeaderSize = 16;
     static constexpr std::size_t kTrailerSize = 4;
-    static constexpr std::size_t kMaxPayload = 1400; // safe MTU-friendly UDP payload
+    static constexpr std::size_t kMaxPayload = 1400; // fits typical IPv4/IPv6 Ethernet MTU
 
     bool begin(const std::string& host, std::uint16_t port,
                const std::string& nickname, MtaTransport::Bytes& datagram,

@@ -1,5 +1,14 @@
 # Dependencies and supplied references
 
+## Authentication fixture dependency (2026-12-24)
+
+The custom loopback test proof uses HMAC-SHA-256 from the pinned Unlicense
+[hmac_sha256 source](https://github.com/h5p9sl/hmac_sha256/tree/9445307885b86fb997b10f49ada5bee47496950a).
+See [origin notes](native/third_party/hmac_sha256/ORIGIN.md). The upstream SHA-256
+implementation credits Tom St Denis and WaterJuice. The imported implementation
+is adapted only to stream two segments without an unchecked allocation.
+This is not an MTA Blue network dependency or anti-cheat implementation.
+
 This milestone adds no third-party game dependency. Native builds use a C++17 compiler and CMake 3.16+. License screening is recorded in [LICENSE_AUDIT.md](LICENSE_AUDIT.md).
 
 - **Mobile SA 0.2.1**. The supplied inventory lists 602 entries and 20 ARM64 libraries, including `libGTASA.so`, `libMobileSA.so`, `libMobileSA_Net.so`, `libMobileSA_LauncherData.so`, `libOpenAL64.so`, `libBASS.so`, `libflutter.so`, and `libapp.so`. Dependency metadata records `libMobileSA.so` depending on `libGTASA.so`. Protocol behavior was not established.

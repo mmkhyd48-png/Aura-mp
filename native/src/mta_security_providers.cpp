@@ -1,8 +1,9 @@
 #include "aura/mta_security_providers.hpp"
 #include "aura/mta_wire_codec.hpp"
 
-#include <array>
-#include <cstring>
+#include "../third_party/hmac_sha256/hmac_sha256.h"
+
+#include <set>
 
 namespace aura {
 namespace {
@@ -16,34 +17,30 @@ void append_u32_le(std::vector<std::uint8_t>& out, std::uint32_t v) {
     out.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFF));
 }
 
-// Deterministic 64-bit FNV-1a mixer expanded into a 16-byte tag for portable,
-// dependency-free challenge verification on authorized test/custom servers.
-std::uint64_t fnv1a_64(const std::uint8_t* data, std::size_t size, std::uint64_t seed) noexcept {
-    std::uint64_t hash = seed;
-    for (std::size_t i = 0; i < size; ++i) {
-        hash ^= static_cast<std::uint64_t>(data[i]);
-        hash *= 1099511628211ULL;
-    }
-    return hash;
+// Custom Aura proof only; never use it to represent official MTA integrity.
+// Domain and length separation prevent ambiguous nicknames/challenges.
+constexpr std::size_t kMinSecretBytes = 32;
+constexpr std::size_t kMaxSecretBytes = 1024;
+constexpr std::size_t kTagBytes = 32;
+bool valid_inputs(const std::string& secret, const std::string& nickname,
+                  const MtaTransport::Bytes& challenge) {
+    return secret.size() >= kMinSecretBytes && secret.size() <= kMaxSecretBytes &&
+           !nickname.empty() && nickname.size() <= 24 &&
+           !challenge.empty() && challenge.size() <= kMaxChallengeBytes;
 }
 
 MtaTransport::Bytes compute_tag(const std::string& secret,
                                 const std::string& nickname,
                                 const MtaTransport::Bytes& challenge) {
-    std::vector<std::uint8_t> buf;
-    buf.reserve(secret.size() + nickname.size() + challenge.size() + 2);
-    buf.insert(buf.end(), secret.begin(), secret.end());
-    buf.push_back(':');
-    buf.insert(buf.end(), nickname.begin(), nickname.end());
-    buf.push_back(':');
-    buf.insert(buf.end(), challenge.begin(), challenge.end());
-
-    const std::uint64_t h1 = fnv1a_64(buf.data(), buf.size(), 14695981039346656037ULL);
-    const std::uint64_t h2 = fnv1a_64(buf.data(), buf.size(), h1 ^ 0x9E3779B97F4A7C15ULL);
-    MtaTransport::Bytes tag;
-    tag.reserve(16);
-    for (int i = 0; i < 8; ++i) tag.push_back(static_cast<std::uint8_t>((h1 >> (i * 8)) & 0xFF));
-    for (int i = 0; i < 8; ++i) tag.push_back(static_cast<std::uint8_t>((h2 >> (i * 8)) & 0xFF));
+    constexpr char domain[] = "Aura-MTA-auth-v2";
+    MtaTransport::Bytes message(domain, domain + sizeof(domain) - 1);
+    append_u32_le(message, static_cast<std::uint32_t>(nickname.size()));
+    message.insert(message.end(), nickname.begin(), nickname.end());
+    append_u32_le(message, static_cast<std::uint32_t>(challenge.size()));
+    message.insert(message.end(), challenge.begin(), challenge.end());
+    MtaTransport::Bytes tag(kTagBytes);
+    if (hmac_sha256(secret.data(), secret.size(), message.data(), message.size(),
+                    tag.data(), tag.size()) != tag.size()) return {};
     return tag;
 }
 } // namespace
@@ -54,8 +51,8 @@ TokenChallengeAuthProvider::TokenChallengeAuthProvider(std::string shared_secret
 MtaAuthResult TokenChallengeAuthProvider::respond(const std::string& nickname,
                                                   const MtaTransport::Bytes& challenge) {
     MtaAuthResult result;
-    if (shared_secret_.empty()) {
-        result.error = "Auth provider secret is not configured";
+    if (shared_secret_.size() < kMinSecretBytes || shared_secret_.size() > kMaxSecretBytes) {
+        result.error = "Auth provider requires a 32-1024 byte secret";
         return result;
     }
     if (nickname.empty() || nickname.size() > 24) {
@@ -66,8 +63,9 @@ MtaAuthResult TokenChallengeAuthProvider::respond(const std::string& nickname,
         result.error = "Invalid MTA challenge length";
         return result;
     }
-    result.ok = true;
     result.response = compute_tag(shared_secret_, nickname, challenge);
+    result.ok = result.response.size() == kTagBytes;
+    if (!result.ok) result.error = "Custom auth proof failed";
     return result;
 }
 
@@ -75,11 +73,11 @@ bool TokenChallengeAuthProvider::verify_response(const std::string& shared_secre
                                                  const std::string& nickname,
                                                  const MtaTransport::Bytes& challenge,
                                                  const MtaTransport::Bytes& response) {
-    if (shared_secret.empty() || nickname.empty() || challenge.empty() ||
-        challenge.size() > kMaxChallengeBytes || response.size() != 16) {
+    if (!valid_inputs(shared_secret, nickname, challenge) || response.size() != kTagBytes) {
         return false;
     }
     const auto expected = compute_tag(shared_secret, nickname, challenge);
+    if (expected.size() != kTagBytes) return false;
     std::uint8_t diff = 0;
     for (std::size_t i = 0; i < expected.size(); ++i) {
         diff |= static_cast<std::uint8_t>(expected[i] ^ response[i]);
@@ -93,8 +91,8 @@ ManifestIntegrityProvider::ManifestIntegrityProvider(std::string expected_build_
 MtaIntegrityResult ManifestIntegrityProvider::verify(const std::string& build_id,
                                                      const std::vector<MtaResourceManifest>& manifest) {
     MtaIntegrityResult result;
-    if (build_id.empty()) {
-        result.error = "Client build identifier is missing";
+    if (build_id.empty() || build_id.size() > 255) {
+        result.error = "Client build identifier is invalid";
         return result;
     }
     if (!expected_build_id_.empty() && build_id != expected_build_id_) {
@@ -106,17 +104,24 @@ MtaIntegrityResult ManifestIntegrityProvider::verify(const std::string& build_id
         return result;
     }
     std::vector<std::uint8_t> canonical;
+    append_u32_le(canonical, static_cast<std::uint32_t>(build_id.size()));
     canonical.insert(canonical.end(), build_id.begin(), build_id.end());
+    std::set<std::string> names;
+    std::uint64_t total = 0;
     for (const auto& entry : manifest) {
-        if (entry.name.empty() || entry.size == 0) {
-            result.error = "Manifest contains an empty resource entry";
+        total += entry.size;
+        if (entry.name.empty() || entry.name.size() > 255 || entry.size == 0 ||
+            entry.checksum.empty() || entry.checksum.size() > 256 ||
+            total > 64u * 1024u * 1024u || !names.insert(entry.name).second) {
+            result.error = "Manifest contains an invalid or duplicate resource entry";
             return result;
         }
-        canonical.push_back('|');
+        append_u32_le(canonical, static_cast<std::uint32_t>(entry.name.size()));
         canonical.insert(canonical.end(), entry.name.begin(), entry.name.end());
         append_u32_le(canonical, entry.size);
-        canonical.push_back(':');
+        append_u32_le(canonical, static_cast<std::uint32_t>(entry.checksum.size()));
         canonical.insert(canonical.end(), entry.checksum.begin(), entry.checksum.end());
+        canonical.push_back(entry.client_script ? 1 : 0);
     }
     result.ok = true;
     result.manifest_crc32 = AuraMtaWireCodec::crc32(canonical.data(), canonical.size());

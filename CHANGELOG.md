@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 Branch: `native/gameplay-controller` (base commit `869ba9f`)
 
+### Fixed (2026-12-24)
+
+- Restore local Android NDK ARM64 compilation and fix a C++17 capture portability warning. Native Android library linked successfully; no app packaging or device run.
+
+- Restore native build workspace and replace the AURA fixture's misleading FNV authentication tag with HMAC-SHA-256; reject weak keys, stale frames, invalid acknowledgements, overflowing movement and non-loopback endpoints.
+- Bound manifest diagnostics and test wrong-key rejection, independent known-answer authentication and replay refusal. The test-only AURA protocol is now version 2 and is not official MTA Blue.
+- Add missing MTA socket, codec, provider and HMAC translation units to the iOS Runner source phase. Native iOS compilation and device testing remain outstanding.
+
 ### Status Matrix
 
 | Area | Status | Notes |

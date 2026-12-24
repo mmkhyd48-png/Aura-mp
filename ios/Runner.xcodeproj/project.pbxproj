@@ -45,6 +45,11 @@
 		A0A240000000000000000024 = {isa = PBXBuildFile; fileRef = A0A230000000000000000024; };
 		A0A240000000000000000025 = {isa = PBXBuildFile; fileRef = A0A230000000000000000025; };
 		A0A240000000000000000026 = {isa = PBXBuildFile; fileRef = A0A230000000000000000026; };
+		A0A2400000000000000000A1 = {isa = PBXBuildFile; fileRef = A0A2300000000000000000A1; };
+		A0A2400000000000000000A2 = {isa = PBXBuildFile; fileRef = A0A2300000000000000000A2; };
+		A0A2400000000000000000A3 = {isa = PBXBuildFile; fileRef = A0A2300000000000000000A3; };
+		A0A2400000000000000000A4 = {isa = PBXBuildFile; fileRef = A0A2300000000000000000A4; };
+		A0A2400000000000000000A5 = {isa = PBXBuildFile; fileRef = A0A2300000000000000000A5; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -118,6 +123,11 @@
 		A0A230000000000000000024 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/third_party/opensa/AudioBank.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000025 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/samp_legacy.cpp"; sourceTree = SOURCE_ROOT; };
 		A0A230000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "../native/platform/ios/resource_transport.mm"; sourceTree = SOURCE_ROOT; };
+		A0A2300000000000000000A1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/mta_socket_transport.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A2300000000000000000A2 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/mta_wire_codec.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A2300000000000000000A3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../native/src/mta_security_providers.cpp"; sourceTree = SOURCE_ROOT; };
+		A0A2300000000000000000A4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "../native/third_party/hmac_sha256/hmac_sha256.c"; sourceTree = SOURCE_ROOT; };
+		A0A2300000000000000000A5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "../native/third_party/hmac_sha256/sha256.c"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -194,6 +204,11 @@
 				A0A230000000000000000011,
 				A0A230000000000000000012,
 				A0A230000000000000000013,
+				A0A2300000000000000000A1,
+				A0A2300000000000000000A2,
+				A0A2300000000000000000A3,
+				A0A2300000000000000000A4,
+				A0A2300000000000000000A5,
 				A0A2300000000000000000A0,
 				A0A230000000000000000014,
 				A0A230000000000000000015,
@@ -383,6 +398,11 @@
 				A0A240000000000000000011,
 				A0A240000000000000000012,
 				A0A240000000000000000013,
+				A0A2400000000000000000A1,
+				A0A2400000000000000000A2,
+				A0A2400000000000000000A3,
+				A0A2400000000000000000A4,
+				A0A2400000000000000000A5,
 				A0A2400000000000000000A0,
 				A0A240000000000000000014,
 				A0A240000000000000000015,

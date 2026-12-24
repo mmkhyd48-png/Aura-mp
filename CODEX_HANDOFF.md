@@ -1,5 +1,16 @@
 # Aura MP — interim Codex handoff
 
+## Blocker recovery (2026-12-24; base ad63194)
+
+Fresh Linux workspace cloned the latest committed gameplay branch, not the old
+unavailable Codex working tree. CMake 3.31.6 restored. The AURA loopback fixture
+now uses HMAC-SHA-256 and has explicit version/replay/ack checks, bounded manifest
+diagnostics and wrong-key rejection. iOS Runner source membership includes the
+new network and HMAC files; no Xcode verification is claimed. This is test-only,
+not official MTA Blue native admission. See [BLOCKERS.md](BLOCKERS.md) and
+[MTA_HANDOFF.md](MTA_HANDOFF.md) for the remaining authorized provider, real
+server and device dependencies. Keep main untouched; no Actions or paid services.
+
 ## MTA server connection after `79e8749`
 
 The Flutter launcher opens a live session with the [aura_link server resource](mta/README.md) through MTA Resource Web Access. Credentials stay in memory. The official Linux server v1.6-release-24159 ran the resource on loopback with public listing disabled. The live Flutter test passed directly and through an HTTPS proxy, including the packaged ZIP. Access denial, port mismatch, concurrent sessions, heartbeat expiry, stale request rejection and reconnect were verified.

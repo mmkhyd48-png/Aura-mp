@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(aura_native LANGUAGES CXX)
+project(aura_native LANGUAGES C CXX)
 
 find_package(Threads REQUIRED)
 
@@ -37,9 +37,10 @@ if(APPLE)
     target_link_libraries(aura_metal_preview PUBLIC aura_resources "-framework Metal" "-framework MetalKit")
 endif()
 
-add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp src/samp_legacy.cpp src/mta_session.cpp src/mta_socket_transport.cpp src/mta_wire_codec.cpp src/mta_security_providers.cpp)
+add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp src/samp_legacy.cpp src/mta_session.cpp src/mta_socket_transport.cpp src/mta_wire_codec.cpp src/mta_security_providers.cpp
+    third_party/hmac_sha256/hmac_sha256.c third_party/hmac_sha256/sha256.c)
 target_compile_features(aura_network PUBLIC cxx_std_17)
-target_include_directories(aura_network PUBLIC include)
+target_include_directories(aura_network PUBLIC include PRIVATE third_party/hmac_sha256)
 target_link_libraries(aura_network PUBLIC Threads::Threads)
 set_target_properties(aura_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

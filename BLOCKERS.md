@@ -1,5 +1,13 @@
 # Blockers
 
+## Current blocker audit (2026-12-24; base ad63194)
+
+- Workspace provisioning blocker resolved in a fresh Linux checkout of `native/gameplay-controller`. The earlier Codex working tree was unavailable; uncommitted changes there were not overwritten.
+- The custom AURA UDP fixture codec is **not** official MTA Blue. Version 2 restricts use to numeric loopback addresses, rejects replayed or invalid frames and out-of-range movement and uses HMAC-SHA-256 rather than the previous noncryptographic FNV tag. An independently computed known-answer test and wrong-key rejection exercise the fixture. CRC32 only detects accidental corruption; there is no authenticated transport, server identity, retransmission, or genuine platform attestation. The manifest helper is a bounded local diagnostic, not official integrity approval.
+- Real MTA Blue player admission remains blocked: MTA's [fork documentation](https://wiki.multitheftauto.com/wiki/Forks) identifies its netcode and anti-cheat as closed source, and the upstream [version contract](https://github.com/multitheftauto/mtasa-blue/blob/master/Shared/sdk/version.h) requires a matching network library. [adamixik/mtasa-net](https://github.com/adamixik/mtasa-net) explicitly states its custom module is incompatible with the original MTA network module. Neither this nor Neon/MobileSA supplies verified official compatibility. Obtain an authorized mobile-compatible implementation and legitimate providers; do not substitute the fixture or spoof admission.
+- Official MTA web/resource connection via `aura_link` is a separate, previously tested feature; do not label it native gameplay. Native server admission, authoritative resource/spawn events and physical-device play remain unverified.
+- Added absent socket codec/security and HMAC source entries to the iOS Runner project. A Linux source inspection is not Xcode/Metal compilation. Actual iOS ARM64, signing and physical Android/iOS runtime testing require the respective SDK/device environments.
+
 ## Current verification notes (2026-12-16)
 
 - The engine stability pass fixed empty-engine audio lifecycle handling and quaternion-sign-safe skeletal crossfades. Normal CTest passes 13/13, all four OpenSA Makefile tests pass, and ASan/UBSan CTest passes 13/13.

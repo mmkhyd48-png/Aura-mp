@@ -620,7 +620,8 @@ public:
             std::array<double,3> parent{}; bool found = false; double parent_yaw = 0;
             if (key.first == local_player_id_) { parent = controller_.walker().feet; parent_yaw = controller_.heading(); found = true; }
             else {
-                const auto actor = std::find_if(remote_players_.begin(), remote_players_.end(), [&](const RemotePlayer& p){ return p.id == key.first; });
+                const auto player_id = key.first;
+                const auto actor = std::find_if(remote_players_.begin(), remote_players_.end(), [player_id](const RemotePlayer& p){ return p.id == player_id; });
                 if (actor != remote_players_.end()) { parent = actor->position; parent_yaw = actor->yaw; found = true; }
             }
             const auto model = network_models_.find(static_cast<std::int32_t>(attachment.model));

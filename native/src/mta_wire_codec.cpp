@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace aura {
 namespace {
@@ -54,6 +55,10 @@ std::uint32_t AuraMtaWireCodec::crc32(const std::uint8_t* data, std::size_t size
 bool AuraMtaWireCodec::encode_frame(MtaWireFrameKind kind, std::uint32_t seq,
                                     std::uint32_t ack, const MtaTransport::Bytes& payload,
                                     MtaTransport::Bytes& out, std::string& error) {
+    if (!seq || kind < MtaWireFrameKind::hello || kind > MtaWireFrameKind::closed) {
+        error = "Invalid Aura frame kind or sequence";
+        return false;
+    }
     if (payload.size() > kMaxPayload) {
         error = "MTA frame payload exceeds 1,400-byte limit";
         return false;
@@ -104,6 +109,10 @@ bool AuraMtaWireCodec::decode_frame(const MtaTransport::Bytes& datagram,
     kind = static_cast<MtaWireFrameKind>(datagram[5]);
     seq = read_u32(datagram.data() + 6);
     ack = read_u32(datagram.data() + 10);
+    if (!seq || kind < MtaWireFrameKind::hello || kind > MtaWireFrameKind::closed) {
+        error = "Invalid Aura frame kind or sequence";
+        return false;
+    }
     payload.assign(datagram.begin() + kHeaderSize, datagram.begin() + kHeaderSize + len);
     return true;
 }
@@ -111,7 +120,13 @@ bool AuraMtaWireCodec::decode_frame(const MtaTransport::Bytes& datagram,
 bool AuraMtaWireCodec::begin(const std::string& host, std::uint16_t port,
                              const std::string& nickname, MtaTransport::Bytes& datagram,
                              std::string& error) {
-    if (host.empty() || port == 0 || nickname.empty() || nickname.size() > 24) {
+    // The AURA fixture protocol has no authenticated server transport. Do not
+    // let it send credentials to an arbitrary remote MTA server.
+    if (host != "127.0.0.1" && host != "::1") {
+        error = "Aura test codec requires a numeric loopback endpoint";
+        return false;
+    }
+    if (port == 0 || nickname.empty() || nickname.size() > 24) {
         error = "Invalid MTA hello parameters";
         return false;
     }
@@ -121,20 +136,33 @@ bool AuraMtaWireCodec::begin(const std::string& host, std::uint16_t port,
     payload.push_back(static_cast<std::uint8_t>(nickname.size()));
     payload.insert(payload.end(), nickname.begin(), nickname.end());
     append_u16(payload, port);
-    return encode_frame(MtaWireFrameKind::hello, next_seq_++, last_ack_, payload, datagram, error);
+    if (!encode_frame(MtaWireFrameKind::hello, next_seq_, last_ack_, payload, datagram, error)) return false;
+    ++next_seq_;
+    return true;
 }
 
 bool AuraMtaWireCodec::encode_client(const MtaTransport::Bytes& packet,
                                      MtaTransport::Bytes& datagram,
                                      std::string& error) {
-    return encode_frame(MtaWireFrameKind::payload, next_seq_++, last_ack_, packet, datagram, error);
+    if (!encode_frame(MtaWireFrameKind::payload, next_seq_, last_ack_, packet, datagram, error)) return false;
+    ++next_seq_;
+    return true;
 }
 
 bool AuraMtaWireCodec::encode_movement(const MtaMovement& movement,
                                        MtaTransport::Bytes& datagram,
                                        std::string& error) {
+    auto fits_float = [](double value) {
+        return std::isfinite(value) && std::abs(value) <= std::numeric_limits<float>::max();
+    };
+    for (const auto value : movement.position) if (!fits_float(value)) { error = "Invalid Aura movement position"; return false; }
+    for (const auto value : movement.velocity) if (!fits_float(value)) { error = "Invalid Aura movement velocity"; return false; }
+    if (!fits_float(movement.yaw) || !(std::abs(movement.strafe) <= 1) || !(std::abs(movement.forward) <= 1)) {
+        error = "Invalid Aura movement controls";
+        return false;
+    }
     MtaTransport::Bytes payload;
-    payload.reserve(46);
+    payload.reserve(43);
     payload.push_back(static_cast<std::uint8_t>(movement.mode));
     append_u32(payload, movement.vehicle);
     payload.push_back(movement.seat);
@@ -147,7 +175,9 @@ bool AuraMtaWireCodec::encode_movement(const MtaMovement& movement,
                                (movement.sprint ? 2u : 0u) |
                                (movement.crouch ? 4u : 0u);
     payload.push_back(flags);
-    return encode_frame(MtaWireFrameKind::movement, next_seq_++, last_ack_, payload, datagram, error);
+    if (!encode_frame(MtaWireFrameKind::movement, next_seq_, last_ack_, payload, datagram, error)) return false;
+    ++next_seq_;
+    return true;
 }
 
 bool AuraMtaWireCodec::decode(const MtaTransport::Bytes& datagram,
@@ -160,8 +190,15 @@ bool AuraMtaWireCodec::decode(const MtaTransport::Bytes& datagram,
     if (!decode_frame(datagram, kind, seq, ack, payload, error)) {
         return false;
     }
+    // This fixture protocol has no retransmission or reorder buffer. Fail
+    // closed instead of applying a stale security response to a new challenge.
+    if (seq <= last_ack_ || !next_seq_ || ack >= next_seq_) {
+        error = "Stale Aura frame or invalid acknowledgement";
+        return false;
+    }
     switch (kind) {
     case MtaWireFrameKind::challenge:
+        if (payload.empty()) { error = "Empty Aura challenge"; return false; }
         events.push_back({MtaWireEvent::Kind::challenge, MtaSecurityEvent::login_denied, std::move(payload)});
         break;
     case MtaWireFrameKind::security: {

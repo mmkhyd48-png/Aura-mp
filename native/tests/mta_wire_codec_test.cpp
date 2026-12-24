@@ -1,6 +1,8 @@
 #include "aura/mta_wire_codec.hpp"
 
 #include <arpa/inet.h>
+#include <atomic>
+#include <limits>
 #include <chrono>
 #include <netinet/in.h>
 #include <stdexcept>
@@ -19,6 +21,7 @@ static void test_codec_unit() {
     MtaTransport::Bytes dgram;
     std::string err;
 
+    check(!codec.begin("192.0.2.1", 22003, "Aura", dgram, err), "remote endpoint rejected");
     check(codec.begin("127.0.0.1", 22003, "Aura", dgram, err), "begin encodes hello");
     check(codec.next_sequence() == 2, "sequence increments after begin");
 
@@ -44,9 +47,13 @@ static void test_codec_unit() {
     check(AuraMtaWireCodec::decode_frame(dgram, kind, seq, ack, payload, err), "movement frame decoded");
     check(kind == MtaWireFrameKind::movement && seq == 2, "movement header matches");
 
+    const auto next = codec.next_sequence();
+    move.position[0] = std::numeric_limits<double>::max();
+    check(!codec.encode_movement(move, dgram, err) && codec.next_sequence() == next, "float overflow rejected without advancing sequence");
+
     // Oversized payload rejected
     MtaTransport::Bytes huge(AuraMtaWireCodec::kMaxPayload + 1, 0x42);
-    check(!codec.encode_client(huge, dgram, err), "oversized payload rejected");
+    check(!codec.encode_client(huge, dgram, err) && codec.next_sequence() == next, "oversized payload rejected without advancing sequence");
 
     // Invalid security payload rejected
     MtaTransport::Bytes bad_sec;
@@ -62,17 +69,25 @@ static void test_codec_unit() {
     check(codec.decode(challenge_frame, events, err), "decode challenge");
     check(codec.last_ack() == 7, "last_ack tracks server sequence");
     check(events.size() == 1 && events[0].kind == MtaWireEvent::Kind::challenge, "challenge event emitted");
+    check(!codec.decode(challenge_frame, events, err) && events.size() == 1, "replayed frame rejected");
+    auto old_version = challenge_frame;
+    old_version[4] = 1;
+    check(!codec.decode(old_version, events, err), "legacy insecure framing rejected");
+    check(AuraMtaWireCodec::encode_frame(MtaWireFrameKind::security, 8, next + 1, {0}, bad_sec, err), "future ack fixture");
+    check(!codec.decode(bad_sec, events, err), "unsent acknowledgement rejected");
 }
 
 struct WireLoopbackServer {
     int fd = -1;
     std::uint16_t port = 0;
     std::thread worker;
-    bool saw_movement = false;
+    std::atomic<bool> saw_movement{false};
 
     WireLoopbackServer() {
         fd = ::socket(AF_INET, SOCK_DGRAM, 0);
         check(fd >= 0, "server socket");
+        timeval timeout{2, 0};
+        check(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0, "receive timeout");
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -84,8 +99,8 @@ struct WireLoopbackServer {
         worker = std::thread([this] { run(); });
     }
     ~WireLoopbackServer() {
-        if (fd >= 0) ::close(fd);
         if (worker.joinable()) worker.join();
+        if (fd >= 0) ::close(fd);
     }
     void send_frame(const sockaddr_in& peer, socklen_t len, MtaWireFrameKind kind,
                     std::uint32_t seq, std::uint32_t ack, const MtaTransport::Bytes& payload) {

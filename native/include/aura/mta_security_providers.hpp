@@ -40,8 +40,10 @@ public:
 };
 
 // Keyed challenge-response provider for authorized custom/test servers.
-// Computes a bounded 32-byte SHA-256-like keyed digest (HMAC-free portable
-// two-round SHA-256 via internal helper) of (key || ":" || nickname || ":" || challenge).
+// HMAC-SHA-256 over a domain-separated, length-prefixed nickname and challenge.
+// Requires a randomly generated shared key of at least 32 bytes; the server
+// must use a fresh single-use challenge. This is not an MTA Blue provider,
+// a secure transport, or a platform integrity attestation.
 class TokenChallengeAuthProvider final : public MtaAuthProvider {
 public:
     explicit TokenChallengeAuthProvider(std::string shared_secret);
@@ -56,8 +58,9 @@ private:
     std::string shared_secret_;
 };
 
-// Manifest & build-ID integrity provider that checks every resource entry is
-// non-empty, bounded, and matches an optional expected build identifier.
+// Local manifest structure check and CRC32 diagnostic, NOT a cryptographic
+// resource digest or integrity attestation. Actual content verification and
+// authoritative integrity approval still belong to the authorized adapter.
 class ManifestIntegrityProvider final : public MtaIntegrityProvider {
 public:
     explicit ManifestIntegrityProvider(std::string expected_build_id = {});
