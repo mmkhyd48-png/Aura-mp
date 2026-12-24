@@ -1,5 +1,20 @@
 # Aura MP — interim Codex handoff
 
+## Embedded companion native-view milestone (2026-12-25)
+
+The resource-only sandbox now integrates the native view path end-to-end at
+the source boundary: validated Dart HTTP actor snapshots are converted into
+bounded platform rows, and the native joystick returns normalized direction.
+The optional embedded Android hybrid-composition GLES and iOS UIKit/Metal
+views are separate from native MTA and SA-MP login; the app stays usable
+with a top-down map if a renderer fails. Android JNI, Java API 36 and
+Kotlin 2.4.20 sources compile; 29 Flutter tests, 20 native and 20 sanitizer
+tests pass. Actual official MTA 1.6 loopback server rosters also passed the native platform decoder and world adapter; Python and Dart live clients passed. iOS source wiring is uncompiled without Xcode. Next actual
+acceptance requires authorized game assets and physical Android/iPad
+testing. Stock MTA Blue admission still needs the legitimate compatible
+mobile binary/protocol/authentication and integrity providers: do not
+substitute the resource or custom fixture for ordinary native MTA.
+
 ## Opt-in MTA companion milestone (2026-12-25)
 
 `mta/aura_world` is an independent server-owner-installed HTTP resource.

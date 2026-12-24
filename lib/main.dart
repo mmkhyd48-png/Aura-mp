@@ -286,7 +286,14 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       return;
     }
     if (server.engine == Engine.mta) {
-      await sheet<void>(MtaConnection(server));
+      await sheet<void>(
+        MtaConnection(
+          server,
+          gameDirectory: filesReady && files.job == null
+              ? files.game.path
+              : null,
+        ),
+      );
       return;
     }
     final player = nickname.text.trim();

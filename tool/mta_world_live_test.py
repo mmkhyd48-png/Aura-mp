@@ -74,6 +74,15 @@ def main():
     actual = row(moved, id1)
     assert actual["x"] > initial["x"] and actual["y"] > initial["y"]
     assert 0 < (actual["x"] - initial["x"]) ** 2 + (actual["y"] - initial["y"]) ** 2 <= 1.001
+    # Optional local native-boundary fixture, only coordinates and actor IDs.
+    # Never write credentials, account names, session IDs or chat.
+    fixture = os.environ.get("AURA_WORLD_NATIVE_FIXTURE")
+    if fixture:
+        with open(fixture, "w", encoding="ascii") as out:
+            for snapshot in (a, moved):
+                print(snapshot["seq"], snapshot["localId"], len(snapshot["actors"]) * 6, file=out)
+                for actor in snapshot["actors"]:
+                    print(*(actor[key] for key in ("id", "x", "y", "z", "yaw", "model")), file=out)
     seen = step(two)
     assert row(seen, id1) == actual
     assert seen["chat"] == [{"id": 1, "actor": id1, "text": "Hello from Aura"}]

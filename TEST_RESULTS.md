@@ -1,5 +1,13 @@
 # Test results
 
+## 2026-12-25 native companion bridge (base 2c6f2ef)
+
+- Re-ran the real Linux MTA 1.6 loopback server with the opt-in resource. Both Python and Dart two-account movement/chat/cleanup integration tests passed. Optional coordinate-only fixture exported the actual server's two rosters; the C++ platform row decoder and authoritative world adapter accepted them, applied local movement and the second actor. No native MTA player was admitted.
+- Flutter 3.50.4/Dart 3.14.4 analyzer clean; **29/29 Flutter tests** passed, including platform-channel sequence rebasing, not-ready retry, no credential transfer, malformed direction and concurrent request refusal.
+- Native CMake 3.31.6/GCC 14.2: **20/20 CTest**, **20/20 ASan/UBSan** (LeakSanitizer disabled in sandbox). Tests cover the shared platform row decoder, bounded identities and roster, native gameplay view lifecycle and separate backend gates.
+- Android NDK r28c, arm64-v8a API24 Release: linked native GLES/JNI library, verified all three companion JNI symbols and matching javac-generated signatures. Android API 36 Java host and all Android Kotlin launcher sources compiled against the official platform jar and Flutter 3.50.4 engine jar with Kotlin 2.4.20; two pre-existing deprecated AudioTrack warnings. No APK or physical GPU/runtime test.
+- iOS platform view registration, Objective-C++ bridge methods and existing Xcode source-phase entries inspected; no macOS/Xcode SDK or Metal device run. No public server, paid services, GitHub Actions, main merge or package build.
+
 ## 2026-12-25 MTA companion verification (base 70a09d1)
 
 - Official Linux x64 MTA 1.6 package from [linux.multitheftauto.com](https://linux.multitheftauto.com/); disposable loopback `127.0.0.1:22403/22405`, listing and LAN announcements disabled, only `aura_world` installed. Python `tool/mta_world_live_test.py` and Flutter/Dart `tool/mta_world_dart_live_test.dart` passed against its actual Resource Web Access API with dedicated, non-admin accounts. Server-created peds moved, other clients observed their exact positions, companion chat traversed the server, unauthorized account/replay/invalid movement/rate-limit requests were rejected, and peds were removed on close and timeout. Native player count remained zero.

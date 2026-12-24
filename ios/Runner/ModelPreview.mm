@@ -56,6 +56,45 @@ void prepare(aura::PreviewScene (^loader)(void), void (^completion)(UIView*, NSE
     return error.empty() ? nil : [NSString stringWithUTF8String:error.c_str()];
 }
 
++ (void)loadCompanion:(NSString*)directory completion:(void (^)(UIView*, NSError*))completion {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        try {
+            auto holder=std::make_shared<std::unique_ptr<aura::GameplaySession>>(
+                std::make_unique<aura::GameplaySession>(directory.fileSystemRepresentation,
+                    std::array<double,3>{1600,-2500,13.55},0,true));
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSError* error=nil;
+                UIView* view=aura::make_metal_companion(std::move(*holder),&error);
+                completion(view,error);
+            });
+        } catch (const std::exception&) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                completion(nil,makeError(@"Companion renderer could not load local game assets."));
+            });
+        }
+    });
+}
++ (BOOL)applyCompanion:(UIView*)view sequence:(NSInteger)sequence localId:(NSInteger)localId
+              actors:(NSArray<NSNumber*>*)actors {
+    if (![view isKindOfClass:MTKView.class] || actors.count < 6 || actors.count > 96 ||
+        actors.count % 6 != 0) return NO;
+    std::array<double,96> rows{};
+    for (NSUInteger i=0;i<actors.count;++i) {
+        if (![actors[i] isKindOfClass:NSNumber.class]) return NO;
+        rows[i]=actors[i].doubleValue;
+    }
+    try {
+        const auto snapshot=aura::decode_mta_companion_snapshot(sequence,localId,rows.data(),actors.count);
+        return snapshot && aura::apply_metal_companion((MTKView*)view,*snapshot);
+    } catch (...) { return NO; }
+}
++ (NSArray<NSNumber*>*)sampleCompanion:(UIView*)view {
+    if (![view isKindOfClass:MTKView.class]) return nil;
+    std::array<double,2> direction{};
+    if (!aura::sample_metal_companion((MTKView*)view,direction)) return nil;
+    return @[@(direction[0]),@(direction[1])];
+}
+
 + (void)playServer:(NSString*)host port:(NSInteger)port nickname:(NSString*)nickname
             directory:(NSString*)directory completion:(void (^)(UIView*, NSError*))completion {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{

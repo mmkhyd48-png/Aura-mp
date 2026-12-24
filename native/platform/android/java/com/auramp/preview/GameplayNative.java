@@ -65,6 +65,14 @@ public final class GameplayNative implements AutoCloseable {
     public synchronized boolean connectSamp(String host, int port, String nickname, long challenge) {
         return connectSamp(requireHandle(), host, port, nickname, challenge, 2000);
     }
+    public synchronized boolean startCompanion() { return startCompanion(requireHandle()); }
+    public synchronized boolean applyCompanion(int sequence, int localId, double[] actors) {
+        return applyCompanion(requireHandle(), sequence, localId, actors);
+    }
+    public synchronized double[] companionDirection() { return companionDirection(requireHandle()); }
+    private static native boolean startCompanion(long handle);
+    private static native boolean applyCompanion(long handle, int sequence, int localId, double[] actors);
+    private static native double[] companionDirection(long handle);
     public synchronized String sampStatus() { return nativeSampStatus(requireHandle()); }
     public synchronized boolean sendSampChat(String message) {
         return nativeSendSampChat(requireHandle(), message.getBytes(StandardCharsets.UTF_8));

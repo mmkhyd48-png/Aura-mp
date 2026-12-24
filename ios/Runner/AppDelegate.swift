@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AuraFolderPicker")
     else { return }
+    registrar.register(AuraCompanionViewFactory(messenger: registrar.messenger()),
+                       withId: AuraCompanionViewFactory.type)
     let channel = FlutterMethodChannel(name: "com.auramp.launcher/client", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else {
@@ -158,4 +160,106 @@ import UniformTypeIdentifiers
       }
     }
   }
+}
+
+
+// Flutter owns the authorized resource session. This view only renders
+// validated snapshots and returns local directional input.
+private final class AuraCompanionViewFactory: NSObject, FlutterPlatformViewFactory {
+  static let type = "com.auramp.launcher/companion_view"
+  private let messenger: FlutterBinaryMessenger
+
+  init(messenger: FlutterBinaryMessenger) { self.messenger = messenger; super.init() }
+
+  func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+
+  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64,
+              arguments args: Any?) -> FlutterPlatformView {
+    let directory = (args as? [String: Any])?["gameDir"] as? String ?? ""
+    return AuraCompanionPlatformView(frame: frame, id: viewId,
+                                     directory: directory, messenger: messenger)
+  }
+}
+
+private final class AuraCompanionPlatformView: NSObject, FlutterPlatformView {
+  private let container: UIView
+  private let channel: FlutterMethodChannel
+  private var renderer: UIView?
+  private var failed = false
+
+  init(frame: CGRect, id: Int64, directory: String, messenger: FlutterBinaryMessenger) {
+    container = UIView(frame: frame)
+    channel = FlutterMethodChannel(name: "\(AuraCompanionViewFactory.type)/\(id)",
+                                   binaryMessenger: messenger)
+    super.init()
+    let status = UILabel(frame: container.bounds)
+    status.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    status.textAlignment = .center
+    status.numberOfLines = 0
+    status.text = "Loading local game assets…"
+    container.addSubview(status)
+
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(FlutterError(code: "COMPANION_RENDER", message: "3D companion closed.", details: nil))
+        return
+      }
+      self.exchange(call, result: result)
+    }
+
+    #if targetEnvironment(simulator)
+    failed = true
+    status.text = "Use a physical iPhone or iPad for the 3D companion."
+    #else
+    if directory.isEmpty {
+      failed = true
+      status.text = "No local game directory."
+      return
+    }
+    ModelPreview.loadCompanion(directory: directory) { [weak self] view, error in
+      guard let self else { return }
+      guard let view else {
+        self.failed = true
+        status.text = "3D companion unavailable. Return to the map."
+        return
+      }
+      status.removeFromSuperview()
+      view.frame = self.container.bounds
+      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      self.container.addSubview(view)
+      self.renderer = view
+    }
+    #endif
+  }
+
+  func view() -> UIView { container }
+
+  private func exchange(_ call: FlutterMethodCall, result: FlutterResult) {
+    guard call.method == "exchange" else { result(FlutterMethodNotImplemented); return }
+    guard !failed else {
+      result(FlutterError(code: "COMPANION_RENDER", message: "3D companion unavailable.", details: nil))
+      return
+    }
+    guard let renderer else { result(["ready": false]); return }
+    if call.arguments != nil && !(call.arguments is NSNull) {
+      guard let snapshot = call.arguments as? [String: Any],
+            let sequence = snapshot["sequence"] as? Int,
+            let localId = snapshot["localId"] as? Int,
+            let actors = snapshot["actors"] as? [NSNumber],
+            actors.count >= 6, actors.count <= 96, actors.count % 6 == 0,
+            ModelPreview.applyCompanion(view: renderer, sequence: sequence, localId: localId, actors: actors) else {
+        result(FlutterError(code: "COMPANION_RENDER", message: "3D companion snapshot rejected.", details: nil))
+        return
+      }
+    }
+    guard let direction = ModelPreview.sampleCompanion(view: renderer), direction.count == 2 else {
+      result(FlutterError(code: "COMPANION_RENDER", message: "3D companion input unavailable.", details: nil))
+      return
+    }
+    result(["ready": true, "direction": direction])
+  }
+
+  deinit { channel.setMethodCallHandler(nil) }
 }

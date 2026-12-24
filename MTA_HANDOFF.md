@@ -114,7 +114,28 @@ tests](mta/README.md#optional-aura-world-companion-sandbox). The shared native `
 authoritative snapshots, interpolates remote actors without extrapolation,
 and exposes normalized native joystick direction. It has a tested
 `GameplaySession` entry point independent of SA-MP and native MTA
-admission. Android/iOS host wiring from the Dart resource link to this
-adapter and physical 3D execution remain future companion milestones.
+admission. Android/iOS host wiring was then a future companion milestone (now source-wired below); physical 3D execution remains unverified.
 Standard MTA Blue still requires authorized mobile netcode and security
 providers.
+
+
+## Companion mobile view bridge (2026-12-25)
+
+The separate companion screen can now request a local 3D renderer when
+the launcher has an imported game directory. Dart
+`MtaCompanionViewController` re-bases the first verified server sequence,
+sends a bounded six-number row per actor, and polls normalized native
+direction. Android has an embedded hybrid-composition `GameplayView`,
+a registered Java factory and compiled JNI entry points. iOS has a
+registered UIKit platform view factory and Objective-C++ MetalKit
+adapter wired through the existing Runner sources. The native companion
+mode does not use the SA-MP HUD, audio session, server resource transport,
+or player admission. On a renderer error the Dart screen falls back to
+the map without closing its legitimate resource link.
+
+Android Java/Kotlin source compilation against Android API 36 and the
+Flutter 3.50.4 engine jar, native ARM64 linking, Flutter analyzer and the
+host/sanitizer suites passed. iOS was source-checked only (no Xcode).
+Device rendering, camera/joystick responsiveness, lifecycle and real
+authorized game assets still need physical Android/iOS tests. The
+resource is not a substitute for stock MTA Blue player admission.

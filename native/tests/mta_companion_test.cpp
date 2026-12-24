@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <iostream>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -90,4 +91,52 @@ static void host_entry() {
           !host.apply_mta_companion({}), "host cleanup");
 }
 
-int main() { roster(); host_entry(); }
+static void platform_decode() {
+    double rows[]{1,1600,-2500,13.55,0,7,2,1603,-2500,13.55,90,7};
+    const auto decoded=decode_mta_companion_snapshot(0,1,rows,12);
+    check(decoded && decoded->actors.size()==2 && decoded->actors[1].id==2,
+          "platform decoder rejected valid roster");
+    check(!decode_mta_companion_snapshot(-1,1,rows,12) &&
+          !decode_mta_companion_snapshot(0,17,rows,12) &&
+          !decode_mta_companion_snapshot(0,1,rows,11) &&
+          !decode_mta_companion_snapshot(0,1,rows,102), "platform count/sequence bounds");
+    rows[0]=1.5;
+    check(!decode_mta_companion_snapshot(0,1,rows,12), "fractional actor identity");
+    rows[0]=std::numeric_limits<double>::infinity();
+    check(!decode_mta_companion_snapshot(0,1,rows,12), "infinite actor identity");
+    rows[0]=1;rows[5]=8;
+    check(!decode_mta_companion_snapshot(0,1,rows,12), "wrong actor model");
+    rows[5]=7;rows[3]=std::numeric_limits<double>::quiet_NaN();
+    check(!decode_mta_companion_snapshot(0,1,rows,12), "nonfinite actor position");
+}
+// Feed the actual isolated MTA server's two verified HTTP rosters through
+// the same flat platform decoder and authoritative native world adapter.
+static void live_roster(const char* path) {
+    std::ifstream input(path);
+    check(bool(input), "missing live roster fixture");
+    WorldObject distant{}; distant.interior=1;
+    GameplayWorld world({distant}, {}, {}, {}, {{1600,-2500,13.55},0,true}, 0);
+    MtaCompanionGameplay companion(world);
+    double initial_x=0;
+    for (int i=0;i<2;++i) {
+        std::int64_t sequence=0,local=0,count=0;
+        check(bool(input>>sequence>>local>>count) && count>=6 && count<=96 && count%6==0,
+              "invalid live roster header");
+        std::array<double,96> rows{};
+        for (int j=0;j<count;++j) check(bool(input>>rows[j]), "invalid live roster row");
+        const auto snapshot=decode_mta_companion_snapshot(sequence,local,rows.data(),static_cast<std::size_t>(count));
+        check(snapshot && companion.accept(*snapshot), "native adapter rejected actual MTA resource roster");
+        check(world.local_player_id()==local && world.virtual_world()==65001, "actual local identity");
+        companion.update({},0.05);
+        if (i==0) initial_x=world.walker().feet[0];
+        else check(world.walker().feet[0]>initial_x && world.minimap_markers(world.walker().feet,180).size()==1,
+                   "actual server movement or remote roster not rendered");
+    }
+    std::string extra;check(!(input>>extra), "unexpected live fixture data");
+    std::cout<<"PASS: real MTA resource snapshots accepted by native companion platform decoder and world adapter.\n";
+}
+int main(int argc,char** argv) {
+    roster();host_entry();platform_decode();
+    if(argc==2)live_roster(argv[1]);
+    else check(argc==1,"usage: mta_companion_test [live-roster-file]");
+}

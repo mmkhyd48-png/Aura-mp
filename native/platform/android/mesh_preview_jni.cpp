@@ -184,6 +184,34 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_gam
     } catch (const std::exception&) { return JNI_FALSE; }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_startCompanion(
+    JNIEnv* env, jclass, jlong handle) {
+    try { return session(handle).start_mta_companion() ? JNI_TRUE : JNI_FALSE; }
+    catch (const std::exception& e) { gameplay_error(env,e); return JNI_FALSE; }
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_applyCompanion(
+    JNIEnv* env, jclass, jlong handle, jint sequence, jint localId, jdoubleArray actors) {
+    try {
+        if (!actors) return JNI_FALSE;
+        const auto count = env->GetArrayLength(actors);
+        if (count < 6 || count > 96 || count % 6 != 0) return JNI_FALSE;
+        std::array<double,96> rows{};
+        env->GetDoubleArrayRegion(actors,0,count,rows.data());
+        if (env->ExceptionCheck()) return JNI_FALSE;
+        const auto snapshot = aura::decode_mta_companion_snapshot(sequence,localId,rows.data(),static_cast<std::size_t>(count));
+        return snapshot && session(handle).apply_mta_companion(*snapshot) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::exception& e) { gameplay_error(env,e); return JNI_FALSE; }
+}
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_auramp_preview_GameplayNative_companionDirection(
+    JNIEnv* env, jclass, jlong handle) {
+    try {
+        auto direction = session(handle).mta_companion_direction();
+        auto result = env->NewDoubleArray(2);
+        if (result) env->SetDoubleArrayRegion(result,0,2,direction.data());
+        return result;
+    } catch (const std::exception& e) { gameplay_error(env,e); return nullptr; }
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_connectSamp(
     JNIEnv* env, jclass, jlong handle, jstring host, jint port, jstring nickname,
     jlong challenge, jint timeout) {

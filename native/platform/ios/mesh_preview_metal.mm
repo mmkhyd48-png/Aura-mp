@@ -64,6 +64,7 @@
 
 @interface AuraMeshPreviewView : MTKView <MTKViewDelegate> {
     std::unique_ptr<aura::GameplaySession> _game;
+    BOOL _companionMode;
     std::unique_ptr<aura::ResourceTransport> _resourceTransport;
 #if TARGET_OS_IOS
     UITouch* __weak _moveTouch;
@@ -114,6 +115,9 @@
 - (UILabel*)stanceLabel:(NSString*)title;
 - (void)showControlSettings;
 - (void)enableMultiplayer:(const aura::SampEndpoint&)endpoint nickname:(const std::string&)nickname;
+- (void)prepareCompanionMode;
+- (BOOL)applyCompanion:(const aura::MtaCompanionSnapshot&)snapshot;
+- (BOOL)sampleCompanion:(std::array<double,2>&)direction;
 #endif
 @end
 
@@ -218,8 +222,10 @@ static void previewError(NSError** error, NSString* message) {
 
 - (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game {
     _game = std::move(game);
-    _resourceTransport = aura::make_ios_resource_transport();
-    _game->set_resource_transport(_resourceTransport.get());
+    if (!_companionMode) {
+        _resourceTransport = aura::make_ios_resource_transport();
+        _game->set_resource_transport(_resourceTransport.get());
+    }
     _last = std::chrono::steady_clock::now();
     self.enableSetNeedsDisplay = NO;
     NSUserDefaults* prefs = NSUserDefaults.standardUserDefaults;
@@ -241,6 +247,7 @@ static void previewError(NSError** error, NSString* message) {
 #if TARGET_OS_IOS
     // The source node pulls PCM from the shared openSA decoder once a host has
     // loaded/opened a radio track; no platform-specific decoder is duplicated.
+    if (!_companionMode) {
     _audioEngine = [[AVAudioEngine alloc] init];
     AVAudioSession* audioSession = AVAudioSession.sharedInstance;
     [audioSession setCategory:AVAudioSessionCategoryPlayback
@@ -261,6 +268,7 @@ static void previewError(NSError** error, NSString* message) {
     if (_audioSource) { [_audioEngine attachNode:_audioSource]; [_audioEngine connect:_audioSource to:_audioEngine.mainMixerNode format:nil]; [_audioEngine startAndReturnError:nil]; }
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(audioInterrupted:)
         name:AVAudioSessionInterruptionNotification object:audioSession];
+    }
     self.multipleTouchEnabled = YES;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(gameplayInactive:)
         name:UIApplicationWillResignActiveNotification object:nil];
@@ -298,12 +306,30 @@ static void previewError(NSError** error, NSString* message) {
     _settingsButton.backgroundColor=[UIColor colorWithWhite:0.15 alpha:0.65];
     [_settingsButton addTarget:self action:@selector(showGraphicsPanel) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_settingsButton];
+    if (_companionMode) {
+        _jumpLabel.hidden = YES;
+        _sprintLabel.hidden = YES;
+        _crouchLabel.hidden = YES;
+        _vehicleLabel.hidden = YES;
+        _settingsButton.hidden = YES;
+    }
     [self setNeedsLayout];
 #endif
     self.paused = NO;
 }
 
 #if TARGET_OS_IOS
+- (void)prepareCompanionMode { _companionMode = YES; }
+- (BOOL)applyCompanion:(const aura::MtaCompanionSnapshot&)snapshot {
+    if (!_companionMode || !_game || self.paused || !NSThread.isMainThread) return NO;
+    try { return _game->apply_mta_companion(snapshot); }
+    catch (...) { return NO; }
+}
+- (BOOL)sampleCompanion:(std::array<double,2>&)direction {
+    if (!_companionMode || !_game || self.paused || !NSThread.isMainThread) return NO;
+    direction = _game->mta_companion_direction();
+    return YES;
+}
 - (void)gameplayInactive:(NSNotification*)note {
     (void)note;
     if (!_game) return;
@@ -524,16 +550,16 @@ static void previewError(NSError** error, NSString* message) {
     if (!_game) { [super touchesBegan:touches withEvent:event]; return; }
     for (UITouch* touch in touches) {
         CGPoint p = [touch locationInView:self];
-        if (CGRectContainsPoint(_vehicleLabel.frame,p)) { _game->input().enter_exit(); }
-        else if (CGRectContainsPoint(_sprintLabel.frame,p) && !_sprintTouch) {
+        if (!_companionMode && CGRectContainsPoint(_vehicleLabel.frame,p)) { _game->input().enter_exit(); }
+        else if (!_companionMode && CGRectContainsPoint(_sprintLabel.frame,p) && !_sprintTouch) {
             _sprintTouch=touch; _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
-        } else if (CGRectContainsPoint(_crouchLabel.frame,p) && !_crouchTouch) {
+        } else if (!_companionMode && CGRectContainsPoint(_crouchLabel.frame,p) && !_crouchTouch) {
             _crouchTouch=touch; _game->input().stance(_sprintTouch!=nil,_crouchTouch!=nil);
         } else if (hypot(p.x-_stickBase.center.x,p.y-_stickBase.center.y)<=70 && !_moveTouch) {
             _moveTouch = touch; _moveOrigin = _stickBase.center;
-        } else if (!_driving && CGRectContainsPoint(_jumpLabel.frame,p) && !_jumpTouch) {
+        } else if (!_companionMode && !_driving && CGRectContainsPoint(_jumpLabel.frame,p) && !_jumpTouch) {
             _jumpTouch = touch; _game->input().jump(true);
-        } else if (!_lookTouch) {
+        } else if (!_companionMode && !_lookTouch) {
             _lookTouch = touch; _lookX = p.x;
         }
     }
@@ -775,7 +801,7 @@ static void previewError(NSError** error, NSString* message) {
     if (_game) _game->disconnect_samp();
     _resourceTransport.reset();
     [_audioEngine stop];
-    [AVAudioSession.sharedInstance setActive:NO error:nil];
+    if (!_companionMode) [AVAudioSession.sharedInstance setActive:NO error:nil];
 }
 @end
 
@@ -796,6 +822,30 @@ MTKView* aura::make_metal_gameplay(std::unique_ptr<GameplaySession> game, NSErro
 }
 
 #if TARGET_OS_IOS
+MTKView* aura::make_metal_companion(std::unique_ptr<GameplaySession> game, NSError** error) {
+    try {
+        if (!game || !game->start_mta_companion()) {
+            previewError(error, @"Companion render session unavailable."); return nil;
+        }
+        AuraMeshPreviewView* view = [[AuraMeshPreviewView alloc] initWithScene:game->frame() error:error];
+        if (view) {
+            [view prepareCompanionMode];
+            [view attachGame:std::move(game)];
+        }
+        return view;
+    } catch (const std::exception&) {
+        previewError(error, @"Companion renderer could not load local assets."); return nil;
+    }
+}
+bool aura::apply_metal_companion(MTKView* view, const MtaCompanionSnapshot& snapshot) {
+    return [view isKindOfClass:AuraMeshPreviewView.class] &&
+           [(AuraMeshPreviewView*)view applyCompanion:snapshot];
+}
+bool aura::sample_metal_companion(MTKView* view, std::array<double,2>& direction) {
+    return [view isKindOfClass:AuraMeshPreviewView.class] &&
+           [(AuraMeshPreviewView*)view sampleCompanion:direction];
+}
+
 void aura::configure_metal_multiplayer(MTKView* view, SampEndpoint endpoint, std::string nickname) {
     [(AuraMeshPreviewView*)view enableMultiplayer:endpoint nickname:nickname];
 }

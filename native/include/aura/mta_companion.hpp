@@ -24,6 +24,28 @@ struct MtaCompanionSnapshot {
     std::vector<MtaCompanionActor> actors;
 };
 
+// Shared platform-view boundary: each row is id, x, y, z, yaw degrees, model.
+// Validate floating-point identifiers before narrowing. The gameplay adapter
+// subsequently validates the complete roster and authoritative arena bounds.
+inline std::optional<MtaCompanionSnapshot> decode_mta_companion_snapshot(
+    std::int64_t sequence, std::int64_t local_id, const double* rows, std::size_t count) {
+    if (sequence < 0 || sequence > 2147483647 || local_id < 1 || local_id > 16 ||
+        !rows || count < 6 || count > 96 || count % 6 != 0) return std::nullopt;
+    MtaCompanionSnapshot snapshot;
+    snapshot.sequence = static_cast<std::uint32_t>(sequence);
+    snapshot.local_id = static_cast<std::uint16_t>(local_id);
+    snapshot.actors.reserve(count / 6);
+    for (std::size_t i = 0; i < count; i += 6) {
+        if (!std::isfinite(rows[i]) || rows[i] < 1 || rows[i] > 16 ||
+            std::floor(rows[i]) != rows[i] || rows[i+5] != 7 ||
+            !std::isfinite(rows[i+1]) || !std::isfinite(rows[i+2]) ||
+            !std::isfinite(rows[i+3]) || !std::isfinite(rows[i+4])) return std::nullopt;
+        snapshot.actors.push_back({static_cast<std::uint16_t>(rows[i]),
+            {rows[i+1],rows[i+2],rows[i+3]},rows[i+4],7});
+    }
+    return snapshot;
+}
+
 class MtaCompanionGameplay {
 public:
     explicit MtaCompanionGameplay(GameplayWorld& world) : world_(world) {}

@@ -1,5 +1,10 @@
 # Blockers
 
+## Companion native-view integration (2026-12-25; base 2c6f2ef)
+
+- Flutter now offers an experimental 3D companion view when imported game assets are available. The native view accepts only verified resource actor snapshots and returns directional input; platform failure falls back to the map. Android JNI, Java and Kotlin compile locally; the iOS UIKit/Metal source path is wired but not compiled in Xcode.
+- The real MTA loopback resource continues to work with its opted-in accounts and server-owned peds. Actual physical Android/iOS rendering, device controls and release packaging remain unverified. Ordinary MTA Blue player admission, authentic game-mode sync and authorized compatible mobile netcode/security providers remain blocked. No claims that a companion actor is a native player.
+
 ## MTA opt-in companion milestone (2026-12-25; base 70a09d1)
 
 - An official Linux MTA server now supports an explicitly installed `aura_world` resource. Two dedicated accounts controlled real server-owned peds, observed each other's server positions, exchanged bounded companion chat and disconnected. ACL denial, malformed inputs, replay and lease expiry were tested.

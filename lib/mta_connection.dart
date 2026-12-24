@@ -7,9 +7,15 @@ import 'mta_link.dart';
 import 'mta_world_connection.dart';
 
 class MtaConnection extends StatefulWidget {
-  const MtaConnection(this.server, {super.key, this.createLink = MtaLink.new});
+  const MtaConnection(
+    this.server, {
+    super.key,
+    this.createLink = MtaLink.new,
+    this.gameDirectory,
+  });
 
   final Server server;
+  final String? gameDirectory;
   final MtaLink Function(Server, int, String, String) createLink;
 
   @override
@@ -162,7 +168,10 @@ class _MtaConnectionState extends State<MtaConnection>
           OutlinedButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => MtaWorldConnection(widget.server),
+                builder: (_) => MtaWorldConnection(
+                  widget.server,
+                  gameDirectory: widget.gameDirectory,
+                ),
               ),
             ),
             child: const Text('Open optional Aura World sandbox'),

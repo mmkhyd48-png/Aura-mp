@@ -83,6 +83,16 @@ The existing server metadata resource remains unchanged.
 - In Aura MP select an MTA entry, then **Open optional Aura World sandbox**.
   Use the HTTPS port and dedicated web account. The existing resource
   status connection is independent.
+- If locally imported, authorized GTA SA map assets are available, the
+  companion screen also offers **Open experimental 3D companion**.
+  Android embeds the existing GLES renderer (hybrid composition); the iOS
+  implementation embeds MetalKit through a UIKit platform view. The
+  authenticated HTTPS link stays in Dart. Only validated actor coordinates,
+  IDs, model and heading go to the native view, and only normalized direction
+  returns. No web credentials or native admission verdicts cross the view
+  channel. If assets/rendering are unavailable, the screen returns to the map.
+  Native visual fidelity, frame pacing, controls and physical-device lifecycle
+  remain unverified (including Xcode compilation of iOS).
 
 The server enforces one session per account, up to 16 server-owned peds.
 It owns position, heading, model, spawn and dimension; clients cannot
@@ -106,6 +116,9 @@ only in these local tests.
 ```sh
 python3 tool/mta_world_live_test.py
 flutter test --no-pub tool/mta_world_dart_live_test.dart
+# Optional real-server roster -> native adapter verification:
+AURA_WORLD_NATIVE_FIXTURE=/tmp/aura-world-roster.txt python3 tool/mta_world_live_test.py
+build/native/mta_companion_test /tmp/aura-world-roster.txt
 ```
 
 The Python test verifies real server-created actor positions, concurrent

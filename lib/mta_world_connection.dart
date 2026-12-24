@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'config.dart';
 import 'mta_link.dart';
 import 'mta_world_link.dart';
+import 'mta_companion_native_view.dart';
 
 /// Explicit, opt-in resource sandbox. Never launch this as stock MTA gameplay.
 class MtaWorldConnection extends StatefulWidget {
@@ -12,8 +13,10 @@ class MtaWorldConnection extends StatefulWidget {
     this.server, {
     super.key,
     this.createLink = MtaWorldLink.new,
+    this.gameDirectory,
   });
   final Server server;
+  final String? gameDirectory;
   final MtaWorldLink Function(Server, int, String, String) createLink;
 
   @override
@@ -34,6 +37,9 @@ class _MtaWorldConnectionState extends State<MtaWorldConnection>
   Timer? timer;
   String? error, queuedChat;
   double dx = 0, dy = 0, tapX = 0, tapY = 0;
+  bool nativeVisible = false;
+  MtaCompanionViewController? nativeController;
+  String? nativeError;
 
   @override
   void initState() {
@@ -72,6 +78,9 @@ class _MtaWorldConnectionState extends State<MtaWorldConnection>
     queuedChat = null;
     chat.clear();
     dx = dy = tapX = tapY = 0;
+    nativeVisible = false;
+    nativeController = null;
+    nativeError = null;
     error = reason;
   }
 
@@ -105,8 +114,32 @@ class _MtaWorldConnectionState extends State<MtaWorldConnection>
 
   Future<void> tick(MtaWorldLink session) async {
     if (!mounted || link != session) return;
-    final x = dx != 0 || dy != 0 ? dx : tapX;
-    final y = dx != 0 || dy != 0 ? dy : tapY;
+    var x = dx != 0 || dy != 0 ? dx : tapX;
+    var y = dx != 0 || dy != 0 ? dy : tapY;
+    if (nativeVisible) {
+      x = y = 0;
+      final renderer = nativeController;
+      final current = snapshot;
+      if (renderer != null && current != null) {
+        try {
+          final input = await renderer.exchange(current);
+          if (!mounted || link != session) return;
+          if (nativeVisible && nativeController == renderer && input != null) {
+            x = input.x;
+            y = input.y;
+          }
+        } catch (_) {
+          if (!mounted || link != session) return;
+          if (nativeController == renderer) {
+            setState(() {
+              nativeVisible = false;
+              nativeController = null;
+              nativeError = '3D view unavailable. Continuing with the map.';
+            });
+          }
+        }
+      }
+    }
     tapX = tapY = 0;
     final text = queuedChat;
     queuedChat = null;
@@ -230,26 +263,60 @@ class _MtaWorldConnectionState extends State<MtaWorldConnection>
                 'You: actor ${data.localId} · ${data.local.x.toStringAsFixed(1)}, ${data.local.y.toStringAsFixed(1)}',
               ),
               const SizedBox(height: 12),
-              Semantics(
-                label: 'Sandbox map showing ${data.actors.length} actors',
-                child: AspectRatio(
-                  aspectRatio: 1.5,
-                  child: CustomPaint(
-                    painter: _WorldMap(data, theme.colorScheme),
+              if (widget.gameDirectory != null &&
+                  MtaCompanionNativeView.supported)
+                OutlinedButton(
+                  onPressed: () => setState(() {
+                    nativeVisible = !nativeVisible;
+                    nativeController = null;
+                    nativeError = null;
+                    dx = dy = tapX = tapY = 0;
+                  }),
+                  child: Text(
+                    nativeVisible
+                        ? 'Return to map'
+                        : 'Open experimental 3D companion',
                   ),
                 ),
-              ),
-              Center(
-                child: direction('Move north', Icons.keyboard_arrow_up, 0, 1),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  direction('Move west', Icons.keyboard_arrow_left, -1, 0),
-                  direction('Move south', Icons.keyboard_arrow_down, 0, -1),
-                  direction('Move east', Icons.keyboard_arrow_right, 1, 0),
-                ],
-              ),
+              if (nativeError != null)
+                Text(
+                  nativeError!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              if (nativeVisible)
+                AspectRatio(
+                  aspectRatio: 1.5,
+                  child: MtaCompanionNativeView(
+                    gameDirectory: widget.gameDirectory!,
+                    onCreated: (controller) {
+                      if (mounted && nativeVisible && link != null) {
+                        nativeController = controller;
+                      }
+                    },
+                  ),
+                )
+              else ...[
+                Semantics(
+                  label: 'Sandbox map showing ${data.actors.length} actors',
+                  child: AspectRatio(
+                    aspectRatio: 1.5,
+                    child: CustomPaint(
+                      painter: _WorldMap(data, theme.colorScheme),
+                    ),
+                  ),
+                ),
+                Center(
+                  child: direction('Move north', Icons.keyboard_arrow_up, 0, 1),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    direction('Move west', Icons.keyboard_arrow_left, -1, 0),
+                    direction('Move south', Icons.keyboard_arrow_down, 0, -1),
+                    direction('Move east', Icons.keyboard_arrow_right, 1, 0),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               Text('Companion chat', style: theme.textTheme.titleMedium),
               for (final message

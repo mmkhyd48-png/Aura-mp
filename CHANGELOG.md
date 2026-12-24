@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 Branch: `native/gameplay-controller` (base commit `869ba9f`)
 
+### Embedded MTA companion view (2026-12-25)
+
+- Connect the separately authorized companion HTTP snapshots to an optional Android GLES and iOS MetalKit native view, with normalized joystick direction and a map fallback.
+- Verify shared row decoder, Flutter platform-channel contract, Android JNI exports, and local Android Java/Kotlin compilation. iOS device/Xcode verification and stock MTA compatibility remain outstanding.
+
 ### MTA opt-in companion integration (2026-12-25)
 
 - Add the operator-installed `aura_world` resource: real server-owned ped movement, actor roster and isolated chat on an officially released MTA server.
