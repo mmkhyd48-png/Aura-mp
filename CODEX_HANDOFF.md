@@ -1,5 +1,31 @@
 # Aura MP — interim Codex handoff
 
+## Verified SA-MP dialog, messages and 3D-label decoding (2026-12-24)
+
+The previous compressed-string blocker is resolved at the source layer. The
+BSD RakNet English frequency table exactly matches the release-pinned legacy
+implementation, which encodes a compressed **16-bit** bit count; see
+[native/third_party/raknet_string/ORIGIN.md](native/third_party/raknet_string/ORIGIN.md).
+Aura implements a separately bounded decoder, preserves the true payload bit
+length through legacy RPC extraction, and rejects truncation, oversized text
+and extra payload storage. It now handles RPC 61/36/58 dialogs and text-label
+metadata. Text-label state survives updates and clears at hide/disconnect;
+GPU/HUD text presentation remains unimplemented. RPC 93 now reads RGBA then
+DynStr32, and player textdraw RPC 83/134/135/105 uses offset 2048.
+Dialog replies no longer require a player to have spawned after an established
+legacy connection (the live response fixture below occurs after spawn).
+
+Verified fresh local open.mp 1.6.7.3218 (official x86 binary under QEMU user-mode
+in this 64-bit Linux cloud host; no public listing, 127.0.0.1 only).
+The Pawn fixture and `samp_live_test <port> --vehicle-fixture` verified actual
+two-client authentication, spawn, chat, packet 207 movement, packet 200 vehicle
+movement, exact reassembly and decoding of a 2399-byte compressed dialog,
+dialog reply and server message confirmation, and both label namespaces.
+Native Debug and ASan/UBSan 19/19 tests pass (LeakSanitizer unavailable in
+sandbox). NDK r28c ARM64/API24 native library links. Main and workflows untouched.
+No APK/IPA packaging, physical device, official MTA Blue, or remote game server
+was tested.
+
 ## Blocker recovery (2026-12-24; base ad63194)
 
 Fresh Linux workspace cloned the latest committed gameplay branch, not the old

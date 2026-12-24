@@ -34,6 +34,8 @@ int main(int argc, char** argv) {
     std::array<float, 3> target{};
     aura::SampVehicleStream vehicle;
     bool entered_vehicle = false, vehicle_relayed = false, dialog_reassembled = false;
+    bool dialog_response_sent=false, dialog_response_verified=false;
+    bool global_label=false, player_label=false;
     while (steady_clock::now() < deadline) {
         const auto source = sender.poll(10);
         aura::SampVehicleStream streamed;
@@ -77,12 +79,28 @@ int main(int argc, char** argv) {
         if (event.vehicle_movement && event.vehicle_movement->vehicle_id == vehicle.id &&
             event.vehicle_movement->driver.position[0] == static_cast<float>(vehicle.position[0]) + 1)
             vehicle_relayed = true;
-        if (event.kind == aura::SampPacketKind::rpc && event.rpc.id == 61 &&
-            event.rpc.payload.size() > 1800) dialog_reassembled = true;
+        if (vehicle_fixture && event.kind == aura::SampPacketKind::rpc) {
+            aura::SampDialog dialog;
+            if (aura::decode_samp_dialog(event.rpc, dialog) && dialog.id == 1 &&
+                dialog.title == "Fragmentation test" && dialog.body == std::string(2399, 'A') &&
+                event.rpc.payload.size() > 1800) {
+                dialog_reassembled = true;
+                if (!dialog_response_sent) dialog_response_sent = receiver.send_dialog_response({1,1,-1,""});
+            }
+            aura::SampTextLabel label;
+            if (aura::decode_samp_text_label(event.rpc, label) && label.visible) {
+                if (!label.player_label() && label.text == "Aura global label\nTest") global_label=true;
+                if (label.player_label() && label.text == "Aura player label") player_label=true;
+            }
+            if (aura::decode_samp_chat(event.rpc, chat) &&
+                chat.text.find("Aura dialog response verified") != std::string::npos)
+                dialog_response_verified=true;
+        }
+        if (dialog_reassembled && !dialog_response_sent) dialog_response_sent=receiver.send_dialog_response({1,1,-1,""});
         if (chat_relayed && movement_relayed &&
-            (!vehicle_fixture || (vehicle_relayed && dialog_reassembled))) {
+            (!vehicle_fixture || (vehicle_relayed && dialog_reassembled && dialog_response_verified && global_label && player_label))) {
             std::cout << "Two clients authenticated, spawned and relayed chat and packet 207";
-            if (vehicle_fixture) std::cout << ", vehicle packet 200, and a fragmented dialog";
+            if (vehicle_fixture) std::cout << ", vehicle packet 200, and a decoded fragmented dialog with response, plus global/player text labels";
             std::cout << '\n';
             return 0;
         }
@@ -91,6 +109,7 @@ int main(int argc, char** argv) {
     std::cerr << "Live exchange incomplete. Spawned: " << bool(sender_spawn) << ", "
               << bool(receiver_spawn) << ". Relayed chat: " << chat_relayed
               << ". Relayed movement: " << movement_relayed << ". Vehicle stream ID: " << vehicle.id
-              << ". Vehicle relay: " << vehicle_relayed << ". Reassembled dialog: " << dialog_reassembled << ".\n";
+              << ". Vehicle relay: " << vehicle_relayed << ". Decoded dialog: " << dialog_reassembled
+              << ". Dialog response sent/verified: " << dialog_response_sent << "/" << dialog_response_verified << ". Global/player label: " << global_label << "/" << player_label << ".\n";
     return 1;
 }

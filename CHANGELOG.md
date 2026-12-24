@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 Branch: `native/gameplay-controller` (base commit `869ba9f`)
 
+### SA-MP protocol fixes (2026-12-24)
+
+- Decode real legacy RakNet compressed dialog and 3D-label strings with the exact RPC length; support pre-spawn dialog replies on established sessions.
+- Fix RPC 93 server client-message wire order and player textdraw pool offset; retain global/player 3D label metadata in shared session state.
+- Verify two clients against official local open.mp: full dialog reply confirmation, text labels, chat, on-foot and vehicle synchronization. Physical mobile rendering remains unverified.
+
 ### Fixed (2026-12-24)
 
 - Restore local Android NDK ARM64 compilation and fix a C++17 capture portability warning. Native Android library linked successfully; no app packaging or device run.

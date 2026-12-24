@@ -353,6 +353,14 @@ public:
         if (textdraws_.empty()) return std::nullopt;
         auto result = std::move(textdraws_.front()); textdraws_.pop_front(); return result;
     }
+    const std::unordered_map<std::uint16_t, SampTextLabel>& samp_text_labels() const noexcept { return text_labels_; }
+    bool apply_samp_text_label(const SampRpcMessage& rpc) {
+        SampTextLabel label;
+        if (!decode_samp_text_label(rpc, label)) return false;
+        if (label.visible) text_labels_[label.wire_id] = std::move(label);
+        else text_labels_.erase(label.wire_id);
+        return true;
+    }
     SampPacketKind poll_samp(std::uint32_t timeout_ms = 0) {
         const auto event = network_->poll(timeout_ms);
         if (event.kind == SampPacketKind::rpc) {
@@ -383,6 +391,7 @@ public:
             }
             SampDialog dialog;
             if (decode_samp_dialog(event.rpc, dialog)) dialog_ = std::move(dialog);
+            if (event.rpc.id == 36 || event.rpc.id == 58) (void)apply_samp_text_label(event.rpc);
             SampTextDraw textdraw;
             if (decode_samp_textdraw(event.rpc, textdraw)) {
                 if (textdraws_.size() >= 64) textdraws_.pop_front();
@@ -689,6 +698,7 @@ private:
     void clear_samp_world() {
         dialog_.reset();
         textdraws_.clear();
+        text_labels_.clear();
         input_.reset();
         files_.world().reset_interactions();
         network_objects_.clear();
@@ -817,6 +827,7 @@ private:
     std::deque<std::string> chat_;
     std::optional<SampDialog> dialog_;
     std::deque<SampTextDraw> textdraws_;
+    std::unordered_map<std::uint16_t, SampTextLabel> text_labels_;
     std::optional<VehiclePool::Id> announced_vehicle_;
     std::map<VehiclePool::Id, float> vehicle_health_;
     bool multiplayer_ = false;

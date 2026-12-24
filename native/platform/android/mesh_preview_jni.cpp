@@ -261,7 +261,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
     } catch (...) { return nullptr; }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_selectSampTextDraw(JNIEnv*, jclass, jlong handle, jint id, jboolean player) {
-    try { return id >= 0 && id < 2304 && session(handle).select_samp_textdraw(static_cast<std::uint16_t>(id), player == JNI_TRUE) ? JNI_TRUE : JNI_FALSE; }
+    try { return id >= 0 && id < (player == JNI_TRUE ? 256 : 2048) && session(handle).select_samp_textdraw(static_cast<std::uint16_t>(id), player == JNI_TRUE) ? JNI_TRUE : JNI_FALSE; }
     catch (...) { return JNI_FALSE; }
 }
 

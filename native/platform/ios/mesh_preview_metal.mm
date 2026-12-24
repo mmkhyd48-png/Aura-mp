@@ -631,7 +631,7 @@ static void previewError(NSError** error, NSString* message) {
                     label.backgroundColor = td->box ? [UIColor colorWithWhite:0 alpha:.35] : UIColor.clearColor;
                     label.userInteractionEnabled = td->selectable;
                     if (td->selectable) {
-                        label.tag = (td->player ? 2304 : 0) + td->id;
+                        label.tag = (td->player ? 2048 : 0) + td->id;
                         UITapGestureRecognizer* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(textdrawTapped:)];
                         [label addGestureRecognizer:tap];
                     }
@@ -767,8 +767,8 @@ static void previewError(NSError** error, NSString* message) {
 - (void)textdrawTapped:(UITapGestureRecognizer*)gesture {
     UILabel* label = (UILabel*)gesture.view;
     if (!_game || !label) return;
-    const bool player = label.tag >= 2304;
-    _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2304 : label.tag), player);
+    const bool player = label.tag >= 2048;
+    _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2048 : label.tag), player);
 }
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];

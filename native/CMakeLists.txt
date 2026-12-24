@@ -37,7 +37,7 @@ if(APPLE)
     target_link_libraries(aura_metal_preview PUBLIC aura_resources "-framework Metal" "-framework MetalKit")
 endif()
 
-add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp src/samp_legacy.cpp src/mta_session.cpp src/mta_socket_transport.cpp src/mta_wire_codec.cpp src/mta_security_providers.cpp
+add_library(aura_network STATIC src/samp_connection.cpp src/samp_session.cpp src/samp_foot_sync.cpp src/samp_legacy.cpp src/samp_compressed_string.cpp src/mta_session.cpp src/mta_socket_transport.cpp src/mta_wire_codec.cpp src/mta_security_providers.cpp
     third_party/hmac_sha256/hmac_sha256.c third_party/hmac_sha256/sha256.c)
 target_compile_features(aura_network PUBLIC cxx_std_17)
 target_include_directories(aura_network PUBLIC include PRIVATE third_party/hmac_sha256)
@@ -118,6 +118,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(samp_connection_test tests/samp_connection_test.cpp)
     target_link_libraries(samp_connection_test PRIVATE aura_network)
     add_test(NAME samp_connection COMMAND samp_connection_test)
+    add_executable(samp_compressed_string_test tests/samp_compressed_string_test.cpp)
+    target_link_libraries(samp_compressed_string_test PRIVATE aura_network)
+    add_test(NAME samp_compressed_string COMMAND samp_compressed_string_test)
 
     # Explicitly invoked against a local server with permission to join.
     add_executable(samp_live_test tests/samp_live_test.cpp)

@@ -1,4 +1,5 @@
 #include "aura/samp_session.hpp"
+#include "aura/samp_compressed_string.hpp"
 
 #include <cmath>
 #include <algorithm>
@@ -159,6 +160,7 @@ SampPacketEvent SampSessionCodec::decode(const std::vector<std::uint8_t>& packet
         event.kind = SampPacketKind::rpc;
         event.rpc.id = packet[8];
         event.rpc.payload.assign(packet.begin() + 9, packet.begin() + 7 + body_size);
+        event.rpc.payload_bits = bit_length - 16;
         SampModelRequest model{}; SampModelUrl url{};
         if (decode_samp_model_request(event.rpc, model)) event.model_request = model;
         if (decode_samp_model_url(event.rpc, url)) event.model_url = std::move(url);
@@ -345,11 +347,13 @@ bool decode_samp_chat(const SampRpcMessage& rpc, SampChatMessage& message) {
         message.colour = 0;
         return true;
     }
-    if (rpc.id != 93 || rpc.payload.empty()) return false;
-    const auto length = rpc.payload[0];
-    if (length > 128 || rpc.payload.size() != static_cast<std::size_t>(length) + 5) return false;
-    message.text.assign(reinterpret_cast<const char*>(rpc.payload.data() + 1), length);
-    message.colour = get_u32(rpc.payload, 1 + length);
+    // open.mp SendClientMessage (RPC 93): RGBA uint32, then DynStr32.
+    if (rpc.id != 93 || rpc.payload.size() < 8) return false;
+    const auto length = get_u32(rpc.payload, 4);
+    if (length > 4096 || length != rpc.payload.size() - 8 ||
+        (rpc.payload_bits && *rpc.payload_bits != rpc.payload.size() * 8)) return false;
+    message.colour = get_u32(rpc.payload, 0);
+    message.text.assign(reinterpret_cast<const char*>(rpc.payload.data() + 8), length);
     return true;
 }
 
@@ -364,21 +368,21 @@ bool decode_samp_dialog(const SampRpcMessage& rpc, SampDialog& dialog) {
     const auto string8 = [&]() -> std::optional<std::string> {
         if (at >= b.size()) return std::nullopt;
         const auto length = b[at++];
-        if (length > 32 || at + length > b.size()) return std::nullopt;
+        if (length > b.size() - at) return std::nullopt;
         std::string value(reinterpret_cast<const char*>(b.data() + at), length); at += length; return value;
     };
     const auto id = get16();
     if (!id || at >= b.size()) return false;
-    dialog.id = static_cast<std::int16_t>(*id);
-    dialog.style = b[at++];
+    SampDialog candidate;
+    candidate.id = static_cast<std::int16_t>(*id);
+    candidate.style = b[at++];
     const auto title = string8(); const auto first = string8(); const auto second = string8();
     if (!title || !first || !second || at > b.size()) return false;
-    // WriteCompressedStr carries the bounded body as the remaining byte
-    // string after the three DynStr8 fields. Keep bytes intact for UTF-8 and
-    // tabular (\n/\t) dialog content; the transport already bounds RPC size.
-    if (b.size() - at > 4096) return false;
-    dialog.title = *title; dialog.first_button = *first; dialog.second_button = *second;
-    dialog.body.assign(reinterpret_cast<const char*>(b.data() + at), b.size() - at);
+    const auto body = decode_samp_compressed_string(b, at, rpc.payload_bits, 4096);
+    if (!body) return false;
+    candidate.title = *title; candidate.first_button = *first; candidate.second_button = *second;
+    candidate.body = *body;
+    dialog = std::move(candidate);
     return true;
 }
 
@@ -393,6 +397,37 @@ std::vector<std::uint8_t> encode_samp_dialog_response(const SampDialogResponse& 
     return body;
 }
 
+bool decode_samp_text_label(const SampRpcMessage& rpc, SampTextLabel& label) {
+    const auto& b = rpc.payload;
+    if ((rpc.id != 36 && rpc.id != 58) || b.size() < 2) return false;
+    SampTextLabel candidate;
+    candidate.wire_id = get_u16(b, 0);
+    if (candidate.wire_id >= 2048) return false;
+    if (rpc.id == 58) {
+        if (b.size() != 2 || (rpc.payload_bits && *rpc.payload_bits != 16)) return false;
+        label = std::move(candidate);
+        return true;
+    }
+    if (b.size() < 28) return false;
+    candidate.visible = true;
+    candidate.colour = get_u32(b, 2);
+    for (unsigned i = 0; i < 3; ++i) {
+        candidate.position[i] = get_float(b, 6 + i * 4);
+        if (!std::isfinite(candidate.position[i])) return false;
+    }
+    candidate.draw_distance = get_float(b, 18);
+    if (!std::isfinite(candidate.draw_distance) || candidate.draw_distance < 0 || b[22] > 1)
+        return false;
+    candidate.line_of_sight = b[22] != 0;
+    candidate.attached_player = get_u16(b, 23);
+    candidate.attached_vehicle = get_u16(b, 25);
+    const auto text = decode_samp_compressed_string(b, 27, rpc.payload_bits, 1024);
+    if (!text) return false;
+    candidate.text = *text;
+    label = std::move(candidate);
+    return true;
+}
+
 bool decode_samp_textdraw(const SampRpcMessage& rpc, SampTextDraw& td) {
     if (rpc.id != 134 && rpc.id != 135 && rpc.id != 105) return false;
     const auto& b = rpc.payload;
@@ -401,15 +436,16 @@ bool decode_samp_textdraw(const SampRpcMessage& rpc, SampTextDraw& td) {
         return static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8));
     };
     const auto id = u16(0); if (!id) return false;
-    constexpr std::uint16_t global_pool = 2304;
+    constexpr std::uint16_t global_pool = 2048, player_pool = 256;
+    if (*id >= global_pool + player_pool) return false;
     td.player = *id >= global_pool; td.id = td.player ? *id - global_pool : *id;
-    if (rpc.id == 135) return true;
+    if (rpc.id == 135) return b.size() == 2 && (!rpc.payload_bits || *rpc.payload_bits == 16);
     std::size_t at = 2;
     auto str16 = [&](std::string& out) {
         const auto n = u16(at); if (!n || *n > 4096 || at + 2 + *n > b.size()) return false;
         at += 2; out.assign(reinterpret_cast<const char*>(b.data() + at), *n); at += *n; return true;
     };
-    if (rpc.id == 105) return str16(td.text);
+    if (rpc.id == 105) return str16(td.text) && at == b.size();
     if (at >= b.size()) return false;
     const auto flags = b[at++]; td.box = flags & 1; td.alignment = (flags >> 1) & 3; td.proportional = flags & 0x10;
     auto f32 = [&](float& out) { if (at + 4 > b.size()) return false; std::uint32_t bits = b[at] | (b[at+1] << 8) | (b[at+2] << 16) | (b[at+3] << 24); at += 4; std::memcpy(&out, &bits, 4); return std::isfinite(out); };
@@ -593,7 +629,11 @@ bool SampClientSession::send_chat(const char* message) {
 }
 
 bool SampClientSession::send_dialog_response(const SampDialogResponse& response) {
-    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;
+    // Real roleplay servers can show authentication or class dialogs before
+    // the player spawns. Only an established session may reply.
+    if (state() != SampConnectionState::connected ||
+        play_state_ == SampPlayState::disconnected || play_state_ == SampPlayState::failed)
+        return false;
     auto body = encode_samp_dialog_response(response);
     if (body.empty()) return false;
     body.erase(body.begin());
@@ -601,8 +641,9 @@ bool SampClientSession::send_dialog_response(const SampDialogResponse& response)
 }
 
 bool SampClientSession::send_textdraw_selection(std::uint16_t id, bool player_textdraw) {
-    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing || id >= 2304) return false;
-    const auto wire_id = static_cast<std::uint16_t>(id + (player_textdraw ? 2304 : 0));
+    if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing ||
+        id >= (player_textdraw ? 256 : 2048)) return false;
+    const auto wire_id = static_cast<std::uint16_t>(id + (player_textdraw ? 2048 : 0));
     return send_rpc({83, {static_cast<std::uint8_t>(wire_id), static_cast<std::uint8_t>(wire_id >> 8)}});
 }
 bool SampClientSession::send_pickup_collected(std::int32_t id) {
@@ -663,10 +704,11 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
         SampPacketEvent event;
         event.sequence = item.sequence;
         if (item.body[0] == 20) {
-            auto rpc = legacy::read_rpc(item);
+            unsigned payload_bits = 0;
+            auto rpc = legacy::read_rpc(item, &payload_bits);
             if (!rpc) continue;
             event.kind = SampPacketKind::rpc;
-            event.rpc = {rpc->first, std::move(rpc->second)};
+            event.rpc = {rpc->first, std::move(rpc->second), payload_bits};
             return event;
         }
         if (item.body[0] == samp_vehicle_sync_id) {

@@ -1,5 +1,15 @@
 # Dependencies and supplied references
 
+## Legacy RakNet compressed-text decoder
+
+The default English frequency table is reproduced from BSD-licensed
+[Oculus/Facebook RakNet StringCompressor.cpp](https://github.com/facebookarchive/RakNet/blob/1a169895a900c9fc4841c556e16514182b75faf8/Source/StringCompressor.cpp).
+See [origin record and license](native/third_party/raknet_string/ORIGIN.md).
+Its values exactly match the release-pinned legacy RakNet source, which
+was locally compiled only to produce independent wire fixtures. No legacy
+network implementation or binary is included. Aura's decoder implements
+the independently bounded tree and legacy 16-bit length.
+
 ## Authentication fixture dependency (2026-12-24)
 
 The custom loopback test proof uses HMAC-SHA-256 from the pinned Unlicense

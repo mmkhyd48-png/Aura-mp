@@ -252,6 +252,14 @@ int main() {
     std::ofstream(root / "map.img", std::ios::binary).write("VER2\0\0\0\0", 8);
     std::ofstream(root / "map.col", std::ios::binary).put('\n');
     GameplaySession session(root.string(), {0, 0, 0}, 0, true);
+    // Minimal real 3D label with the oracle-encoded one-byte text "A".
+    std::vector<std::uint8_t> label(27,0);
+    label[0]=7;label[2]=255;label[23]=label[24]=label[25]=label[26]=255;
+    label.push_back(0xe1);label.push_back(0x50);
+    check(session.apply_samp_text_label({36,label,27*8+14}));
+    check(session.samp_text_labels().at(7).text=="A");
+    check(session.apply_samp_text_label({58,{7,0},16}) && session.samp_text_labels().empty());
+    check(session.apply_samp_text_label({36,label,27*8+14}));
     session.apply_server_armour(60);
     check(session.local_armour() == 60 && !session.local_dead());
     session.apply_server_health(0);
@@ -259,6 +267,7 @@ int main() {
     session.apply_server_health(80);
     check(session.local_health() == 0 && session.local_dead());
     session.disconnect_samp();
+    check(session.samp_text_labels().empty());
     check(session.local_health() == 100 && session.local_armour() == 0 && !session.local_dead());
     fs::remove_all(root, cleanup);
 }

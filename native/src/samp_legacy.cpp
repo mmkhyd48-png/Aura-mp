@@ -294,19 +294,21 @@ std::vector<std::uint8_t> rpc(std::uint8_t id, const std::vector<std::uint8_t>& 
     return std::move(writer.data);
 }
 
-std::optional<std::pair<std::uint8_t, std::vector<std::uint8_t>>> read_rpc(const Message& message) {
+std::optional<std::pair<std::uint8_t, std::vector<std::uint8_t>>> read_rpc(const Message& message, unsigned* payload_bits) {
     if (message.bits > message.body.size() * 8) return std::nullopt;
     Reader reader(message.body, message.bits);
     if (reader.bits(8) != 20) return std::nullopt;
     const auto id = static_cast<std::uint8_t>(reader.bits(8));
     auto bits = reader.compact(4);
     if (!reader.valid || bits > reader.remaining()) return std::nullopt;
+    const auto exact_bits = bits;
     std::vector<std::uint8_t> body;
     while (bits >= 8) {
         body.push_back(reader.bits(8));
         bits -= 8;
     }
     if (bits) body.push_back(static_cast<std::uint8_t>(reader.bits(bits) << (8 - bits)));
+    if (payload_bits) *payload_bits = exact_bits;
     return std::pair{id, std::move(body)};
 }
 

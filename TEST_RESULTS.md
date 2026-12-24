@@ -1,5 +1,12 @@
 # Test results
 
+## 2026-12-24 SA-MP compressed text and end-to-end local server
+
+- Debug CTest: **19/19**; ASan/UBSan: **19/19** (LeakSanitizer disabled because ptrace is restricted in the sandbox). Independent compressed fixture vectors from openmultiplayer/RakNet `64d8ddb` cover empty, short, newline/tab, colour marker and long strings, exact bit counts, truncations and malformed payloads.
+- **Live server:** official open.mp `v1.6.7.3218`, x86 binary run under QEMU user-mode on a Linux cloud host with local Debian i386 runtime libraries. Bound to `127.0.0.1:27777`, announce disabled; no external clients connected. Built `native/tests/fixtures/samp_vehicle_live.pwn` with the release's Pawn compiler and ran `samp_live_test 27777 --vehicle-fixture`.
+- Verified two native Aura sessions authenticated, spawned, exchanged chat, packet 207 player state and packet 200 vehicle state. Received a split RPC 61 dialog containing exactly 2399 'A' bytes, returned RPC 62 and decoded the server's RPC 93 confirmation. Also verified a global text label and a player-specific text label from the real server. This does not verify the physical mobile HUD or pre-spawn UI.
+- Android NDK r28c, arm64-v8a API24 Release: `libaura_gl_preview.so` linked and identified as AArch64 Android 24. iOS Runner compile source entry verified structurally only. No paid services, GitHub Actions, APK/IPA, physical devices or public server testing.
+
 ## 2026-12-24 local blocker recovery (base ad63194)
 
 - Native Debug build: CMake 3.31.6/GCC 14.2; **18/18 CTest suites passed**.

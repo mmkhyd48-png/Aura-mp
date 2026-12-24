@@ -18,6 +18,7 @@ namespace aura {
 struct SampRpcMessage {
     std::uint8_t id = 0;
     std::vector<std::uint8_t> payload;
+    std::optional<std::size_t> payload_bits; // Exact length when supplied by the transport.
 };
 
 struct SampPlayerSpawn {
@@ -104,6 +105,22 @@ struct SampTextDraw {
     std::int16_t model = 0, colour1 = 0, colour2 = 0;
     std::string text;
 };
+
+// Server-visible label IDs share one wire namespace: 0-1023 global,
+// 1024-2047 player-local. The original colour is RGBA.
+struct SampTextLabel {
+    std::uint16_t wire_id = 0;
+    bool visible = false;
+    std::uint32_t colour = 0;
+    std::array<float,3> position{};
+    float draw_distance = 0;
+    bool line_of_sight = false;
+    std::uint16_t attached_player = 0xffff, attached_vehicle = 0xffff;
+    std::string text;
+    bool player_label() const noexcept { return wire_id >= 1024; }
+    std::uint16_t id() const noexcept { return player_label() ? wire_id - 1024 : wire_id; }
+};
+bool decode_samp_text_label(const SampRpcMessage& rpc, SampTextLabel& label);
 
 enum class SampPlayState { disconnected, authenticating, selecting_class, requesting_spawn, playing, failed };
 

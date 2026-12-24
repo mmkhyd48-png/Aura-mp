@@ -172,7 +172,7 @@ void check_legacy_loss_and_vehicle_sync() {
 
     aura::SampRpcMessage shown{61, {0x2a, 0x00, 2, 5, 'T', 'i', 't', 'l', 'e',
                                    2, 'O', 'K', 6, 'C', 'a', 'n', 'c', 'e', 'l',
-                                   'N', 'a', 'm', 'e', ':', '\t', '_'}};
+                                   0x90,0x0c,0x4d,0xa0,0x30,0x9d,0x24,0xab,0x62,0x80}, 19*8+74};
     aura::SampDialog dialog;
     check(aura::decode_samp_dialog(shown, dialog) && dialog.id == 42 &&
           dialog.style == 2 && dialog.title == "Title" &&
@@ -264,7 +264,7 @@ int main() {
     const auto ack = codec.decode(aura::SampSessionCodec::encode_ack(7));
     check(ack.kind == aura::SampPacketKind::ack && ack.sequence == 7);
     aura::SampChatMessage chat;
-    check(aura::decode_samp_chat({93, {2, 'h', 'i', 0xff, 0, 0, 0}}, chat));
+    check(aura::decode_samp_chat({93, {0xff, 0, 0, 0, 2, 0, 0, 0, 'h', 'i'}}, chat));
     check(chat.text == "hi" && chat.colour == 0xff);
     std::uint16_t quit_id = 0;
     std::uint8_t quit_reason = 0;
