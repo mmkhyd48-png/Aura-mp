@@ -13,6 +13,7 @@ parser.add_argument("--data-dir", type=Path, required=True, help="extracted orig
 parser.add_argument("--dragonff-dir", type=Path, required=True, help="separate DragonFF source checkout")
 parser.add_argument("--output", type=Path, required=True, help="new empty output directory")
 parser.add_argument("--region", choices=("los-santos","all"), default="los-santos", help="outdoor region selection")
+parser.add_argument("--include-backup-only", action="store_true", help="include original-backup IDs with no independent COL ID; report these separately")
 args=parser.parse_args()
 q,t,backup,out=(p.resolve() for p in (args.models_img,args.textures_bin,args.data_dir,args.output))
 if out.exists() and (not out.is_dir() or any(out.iterdir())):
@@ -84,14 +85,20 @@ with q.open('rb') as f:
    if mid>0 and nm+'.dff' in entries:colids[mid].add(nm)
    i+=8+l
  verified={mid:next(iter(nms)) for mid,nms in colids.items() if len(nms)==1}
- verified_rows=[];newdefs={}
+ verified_rows=[];newdefs={};backup_only=set()
  for src,idx,row in rows:
   mid=row[7];old=defs.get(mid)
   if '_stream' in src:
-   if mid not in verified:continue
-   model=verified[mid]
-   if old and old[0]==model:d=old
-   else:d=by_name.get(model,(model,model,200.0))
+   if mid not in verified:
+    # Many vegetation/LOD models intentionally have no associated COL. The
+    # original IDE supplies a real name, but this lacks an independent match.
+    # Never use this fallback for an explicitly ambiguous collision ID.
+    if not args.include_backup_only or mid in colids or not old or old[0]+'.dff' not in entries:continue
+    d=old;backup_only.add((src,idx))
+   else:
+    model=verified[mid]
+    if old and old[0]==model:d=old
+    else:d=by_name.get(model,(model,model,200.0))
   else:
    if not old or (mid in verified and old[0]!=verified[mid]):continue
    d=old
@@ -99,7 +106,7 @@ with q.open('rb') as f:
   newdefs[mid]=d
   verified_rows.append((src,idx,row))
  defs=newdefs;rows=verified_rows
- print('original outdoor placements with verified names',len(rows))
+ print('original outdoor placement candidates',len(rows),'backup-only streaming IDs',len(backup_only))
  candidates={}
  checked=set()
  def walk(b,names,depth=0):
@@ -224,6 +231,6 @@ with (out/'section.img').open('wb') as output:
  output.write(directory)
  for data in files.values():
   output.write(data);output.write(b'\0'*((-len(data))%sector))
-summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'texture_stats':dict(texture_stats)}
+summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats)}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

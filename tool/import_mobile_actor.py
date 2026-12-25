@@ -21,7 +21,8 @@ if not re.fullmatch(r"[a-z0-9_()\-]{1,20}",name):parser.error("invalid model nam
 out=args.output
 if out.exists() and (not out.is_dir() or any(out.iterdir())):parser.error("output must be new or empty")
 sys.path.insert(0,str(args.dragonff_dir.resolve()))
-from gtaLib.dff import dff
+from gtaLib.dff import dff,Vector,Matrix,Frame,Sphere
+from mobile_actor_pose import bake_static_pedestrian
 with args.models_img.open("rb") as f:
  header=f.read(8)
  if header[:4]!=b"VER2":raise ValueError("unsupported IMG archive")
@@ -41,6 +42,8 @@ if len(obj.clumps)!=1 or not 0<declared<=256:raise ValueError("unsupported clump
 c=obj.clumps[0]
 if len(c.atomic_list)!=declared or any(not 0<=a.geometry<len(c.geometry_list) or not 0<=a.frame<len(c.frame_list) for a in c.atomic_list):
     raise ValueError("original atomic links incomplete")
+if args.static_bind_pose and any("skin" in g.extensions for g in c.geometry_list):
+    bake_static_pedestrian(c,Vector,Matrix,Frame,Sphere)
 texture_names=set()
 for g in c.geometry_list:
     if "skin" in g.extensions and not args.static_bind_pose:raise ValueError("skinned model needs explicit static-bind-pose option")

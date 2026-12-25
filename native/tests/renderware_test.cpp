@@ -181,6 +181,8 @@ static void world_fixture() {
     check(short_draw.size() == 2 && short_draw[0].draw_distance == 1);
     const auto parenthesized = aura::read_world_objects("objs\n1, test_(f), Paint, 100, 0\nend\n", view(ipl));
     check(parenthesized[0].model == "test_(f)");
+    const auto with_plus = aura::read_world_objects("objs\n1, planter+bush, Paint, 100, 0\nend\n", view(ipl));
+    check(with_plus[0].model == "planter+bush");
     rejects([&] { aura::read_world_objects("objs\n1, ../../test, Paint, 100, 0\nend\n", view(ipl)); });
     const auto animated = aura::read_world_objects("anim\n1, Test, Paint, TestAnim, 100, 0\nend\n", view(ipl));
     check(animated.size() == 2 && animated[0].model == "Test" &&

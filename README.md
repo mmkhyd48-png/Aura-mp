@@ -56,7 +56,7 @@ python3 tool/import_mobile_world_sample.py \
   --output /path/to/new-empty-folder
 ```
 
-DragonFF is a separate GPLv3 dependency used only for offline conversion; it is not included or linked into Aura. The tool accepts validated raw or run-length encoded BC1/BC3 blocks, explicit texture affiliates, and compatible static model samples, checks binary placement IDs against collision headers, and reports omissions. Do not distribute generated IMG, COL, IPL, IDE or texture content unless you have permission. This is a test import, not a complete world or release asset package.
+DragonFF is a separate GPLv3 dependency used only for offline conversion; it is not included or linked into Aura. The tool accepts validated raw or run-length encoded BC1/BC3 blocks, explicit texture affiliates, and compatible static model samples, checks binary placement IDs against collision headers, and reports omissions. Do not distribute generated IMG, COL, IPL, IDE or texture content unless you have permission. This is a test import, not a complete world or release asset package. The optional `--include-backup-only` includes original-backup streaming model IDs with no independent collision ID, such as foliage and LOD objects; their placements are counted separately in the import report and remain provisional. Explicitly ambiguous collision IDs are never accepted by this fallback.
 
 The optional local acceptance harness can test the resulting private world at
 road/ground samples in the original data's Los Santos, San Fierro, Las Venturas
@@ -70,4 +70,4 @@ For a private test of one original vehicle or static pedestrian, use
 the separate DragonFF checkout, `--shared-textures-bin` for a local shared
 texture archive, `--model` and a new `--output` directory. It requires the
 complete original atomic table and all referenced material textures.
-`--static-bind-pose` is an explicit non-animated pedestrian test option.
+`--static-bind-pose` is an explicit non-animated pedestrian test option. It uses the original skin binding and named skeleton joints to bake an upright, grounded static mesh; this does not implement character animation.

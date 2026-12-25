@@ -1,5 +1,12 @@
 # Test results
 
+## 2026-12-25 expanded private world and upright pedestrian
+
+- Original private asset import with optional backup-only streaming IDs: 9,726 model files and 41,863 outdoor placements, including 11,387 lacking independent collision-name corroboration; 65 attempted models failed. 5,155 LOD links retained. These counts are conditional on original backup ID mapping, not proof of full fidelity.
+- Native world harness loaded and walked on real terrain in all four original map regions: Los Santos (12,768), San Fierro (6,302), Las Venturas (9,769), countryside/desert (13,024) placements. Native 20/20 CTests passed with safe plus-sign model-name handling.
+- An original mobile pedestrian was converted using its actual named skeleton and weighted rest pose, with 1,209 triangles and native vertical bounds 0–1.905 m. Three synthetic pose tests passed. Static only, no animated skinning yet.
+- Full original asset content remains private and is not embedded in APKs or committed.
+
 ## 2026-12-25 SA-MP independent network service
 
 - The refreshed x86_64 debug APK installed on the official AOSP software emulator and joined the actual local open.mp server with a private original Los Santos sample (65 placements, 23 models, original pedestrian). The server logged CONNECT but timed out after ten seconds before SPAWN. This is not a passed Android gameplay join. Earlier synthetic-map Android join/spawn proof remains separate.

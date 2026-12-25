@@ -21,7 +21,7 @@ constexpr std::size_t max_document = 16 * 1024 * 1024;
 
 std::string asset_name(const std::string& name) {
     if (name.empty() || name.size() > 20 || name.find_first_not_of(
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-()") != std::string::npos) {
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-()+") != std::string::npos) {
         throw std::runtime_error("Invalid IDE asset name");
     }
     return name;
