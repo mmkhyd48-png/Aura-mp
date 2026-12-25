@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 actual standard vehicle stream and driving
+
+- Official open.mp local server port27781 streamed original models 411 and 400; native world opened the original imported vehicle archive and rendered 54,300 scene triangles. Server seated the player and native game stayed Playing while throttle input ticked; actual server vehicle position changed. However observed server height dropped from 19.5457 to 16.02, so bridge/ground vehicle collision is not yet faithful. Native test only, mobile driving unverified.
+- Optional local server fixture and native harness included as source. No assets or third-party server files bundled.
+
 ## 2026-12-25 original standard vehicle recovery
 
 - Original private vehicle source contained 209 defined vehicle IDs. Initial bulk conversion accepted only 32; remaining vehicles used compressed clump metadata with stale outer lengths. Exact original geometry and atomic tables were located, validated and container lengths corrected. No missing geometry or bindings were synthesized.
