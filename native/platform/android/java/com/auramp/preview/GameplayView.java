@@ -135,7 +135,7 @@ public final class GameplayView extends GLSurfaceView implements AutoCloseable {
     }
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (companion && !hasFocus && !closed) {
+        if (!hasFocus && !closed) {
             moveId=lookId=jumpId=sprintId=crouchId=-1;
             strafe=forward=0; jump=false; game.resetInput(); invalidate();
         }

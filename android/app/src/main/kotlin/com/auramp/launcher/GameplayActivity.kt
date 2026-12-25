@@ -37,6 +37,7 @@ class GameplayActivity : Activity() {
     private var audioTrack: AudioTrack? = null
     private var sfxTrack: AudioTrack? = null
     @Volatile private var audioRunning = false
+    private var audioAssetsLoaded = false
     private var networkHud: TextView? = null
     private var playerHud: TextView? = null
     private var healthBar: ProgressBar? = null
@@ -65,8 +66,8 @@ class GameplayActivity : Activity() {
                         messages.addLast(line)
                     }
                 }
-                // Apply completed 0.3DL resources on the gameplay/render thread.
-                session.installResourceResults(File(cacheDir, "aura-models").absolutePath)
+                // Schedule completed 0.3DL resource installs without blocking UI input.
+                session.requestResourceInstall(File(cacheDir, "aura-models").absolutePath)
                 session.takeSampDialog()?.let { showSampDialog(session, it) }
                 session.takeSampTextDraw()?.let { showSampTextDraw(session, it) }
                 hud.text = (listOf(session.sampStatus()) + messages).joinToString("\n")
@@ -342,7 +343,8 @@ class GameplayActivity : Activity() {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun startRadioAudio(session: GameplayNative, directory: String?) {
-        if (directory == null || !session.loadAudio("$directory/audio") || !session.openRadioTrack(0)) return
+        audioAssetsLoaded = directory != null && session.loadAudio("$directory/audio")
+        if (!audioAssetsLoaded || !session.openRadioTrack(0)) return
         val rate = session.radioRate(); val channels = session.radioChannels()
         if (rate <= 0 || channels !in 1..2) return
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
@@ -362,7 +364,7 @@ class GameplayActivity : Activity() {
 
     /** Streams the shared native mixer (vehicle/environment SFX) to AudioTrack. */
     private fun startSfxAudio(session: GameplayNative) {
-        if (sfxTrack != null) return
+        if (!audioAssetsLoaded || sfxTrack != null) return
         val rate = 22050
         val mask = AudioFormat.CHANNEL_OUT_MONO
         val min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)

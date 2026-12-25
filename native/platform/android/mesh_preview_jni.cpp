@@ -74,11 +74,43 @@ namespace {
 // preview frame, without racing the mutable gameplay session.
 struct Session {
     template<class... Args>
-    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { game.enable_background_samp();game.input().retain_unconsumed_motion(true);refresh_hud(); }
+    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { game.enable_background_samp();game.input().retain_unconsumed_motion(true);refresh_hud();refresh_radar(); }
     void refresh_hud() {
         health.store(game.local_health()); armour.store(game.local_armour());
         money.store(game.local_money()); driving.store(game.driving());
         status.store(game.samp_status());
+    }
+    void refresh_radar() noexcept {
+        try {
+        const auto now=std::chrono::steady_clock::now();
+        if(last_radar.time_since_epoch().count()!=0&&now-last_radar<std::chrono::milliseconds(500))return;
+        last_radar=now;
+        const auto center=game.minimap_center();
+        const auto heading=game.minimap_heading();
+        const auto roads=game.minimap_road_segments();
+        const auto markers=game.minimap_markers();
+        auto wire=std::make_shared<std::vector<jdouble>>(std::initializer_list<jdouble>{
+            heading,static_cast<double>(roads.size()),static_cast<double>(markers.size())});
+        for(const auto& r:roads)wire->insert(wire->end(),{r[0]-center[0],r[1]-center[1],r[2]-center[0],r[3]-center[1]});
+        for(const auto& m:markers)wire->insert(wire->end(),{m.x-center[0],m.y-center[1],static_cast<double>(m.colour),static_cast<double>(m.type)});
+        std::atomic_store(&radar_wire,std::shared_ptr<const std::vector<jdouble>>(std::move(wire)));
+        } catch(...) { /* Retain the previous valid HUD snapshot. */ }
+    }
+    void request_resource_install(std::string directory) {
+        std::lock_guard<std::mutex> guard(resource_install_mutex);
+        resource_install_path=std::move(directory);
+        resource_install_pending=true;
+    }
+    void install_pending_resources() {
+        std::string directory;
+        {
+            std::lock_guard<std::mutex> guard(resource_install_mutex);
+            if(!resource_install_pending)return;
+            directory=resource_install_path;
+            resource_install_pending=false;
+        }
+        try {game.install_resource_results(directory);}
+        catch(const std::exception&){game.diagnostic_event("Android optional resource install failed");}
     }
     ~Session() {
         stopping.store(true);
@@ -105,7 +137,9 @@ struct Session {
                                 game.disconnect_samp();
                             } catch (...) {}
                         }
+                        install_pending_resources();
                         refresh_hud();
+                        refresh_radar();
                     }
                     std::this_thread::sleep_for(std::chrono::milliseconds(16));
                 }
@@ -118,6 +152,11 @@ struct Session {
     }
     aura::GameplaySession game;
     std::mutex mutex;
+    std::shared_ptr<const std::vector<jdouble>> radar_wire;
+    std::chrono::steady_clock::time_point last_radar{};
+    std::mutex resource_install_mutex;
+    std::string resource_install_path;
+    bool resource_install_pending=false;
     std::atomic<bool> stopping{false},driving{false},simulated_on_worker{false};
     std::atomic<int> health{100},armour{0};
     std::atomic<std::uint32_t> money{0};
@@ -198,7 +237,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
         aura::PreviewScene frame;
         {
             auto game=session(handle);
-            if(!game.owner.simulated_on_worker.load())game->tick(elapsed);
+            if(!game.owner.simulated_on_worker.load()){game->tick(elapsed);game.owner.install_pending_resources();game.owner.refresh_radar();}
             game.owner.refresh_hud();
             frame=game->frame();
         }
@@ -233,18 +272,12 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_sta
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_auramp_preview_GameplayNative_minimapSnapshot(JNIEnv* env,jclass,jlong handle) {
     try {
-        auto locked=try_session(handle);
-        if(!locked)return nullptr; // Never hold up the UI waiting for simulation.
-        const auto center=locked->minimap_center();
-        const auto heading=locked->minimap_heading();
-        const auto roads=locked->minimap_road_segments();
-        const auto markers=locked->minimap_markers();
-        locked.lock.unlock();
-        std::vector<jdouble> wire{heading,static_cast<double>(roads.size()),static_cast<double>(markers.size())};
-        for(const auto& r:roads)wire.insert(wire.end(),{r[0]-center[0],r[1]-center[1],r[2]-center[0],r[3]-center[1]});
-        for(const auto& m:markers)wire.insert(wire.end(),{m.x-center[0],m.y-center[1],static_cast<double>(m.colour),static_cast<double>(m.type)});
-        auto result=env->NewDoubleArray(static_cast<jsize>(wire.size()));
-        if(result)env->SetDoubleArrayRegion(result,0,static_cast<jsize>(wire.size()),wire.data());
+        // An immutable snapshot copied by the simulation owner. Even a long
+        // map refresh cannot stall an Android touch/HUD event.
+        auto wire=std::atomic_load(&raw_session(handle).radar_wire);
+        if(!wire)return nullptr;
+        auto result=env->NewDoubleArray(static_cast<jsize>(wire->size()));
+        if(result)env->SetDoubleArrayRegion(result,0,static_cast<jsize>(wire->size()),wire->data());
         return result;
     } catch(const std::exception& e){gameplay_error(env,e);return nullptr;}
 }
@@ -428,10 +461,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconn
     JNIEnv* env, jclass, jlong handle) {
     try { auto locked=session(handle);locked->disconnect_samp();locked.owner.refresh_hud(); } catch (const std::exception& e) { gameplay_error(env, e); }
 }
-extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_installResourceResults(
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_requestResourceInstall(
     JNIEnv* env, jclass, jlong handle, jstring cacheDirectory) {
-    try { return static_cast<jint>(session(handle)->install_resource_results(asset_path(env, cacheDirectory))); }
-    catch (const std::exception& e) { gameplay_error(env, e); return 0; }
+    try {
+        // The Flutter/Android UI periodically requests this. Copy only a short
+        // path here; verified assets are decoded by the simulation/render
+        // owner and never while blocking the input/UI event thread.
+        raw_session(handle).request_resource_install(asset_path(env,cacheDirectory));
+    }
+    catch (const std::exception& e) { gameplay_error(env, e); }
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioRate(JNIEnv*, jclass, jlong handle) {

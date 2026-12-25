@@ -851,7 +851,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     builder: (dialog) => AlertDialog(
       title: const Text('Help'),
       content: const Text(
-        'Set your nickname, add a server or choose one from the list, then tap Connect. Aura opens SA-MP gameplay with your imported GTA San Andreas files. MTA supports live queries and authenticated server data where the operator has installed aura_link. MTA gameplay is unavailable. Import your game files from Files & Mods.',
+        'Set your nickname, add a server or choose one from the list, then tap Connect. Aura opens SA-MP gameplay with your imported GTA San Andreas files. MTA supports live queries and an opt-in companion world where the server operator has installed the Aura resource. Ordinary MTA client admission is not supported. Import your game files from Files & Mods.',
       ),
       actions: [
         TextButton(
