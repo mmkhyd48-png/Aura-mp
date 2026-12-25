@@ -96,6 +96,8 @@ public final class CompanionViewFactory extends PlatformViewFactory {
             Map<String,Object> reply = new HashMap<>();
             if (game == null) { reply.put("ready", false); result.success(reply); return; }
             try {
+                int sequenceValue=-1, localIdValue=0;
+                double[] rows=null;
                 if (call.arguments != null) {
                     if (!(call.arguments instanceof Map)) throw new IllegalArgumentException("Invalid snapshot");
                     Map<?,?> data = (Map<?,?>) call.arguments;
@@ -105,17 +107,17 @@ public final class CompanionViewFactory extends PlatformViewFactory {
                     List<?> entries = (List<?>) actors;
                     if (entries.size() < 6 || entries.size() > 96 || entries.size() % 6 != 0)
                         throw new IllegalArgumentException("Invalid roster");
-                    double[] rows = new double[entries.size()];
+                    rows = new double[entries.size()];
                     for (int i = 0; i < rows.length; i++) {
                         Object value = entries.get(i);
                         if (!(value instanceof Number)) throw new IllegalArgumentException("Invalid actor field");
                         rows[i] = ((Number) value).doubleValue();
                     }
-                    if (!game.applyCompanion((Integer)sequence,(Integer)localId,rows))
-                        throw new IllegalArgumentException("Snapshot rejected");
+                    sequenceValue=(Integer)sequence;localIdValue=(Integer)localId;
                 }
-                double[] direction = game.companionDirection();
-                if (direction == null || direction.length != 2) throw new IllegalStateException("Missing input");
+                double[] direction=game.exchangeCompanion(sequenceValue,localIdValue,rows);
+                if(direction==null){reply.put("ready",false);result.success(reply);return;}
+                if (direction.length != 2) throw new IllegalStateException("Missing input");
                 reply.put("ready",true);
                 reply.put("direction",Arrays.asList(direction[0],direction[1]));
                 result.success(reply);

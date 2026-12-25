@@ -367,6 +367,31 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_app
         return snapshot && session(handle)->apply_mta_companion(*snapshot) ? JNI_TRUE : JNI_FALSE;
     } catch (const std::exception& e) { gameplay_error(env,e); return JNI_FALSE; }
 }
+// MethodChannel exchanges run on Android UI. The render/simulation owner
+// may be decoding many original assets. A busy frame is not a rejected
+// snapshot and must never block the UI or make the companion close.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_auramp_preview_GameplayNative_nativeExchangeCompanion(
+    JNIEnv* env,jclass,jlong handle,jint sequence,jint localId,jdoubleArray actors) {
+    try {
+        std::optional<aura::MtaCompanionSnapshot> snapshot;
+        if(actors){
+            const auto count=env->GetArrayLength(actors);
+            if(count<6||count>96||count%6!=0)throw std::invalid_argument("Invalid companion roster");
+            std::array<double,96> rows{};
+            env->GetDoubleArrayRegion(actors,0,count,rows.data());
+            if(env->ExceptionCheck())return nullptr;
+            snapshot=aura::decode_mta_companion_snapshot(sequence,localId,rows.data(),static_cast<std::size_t>(count));
+            if(!snapshot)throw std::invalid_argument("Invalid companion snapshot");
+        }else if(sequence!=-1||localId!=0)throw std::invalid_argument("Invalid empty companion exchange");
+        auto locked=try_session(handle);
+        if(!locked)return nullptr; // transient busy; Java sends ready=false
+        if(snapshot&&!locked->apply_mta_companion(*snapshot))throw std::invalid_argument("Companion snapshot rejected");
+        const auto direction=locked->mta_companion_direction();
+        auto result=env->NewDoubleArray(2);
+        if(result)env->SetDoubleArrayRegion(result,0,2,direction.data());
+        return result;
+    }catch(const std::exception& e){gameplay_error(env,e);return nullptr;}
+}
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_auramp_preview_GameplayNative_companionDirection(
     JNIEnv* env, jclass, jlong handle) {
     try {

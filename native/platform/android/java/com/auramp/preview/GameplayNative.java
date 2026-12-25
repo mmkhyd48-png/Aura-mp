@@ -115,6 +115,11 @@ public final class GameplayNative implements AutoCloseable {
         return call(h -> applyCompanion(h, sequence, localId, actors));
     }
     public double[] companionDirection() { return call(h -> companionDirection(h)); }
+    /** Atomic snapshot+input transaction, null while simulation is busy. */
+    public double[] exchangeCompanion(int sequence,int localId,double[] actors) {
+        return call(h -> nativeExchangeCompanion(h,sequence,localId,actors));
+    }
+    private static native double[] nativeExchangeCompanion(long handle,int sequence,int localId,double[] actors);
     private static native boolean startCompanion(long handle);
     private static native boolean applyCompanion(long handle, int sequence, int localId, double[] actors);
     private static native double[] companionDirection(long handle);

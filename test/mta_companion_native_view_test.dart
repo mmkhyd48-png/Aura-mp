@@ -84,6 +84,23 @@ void main() {
     },
   );
 
+  test('busy native exchange keeps last accepted sequence and stays usable', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (calls.length == 2 || calls.length == 3) return {'ready': false};
+      return {'ready': true, 'direction': [0.0, 1.0]};
+    });
+    final controller = MtaCompanionViewController(42, channel: channel);
+    expect(await controller.exchange(snapshot(10)), (x: 0.0, y: 1.0));
+    expect(await controller.exchange(snapshot(11)), isNull);
+    expect(await controller.exchange(snapshot(12)), isNull);
+    expect(await controller.exchange(snapshot(13)), (x: 0.0, y: 1.0));
+    expect(await controller.exchange(snapshot(13)), (x: 0.0, y: 1.0));
+    expect(calls.take(4).map((c) => (c.arguments as Map)['sequence']), [0, 1, 2, 3]);
+    expect(calls.last.arguments, isNull);
+  });
+
   test('rejects malformed native input and concurrent exchanges', () async {
     messenger.setMockMethodCallHandler(
       channel,
