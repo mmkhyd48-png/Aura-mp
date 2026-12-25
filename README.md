@@ -77,4 +77,8 @@ bank and explicit idle, walk, sprint clip names to write the original animation
 bank plus a `.locomotion` sidecar. The runtime grounds the original idle pose
 and anchors horizontal root movement to the gameplay controller. The actual
 tested bank is an alternate muscle locomotion set, not the missing base ped
-bank. Do not distribute original conversions.
+bank. For the discovered game-directory multiplayer entry, place the private
+converted files under `character/male01.dff`, `character/male01.txd`,
+`character/locomotion.ifp`, and `character/locomotion.ifp.locomotion`.
+Absent or invalid optional animated packs fall back to the static IMG
+character. Do not distribute original conversions.

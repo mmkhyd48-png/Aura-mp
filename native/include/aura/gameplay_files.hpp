@@ -112,6 +112,30 @@ public:
         if (world_) { world_->set_environment_state(time, weather); world_->set_lighting(environment_.lighting()); }
     }
 
+    // A private import may optionally provide a prepared, original animated
+    // character. Restrict discovery to fixed names under the selected game
+    // directory; malformed or absent optional packs fall back to IMG visuals.
+    bool load_default_animated_character(const std::string& directory) {
+        try {
+            namespace fs=std::filesystem;
+            const auto root=fs::canonical(directory);
+            const auto folder=root/"character";
+            const auto safe=[&](const char* name)->std::string {
+                const auto path=fs::canonical(folder/name);
+                const auto relative=path.lexically_relative(root);
+                if(relative.empty()||*relative.begin()==".."||!fs::is_regular_file(path))
+                    throw std::runtime_error("Invalid optional character asset path");
+                return path.string();
+            };
+            const auto dff=safe("male01.dff"),txd=safe("male01.txd"),ifp=safe("locomotion.ifp");
+            const auto mapping=safe("locomotion.ifp.locomotion");
+            if(mapping!=ifp+".locomotion")
+                throw std::runtime_error("Animation mapping is not adjacent to bank");
+            load_animated_dff(dff,txd,ifp,{});
+            return true;
+        } catch(const std::exception&) { return false; }
+    }
+
     void load_default_character() {
         // Optional stock pedestrian from the player's own IMG. A map-only
         // installation can still run without a character mesh.
