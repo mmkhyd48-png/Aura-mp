@@ -43,6 +43,7 @@ for p in sorted(backup.rglob('*')):
   except (ValueError,IndexError):continue
 defs={k:next(iter(v)) for k,v in defs.items() if len(v)==1}
 from mobile_texture_records import load_texture_index, read_base_pixels
+from mobile_vehicle_container import repair_world_container
 tex, texture_stats=load_texture_index(t)
 texture_source={name:t for name in tex}
 shared_added=0
@@ -153,7 +154,7 @@ picked=[(n,i,row,model,ns) for n,i,row,(model,ns) in matches if model in wanted]
 if not picked: raise RuntimeError("no verified, raw-texture-compatible placements")
 out.mkdir(parents=True,exist_ok=True)
 def chunk(t,p):return struct.pack('<III',t,len(p),0x1803ffff)+p
-files={}; actual=[]; failures={}; attempted=set()
+files={}; actual=[]; failures={}; attempted=set(); repaired=set()
 def conversion_timeout(signum, frame):
  raise TimeoutError("model decoder exceeded time limit")
 if hasattr(signal,'SIGALRM'):signal.signal(signal.SIGALRM,conversion_timeout)
@@ -167,11 +168,22 @@ with ExitStack() as stack:
   try:
     if hasattr(signal,'alarm'):signal.alarm(3)
     o,s,a=entries[model+'.dff'];f.seek(o*2048);raw=f.read((a or s)*2048);_,l,_=struct.unpack_from('<III',raw)
-    obj=dff();obj.load_memory(raw[:l+12])
+    declared=struct.unpack_from('<I',raw,24)[0]
+    obj=dff()
+    try:obj.load_memory(raw[:l+12])
+    except Exception:obj=dff()
+    # Some original mobile world containers have expanded geometry but stale
+    # outer lengths. Prefer the verified complete original atomic table.
+    if len(obj.clumps)!=1 or len(obj.clumps[0].atomic_list)!=declared:
+     try:
+      replacement=dff();replacement.load_memory(repair_world_container(raw))
+      if len(replacement.clumps)!=1 or len(replacement.clumps[0].atomic_list)!=declared:
+       raise ValueError("incomplete repaired world atomics")
+      obj=replacement;repaired.add(model)
+     except Exception:pass
     if len(obj.clumps)!=1:raise ValueError("unsupported clump count")
     c=obj.clumps[0]
     if not c.geometry_list or not c.frame_list:raise ValueError("missing geometry or frames")
-    declared=struct.unpack_from('<I',raw,24)[0]
     # Some converted mobile files omit the atomic after the native geometry.
     # A single root mesh with explicitly named Omni light helpers has an
     # unambiguous static binding. Never infer multi-mesh atomic links.
@@ -256,6 +268,6 @@ if args.include_environment:
   for name in ("timecyc.dat","water.dat"):
    (out/name).unlink(missing_ok=True)
    if name in environment_files:environment_files.remove(name)
-summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats),'shared_only_texture_names':shared_added}
+summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'repaired_original_containers':len(repaired-set(failures)),'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats),'shared_only_texture_names':shared_added}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

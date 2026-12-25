@@ -285,12 +285,36 @@ public:
         controller_ = next;
     }
 
+    // The authorized companion's local pose is exact. Select a visual
+    // locomotion clip from observed server displacement, never from input.
+    void set_companion_pose(std::array<double,3> position,double heading,bool initial) {
+        const auto previous=controller_.walker().feet;
+        const double distance=std::hypot(position[0]-previous[0],position[1]-previous[1]);
+        const auto state=(!initial&&distance>0.02&&distance<3.0)?Locomotion::walk:Locomotion::idle;
+        if (!companion_locomotion_ || *companion_locomotion_!=state) {
+            animation_time_=0;transition_from_.reset();
+        }
+        ensure_collision(position);
+        controller_=GameplayController({position,0,true},heading);
+        companion_locomotion_=state;companion_pose_age_=0;
+    }
+    void clear_companion_pose() noexcept {
+        companion_locomotion_.reset();companion_pose_age_=0;animation_time_=0;transition_from_.reset();
+    }
+    Locomotion visual_locomotion() const noexcept {
+        return companion_locomotion_.value_or(controller_.locomotion());
+    }
     // Resource companion positions are authoritative and must not be moved by
     // the local walker, collision/vehicle simulation or extrapolation.
     void advance_companion_view(double seconds) {
         if (!std::isfinite(seconds) || seconds <= 0) return;
-        advance_remote_players(std::min(seconds, 0.1), false);
-        animation_time_ += std::min(seconds, 0.1);
+        const double step=std::min(seconds,0.1);
+        advance_remote_players(step,false);
+        companion_pose_age_+=step;
+        if(companion_locomotion_&&*companion_locomotion_!=Locomotion::idle&&companion_pose_age_>0.5) {
+            companion_locomotion_=Locomotion::idle;animation_time_=0;
+        }
+        animation_time_ += step;
         refresh(controller_);
     }
 
@@ -598,7 +622,7 @@ public:
             if (local_animation) {
                 const auto t=vehicles_.transition_time();
                 const auto locomotion_pose=[&]{
-                    return local_stock ? local_animation->sample_state(controller_.locomotion(),animation_time_) : animated_mesh();
+                    return local_stock ? local_animation->sample_state(visual_locomotion(),animation_time_) : animated_mesh();
                 };
                 if (id && vehicles_.transition()==VehiclePool::Transition::seated)
                     pose=local_animation->sample_action(driving()?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,t);
@@ -783,7 +807,7 @@ private:
         return height;
     }
     rw::Mesh animated_mesh() const {
-        auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);
+        auto mesh=animated_->sample_state(visual_locomotion(),animation_time_);
         if(transition_from_)return AnimatedCharacter::blend(*transition_from_,std::move(mesh),animation_time_/transition_duration_);
         return mesh;
     }
@@ -850,6 +874,8 @@ private:
     GraphicsSettings graphics_{};
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
+    std::optional<Locomotion> companion_locomotion_;
+    double companion_pose_age_=0;
     double animation_time_=0;
     double transition_duration_=0.14;
     std::optional<rw::Mesh> transition_from_;

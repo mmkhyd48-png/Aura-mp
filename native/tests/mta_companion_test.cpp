@@ -33,17 +33,20 @@ static void roster() {
     const auto direction=companion.direction();
     check(std::abs(std::hypot(direction[0], direction[1])-1)<1e-12, "normalized direction");
     check(world.walker().feet==local.position && !world.driving(), "client moved authoritative actor");
+    check(world.visual_locomotion()==Locomotion::idle,"input incorrectly changed authoritative pose");
     auto changed=initial;
     changed.sequence=1;
     changed.actors[0].position[0]+=1;
     changed.actors[1].position[0]+=2;
     check(companion.accept(changed), "next snapshot");
     check(world.walker().feet==changed.actors[0].position, "authoritative movement not applied");
+    check(world.visual_locomotion()==Locomotion::walk && world.remote_player_state(2)->locomotion()==Locomotion::walk,"server motion did not select walking pose");
     companion.update({},0.04);
     auto markers=world.minimap_markers(local.position,180);
     check(markers.size()==1 && markers[0].x>1603 && markers[0].x<1605, "remote interpolation");
     for (int i=0;i<30;++i) companion.update({},0.1);
     check(world.minimap_markers(local.position,180)[0].x<=1605.00001, "remote extrapolated beyond server pose");
+    check(world.visual_locomotion()==Locomotion::idle && world.remote_player_state(2)->locomotion()==Locomotion::idle,"stale pose kept walking");
     auto bad=changed;
     bad.sequence=2;
     bad.actors[0].position[0]=std::numeric_limits<double>::quiet_NaN();
@@ -131,8 +134,9 @@ static void live_roster(const char* path) {
         check(world.local_player_id()==local && world.virtual_world()==65001, "actual local identity");
         companion.update({},0.05);
         if (i==0) initial_x=world.walker().feet[0];
-        else check(world.walker().feet[0]>initial_x && world.minimap_markers(world.walker().feet,180).size()==1,
-                   "actual server movement or remote roster not rendered");
+        else check(world.walker().feet[0]>initial_x && world.minimap_markers(world.walker().feet,180).size()==1 &&
+                   world.visual_locomotion()==Locomotion::walk,
+                   "actual server movement, walking pose or remote roster not rendered");
     }
     std::string extra;check(!(input>>extra), "unexpected live fixture data");
     std::cout<<"PASS: real MTA resource snapshots accepted by native companion platform decoder and world adapter.\n";

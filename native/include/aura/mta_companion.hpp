@@ -86,13 +86,22 @@ public:
         }
         // The server supplies the exact pose. Do not integrate client-side
         // velocity or invent a collision correction.
-        world_.teleport_local(local->position, false);
-        world_.set_local_facing(radians(local->yaw_degrees));
+        world_.set_companion_pose(local->position,radians(local->yaw_degrees),!sequence_);
         for (auto id : owned_) if (!visible.count(id)) world_.remove_remote_player(id);
         for (const auto& actor : snapshot.actors)
-            if (visible.count(actor.id))
+            if (visible.count(actor.id)) {
+                const auto previous=world_.remote_player_state(actor.id);
                 world_.apply_remote_player(actor.id, actor.position,
                     static_cast<float>(radians(actor.yaw_degrees)), actor.model);
+                // This velocity only selects an observed visual walk/idle;
+                // the companion path never extrapolates physical positions.
+                std::array<double,3> visual_velocity{};
+                if(previous) {
+                    const auto dx=actor.position[0]-previous->target[0],dy=actor.position[1]-previous->target[1];
+                    if(std::hypot(dx,dy)<3.0) visual_velocity={dx*4,dy*4,0};
+                }
+                world_.set_remote_motion(actor.id,visual_velocity,false);
+            }
         owned_.swap(visible);
         sequence_ = snapshot.sequence;
         return true;
@@ -118,6 +127,7 @@ public:
         if (sequence_) {
             for (auto id : owned_) world_.remove_remote_player(id);
             world_.reset_local_occupancy();
+            world_.clear_companion_pose();
             world_.set_local_player_id(0);
             world_.set_local_skin(0);
             world_.set_virtual_world(0);

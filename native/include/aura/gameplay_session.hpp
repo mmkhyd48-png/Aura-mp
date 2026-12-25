@@ -24,8 +24,8 @@ class GameplaySession {
 public:
     ~GameplaySession() { cancel_resource_downloads(); }
     GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior,
-                    bool multiplayer = false)
-        : files_(discover_game_assets(game_dir), spawn, interior, {}, !multiplayer),
+                    bool multiplayer = false, GameplayWorldLimits limits = {})
+        : files_(discover_game_assets(game_dir), spawn, interior, limits, !multiplayer),
           multiplayer_(multiplayer), game_directory_(game_dir) { diagnostics_.add("engine initialized"); diagnostics_.add("game resources discovered");
         // Discovered packs use the same prepared original character for
         // offline gameplay, SA-MP and opt-in MTA companion views.

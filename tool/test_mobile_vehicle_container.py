@@ -1,7 +1,7 @@
 """Synthetic stale-length metadata test; no original vehicle data bundled."""
 import struct
 import unittest
-from mobile_vehicle_container import repair_vehicle_container
+from mobile_vehicle_container import repair_vehicle_container,repair_world_container
 VERSION=0x1803ffff
 def chunk(kind,body,extra=0):return struct.pack("<III",kind,len(body)+extra,VERSION)+body
 def fixture():
@@ -17,6 +17,17 @@ class RepairTest(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I",out,40)[0],80)
         self.assertEqual(struct.unpack_from("<I",out,68)[0],52)
         self.assertEqual(out[-16:],data[-16:])
+    def test_expanded_world_lengths_only(self):
+        data=bytearray(fixture())
+        struct.pack_into("<I",data,68,48)
+        with self.assertRaises(ValueError):repair_vehicle_container(bytes(data))
+        out=repair_world_container(bytes(data))
+        self.assertEqual(struct.unpack_from("<I",out,68)[0],52)
+        self.assertEqual(out[-16:],data[-16:])
+    def test_implausible_world_growth_rejected(self):
+        data=bytearray(fixture())
+        struct.pack_into("<I",data,68,1)
+        with self.assertRaises(ValueError):repair_world_container(bytes(data))
     def test_missing_atomic_rejected(self):
         with self.assertRaises(ValueError):repair_vehicle_container(fixture()[:-8])
     def test_invalid_atomic_count_rejected(self):

@@ -1,11 +1,19 @@
-"""Repair stale outer chunk lengths in compressed mobile vehicle clumps.
+"""Repair stale outer chunk lengths in original mobile clumps.
 
 Only complete, uniquely bounded original geometry and atomic chunks qualify.
 No geometry, texture, frame, or atomic binding is synthesized.
+Vehicles use the existing shrink-only rule; known world model containers may
+have expanded payloads while retaining the shorter original outer lengths.
 """
 import struct
 
 def repair_vehicle_container(raw):
+    return _repair_container(raw,False)
+
+def repair_world_container(raw):
+    return _repair_container(raw,True)
+
+def _repair_container(raw,allow_expansion):
     if len(raw)<28 or raw[:4]!=b"\x10\0\0\0":raise ValueError("invalid vehicle clump")
     version=raw[8:12]
     def scan(typ,struct_size):
@@ -29,7 +37,9 @@ def repair_vehicle_container(raw):
     out=bytearray(raw)
     for pos,end in zip(geos,geos[1:]+atoms[:1]):
         actual=end-pos-12;old=struct.unpack_from("<I",raw,pos+4)[0]
-        if not 40<=actual<=old:raise ValueError("invalid original geometry boundary")
+        if (old<40 or actual<40 or actual>64*1024*1024 or
+            (actual>old and (not allow_expansion or actual>old*8))):
+            raise ValueError("invalid original geometry boundary")
         struct.pack_into("<I",out,pos+4,actual)
     for i,at in enumerate(atoms):
         if at+40>len(raw):raise ValueError("truncated original atomic")
