@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 server-authoritative vehicle reposition
+
+- Explicit SA-MP SetVehiclePos now immediately updates the streamed vehicle including the local driver, resets stale physics and leaves periodic remote sync smoothing separate. SetVehicleZAngle converts server degrees to radians and resets stale vehicle physics.
+- Synthetic gameplay tests verify authoritative position/rotation while driving. Real local open.mp original Infernus/Landstalker fixture issued server teleport and angle followed by observed client driving movement (AURA_CAR MOVE_AFTER_TELEPORT, Z 19.88); connection remained Playing. This is native acceptance, not physical mobile or complete vehicle physics. 20/20 CTests passed.
+
 ## 2026-12-25 original wheel dummies and vehicle road-height fix
 
 - Native DFF decoder preserves original frame names. Vehicle streaming uses actual original four-wheel dummy world transforms and supplied vehicles.ide wheel scales where available; intact atomics are selected when exact matching damage variants exist (original damaged geometry remains imported).

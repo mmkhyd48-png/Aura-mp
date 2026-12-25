@@ -114,6 +114,10 @@ int main() {
     world.spawn_vehicle(91,VehicleState{{0,0,2}},{},{},true);
     world.set_driver_vehicle(91);
     check(world.checkpoint_transition(true)==false && world.checkpoint_at_player());
+    check(world.set_network_vehicle_position(91,{10,20,3}));
+    check(world.vehicle(91).position==std::array<double,3>{10,20,3});
+    check(world.set_network_vehicle_angle(91,1.2));
+    check(near(world.vehicle(91).yaw,1.2));
     world.remove_network_vehicle(91);
     check(world.checkpoint_transition(true)==true);
     world.clear_checkpoint(true);

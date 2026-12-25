@@ -360,6 +360,18 @@ public:
         if (found != vehicle_models_.end() && found->second.network)
             vehicles_.set_remote_pose(id, position, heading);
     }
+    // Explicit server SetVehiclePos is authoritative, including for our
+    // locally driven car. Remote periodic sync still uses interpolation.
+    bool set_network_vehicle_position(VehiclePool::Id id,std::array<double,3> position) {
+        const auto model=vehicle_models_.find(id);
+        auto it=vehicles_.vehicles_mutable().find(id);
+        if(model==vehicle_models_.end()||!model->second.network||it==vehicles_.vehicles_mutable().end()||
+           !std::all_of(position.begin(),position.end(),[](double v){return std::isfinite(v);}))return false;
+        auto& v=it->second;
+        v.position=v.target_position=position;v.target_age=0;v.speed=0;
+        v.open_sa_physics.reset();
+        return true;
+    }
     bool update_network_vehicle_visuals(VehiclePool::Id id, const VehicleState& state) {
         auto found = vehicles_.vehicles_mutable().find(id);
         if (found == vehicles_.vehicles_mutable().end()) return false;
@@ -372,7 +384,7 @@ public:
         current.tyre_damage = state.tyre_damage; current.siren = state.siren;
         return true;
     }
-    bool set_network_vehicle_angle(VehiclePool::Id id, double angle) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()||!std::isfinite(angle)) return false; it->second.yaw=angle; it->second.target_yaw=angle; return true; }
+    bool set_network_vehicle_angle(VehiclePool::Id id, double angle) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()||!std::isfinite(angle)) return false; it->second.yaw=std::remainder(angle,6.283185307179586); it->second.target_yaw=it->second.yaw; it->second.open_sa_physics.reset(); return true; }
     bool set_network_vehicle_velocity(VehiclePool::Id id, std::array<double,3> velocity) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()) return false; it->second.speed=std::hypot(velocity[0],velocity[1]); return true; }
     bool set_network_vehicle_damage(VehiclePool::Id id, std::uint32_t door, std::uint32_t panel, std::uint8_t lights, std::uint8_t tyres) noexcept { auto it=vehicles_.vehicles_mutable().find(id); if(it==vehicles_.vehicles_mutable().end()) return false; it->second.door_damage=door; it->second.panel_damage=panel; it->second.light_damage=lights; it->second.tyre_damage=tyres; return true; }
     std::optional<VehiclePool::Id> driver_vehicle() const { return vehicles_.driver(); }
