@@ -719,9 +719,13 @@ public:
                 ++installed;
             } catch (const std::filesystem::filesystem_error&) { }
         }
-        for (const auto& [model,type] : activated_models_) {
-            if (type == 1) (void)load_cached_character(model, cache_dir);
-            else (void)load_cached_object_model(model, cache_dir);
+        for(auto it=activated_models_.begin();it!=activated_models_.end();) {
+            const auto model=it->first;const auto type=it->second;
+            if(model_file_mask_[model]!=3u) {++it;continue;}
+            if(type==1) (void)load_cached_character(model,cache_dir);
+            else (void)load_cached_object_model(model,cache_dir);
+            // A completed pair is attempted once, not re-decoded every HUD poll.
+            it=activated_models_.erase(it);
         }
         return installed;
     }
@@ -740,6 +744,7 @@ public:
             const auto dff = cached_character_path(model_id, cache_dir, ".dff");
             const auto txd = cached_character_path(model_id, cache_dir, ".txd");
             if (!std::filesystem::is_regular_file(dff) || !std::filesystem::is_regular_file(txd)) return false;
+            if(model_id>0) return files_.load_custom_character(static_cast<std::uint32_t>(model_id),dff.string(),txd.string());
             files_.load_character(dff.string(), txd.string());
             return true;
         } catch (const std::runtime_error&) { return false; }
@@ -769,6 +774,7 @@ private:
         pending_model_request_.reset();
         model_resources_.clear();
         activated_models_.clear();
+        files_.world().clear_custom_characters();
         model_file_mask_.clear();
         next_foot_sync_ = {};
         local_health_ = 100;

@@ -168,6 +168,21 @@ int main() {
     check(actual_vertices.size() == expected_vertices.size());
     for (std::size_t i = 0; i < actual_vertices.size(); ++i)
         check(std::abs(actual_vertices[i] - expected_vertices[i]) < 1e-6);
+    // Two custom IDs retain their own geometry and never replace the default.
+    auto custom_a=triangle,custom_b=triangle;
+    custom_a.vertices[1].position[1]=1.5f;
+    custom_b.vertices[2].position[2]=1.5f;
+    check(world.set_custom_character(30001,custom_a,{}));
+    check(world.set_custom_character(30002,custom_b,{}));
+    const auto custom_frame=world.frame();
+    check(custom_frame.batches[0].vertices==frame.batches[0].vertices);
+    check(custom_frame.batches[1].vertices!=frame.batches[1].vertices);
+    check(custom_frame.batches[2].vertices!=frame.batches[2].vertices);
+    world.set_local_skin(7,30002);
+    check(world.frame().batches[0].vertices!=frame.batches[0].vertices);
+    world.set_local_skin(7,0);
+    world.clear_custom_characters();
+    check(world.frame().batches[1].vertices==frame.batches[1].vertices);
     world.set_remote_motion(7,{3,0,0},false);
     check(world.remote_player_state(7)->locomotion()==Locomotion::walk);
     world.set_remote_motion(7,{6,0,0},true);

@@ -470,6 +470,26 @@ public:
         animated_=std::move(character); character_.reset();
         character_textures_=std::move(textures); animation_time_=0;
     }
+    struct CustomCharacter { rw::Mesh mesh; std::vector<rw::Texture> textures; std::size_t bytes=0; };
+    bool set_custom_character(std::uint32_t id,rw::Mesh mesh,std::vector<rw::Texture> textures) {
+        if(!id || id>1000000 || (!custom_characters_.count(id)&&custom_characters_.size()>=24))return false;
+        std::size_t bytes=mesh.vertices.size()*sizeof(rw::Vertex)+mesh.triangles.size()*sizeof(rw::Triangle);
+        for(const auto& texture:textures) {
+            if(texture.rgba.size()>16*1024*1024 || bytes>16*1024*1024-texture.rgba.size())return false;
+            bytes+=texture.rgba.size();
+        }
+        const auto old=custom_characters_.find(id);
+        const std::size_t retained=custom_character_bytes_-(old==custom_characters_.end()?0:old->second.bytes);
+        if(bytes>16*1024*1024 || retained>48*1024*1024-bytes)return false;
+        (void)pedestrian_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
+        custom_characters_.insert_or_assign(id,CustomCharacter{std::move(mesh),std::move(textures),bytes});
+        custom_character_bytes_=retained+bytes;return true;
+    }
+    const CustomCharacter* custom_character(std::uint32_t id) const noexcept {
+        const auto it=custom_characters_.find(id);
+        return it==custom_characters_.end()?nullptr:&it->second;
+    }
+    void clear_custom_characters() noexcept { custom_characters_.clear();custom_character_bytes_=0; }
     struct StockCharacter { AnimatedCharacter character; std::vector<rw::Texture> textures; };
     bool has_stock_character(std::uint32_t id) const noexcept { return stock_characters_.count(id)!=0; }
     std::size_t stock_character_count() const noexcept { return stock_characters_.size(); }
@@ -608,7 +628,8 @@ public:
             }
         }
         const auto* local_stock=stock_character(local_skin_,local_custom_skin_);
-        if (animated_ || character_ || local_stock) {
+        const auto* local_custom=custom_character(local_custom_skin_);
+        if (animated_ || character_ || local_stock || local_custom) {
             auto position=controller_.walker().feet;
             double yaw=controller_.heading();
             const auto id=driving()?driver_vehicle():passenger_vehicle();
@@ -618,7 +639,7 @@ public:
                 yaw=v.yaw;
             }
             std::optional<rw::Mesh> pose;
-            const auto* local_animation=local_stock?&local_stock->character:(animated_?&*animated_:nullptr);
+            const auto* local_animation=local_custom?nullptr:(local_stock?&local_stock->character:(animated_?&*animated_:nullptr));
             if (local_animation) {
                 const auto t=vehicles_.transition_time();
                 const auto locomotion_pose=[&]{
@@ -630,8 +651,9 @@ public:
                     pose=local_animation->vehicle_pose(driving() || vehicles_.exiting_driver(),bool(id),t,locomotion_pose());
                 else pose=locomotion_pose();
             }
-            append_character_preview(result,pedestrian_preview(pose?*pose:*character_,
-                local_stock?local_stock->textures:character_textures_,position,yaw,camera));
+            const auto& mesh=local_custom?local_custom->mesh:(pose?*pose:*character_);
+            append_character_preview(result,pedestrian_preview(mesh,
+                local_custom?local_custom->textures:(local_stock?local_stock->textures:character_textures_),position,yaw,camera));
         }
         std::map<std::pair<std::uint32_t,Locomotion>, rw::Mesh> remote_poses;
         for(const auto& remote : remote_players_) {
@@ -647,9 +669,10 @@ public:
                 yaw = it->second.yaw;
             }
             if(std::hypot(position[0]-camera.eye[0],position[1]-camera.eye[1])>limits_.radius) continue;
-            const rw::Mesh* mesh = character_ ? &*character_ : nullptr;
+            const auto* custom=custom_character(remote.custom_skin);
+            const rw::Mesh* mesh = custom?&custom->mesh:(character_?&*character_:nullptr);
             const auto* stock=stock_character(remote.skin,remote.custom_skin);
-            const auto* animation=stock?&stock->character:(animated_?&*animated_:nullptr);
+            const auto* animation=custom?nullptr:(stock?&stock->character:(animated_?&*animated_:nullptr));
             if (animation && remote.vehicle) {
                 const bool driver=remote.passenger_seat==0;
                 if (remote.pose_time<0.25)
@@ -668,7 +691,7 @@ public:
                 mesh = &remote_poses.at(key);
             }
             if (mesh) append_character_preview(result, pedestrian_preview(
-                *mesh, stock?stock->textures:character_textures_, position, yaw, camera));
+                *mesh, custom?custom->textures:(stock?stock->textures:character_textures_), position, yaw, camera));
         }
         // Ambient pedestrians use the same skinned character path as remote
         // players.  This keeps population rendering license-safe and ensures
@@ -881,6 +904,8 @@ private:
     std::optional<rw::Mesh> transition_from_;
     std::vector<rw::Texture> character_textures_;
     std::map<std::uint32_t,StockCharacter> stock_characters_;
+    std::map<std::uint32_t,CustomCharacter> custom_characters_;
+    std::size_t custom_character_bytes_=0;
     std::vector<RemotePlayer> remote_players_;
     std::optional<PathData> paths_;
     std::optional<PopCycle> population_;

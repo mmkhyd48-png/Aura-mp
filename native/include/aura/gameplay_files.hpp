@@ -124,6 +124,12 @@ public:
         install_character(rw::read_dff_scene({geometry.data(), geometry.size()}),
                           rw::read_txd({dictionary.data(), dictionary.size()}));
     }
+    bool load_custom_character(std::uint32_t id,const std::string& dff,const std::string& txd) {
+        const auto geometry=read(dff,16*1024*1024);
+        const auto dictionary=read(txd,32*1024*1024);
+        return world_->set_custom_character(id,static_character_mesh(rw::read_dff_scene({geometry.data(),geometry.size()})),
+            rw::read_txd({dictionary.data(),dictionary.size()}));
+    }
     void set_environment_state(std::uint8_t time, std::uint8_t weather) {
         environment_.set_time(static_cast<float>(time), weather);
         if (world_) { world_->set_environment_state(time, weather); world_->set_lighting(environment_.lighting()); }
@@ -480,6 +486,9 @@ private:
     }
 
     void install_character(rw::Scene scene, std::vector<rw::Texture> textures) {
+        world_->set_character(static_character_mesh(std::move(scene)),std::move(textures));
+    }
+    static rw::Mesh static_character_mesh(rw::Scene scene) {
         if (scene.atomics.size() != 1) throw std::runtime_error("Character requires one renderable atomic");
         const auto atomic = scene.atomics.front();
         auto mesh = std::move(scene.meshes.at(atomic.mesh));
@@ -493,7 +502,7 @@ private:
                 vertex.position[axis] = static_cast<float>(p[axis]);
             }
         }
-        world_->set_character(std::move(mesh), std::move(textures));
+        return mesh;
     }
 
     static std::vector<std::uint8_t> read(const std::string& path,std::size_t cap) {
