@@ -333,8 +333,23 @@ public:
             world_->set_network_object_model(model,std::move(mesh),std::move(textures)); return true;
         } catch (const std::runtime_error&) { return false; }
     }
-    void stream_vehicle(VehiclePool::Id id, int model, VehicleState state) {
+    // A locally imported car can be spawned without a server. Unlike network
+    // streaming, never create a placeholder when the original model is absent.
+    bool spawn_local_original_vehicle(VehiclePool::Id id, int model) {
+        try {
+            if (world_->has_vehicle(id)) return false;
+            auto state=world_->nearby_vehicle_spawn();
+            if (const auto* def=vehicle_definitions_.FindVehicle(model)) {
+                auto colours=carcols_.vehicle_combinations(def->model);
+                if (colours.empty()) colours=carcols_.vehicle_combinations(static_cast<unsigned>(model));
+                if (!colours.empty()) { state.colour1=colours.front()[0];state.colour2=colours.front()[1]; }
+            }
+            return stream_vehicle(id, model, state, false);
+        } catch (const std::runtime_error&) { return false; }
+    }
+    bool stream_vehicle(VehiclePool::Id id, int model, VehicleState state, bool network=true) {
         const auto replace = world_->has_vehicle(id);
+        if (replace&&!network) return false;
         if (const auto* def = vehicle_definitions_.FindVehicle(model)) {
             apply_vehicle_handling(state, def->handling);
             for (std::size_t i = 0; i < indexes_.size(); ++i) {
@@ -347,15 +362,18 @@ public:
                     auto mesh = merge_vehicle(asset.scene, asset.textures);
                     apply_carcols(mesh, state.colour1, state.colour2);
                     if (replace) world_->replace_network_vehicle(id, state, std::move(mesh), std::move(asset.textures));
-                    else world_->spawn_vehicle(id, state, std::move(mesh), std::move(asset.textures), true);
-                    return;
+                    else world_->spawn_vehicle(id, state, std::move(mesh), std::move(asset.textures), network);
+                    return true;
                 } catch (const std::runtime_error&) {
                     streams_[i]->clear();
                 }
             }
         }
-        if (replace) world_->replace_network_vehicle(id, state, {}, {});
-        else world_->spawn_vehicle(id, state, {}, {}, true);
+        if (network) {
+            if (replace) world_->replace_network_vehicle(id, state, {}, {});
+            else world_->spawn_vehicle(id, state, {}, {}, true);
+        }
+        return false;
     }
     GameplayWorld& world() {return *world_;}
     const GameplayWorld& world() const {return *world_;}

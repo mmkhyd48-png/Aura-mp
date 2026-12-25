@@ -351,7 +351,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             await files.install(package: package);
           }
         } else {
-          await pick(choice != 'zip');
+          if (!await pick(choice != 'zip')) return;
         }
         if (!mounted) return;
         if (!await launcher.hasGameDirectory(directory)) {
@@ -380,7 +380,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         );
         if (!mounted || action == 'return' || action == null) return;
         if (action == 'import' || action == 'zip') {
-          await pick(action == 'import');
+          if (!await pick(action == 'import')) return;
         }
         if (!mounted) return;
         validationError = await launcher.gameDirectoryValidationError(directory);
@@ -1457,23 +1457,24 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> pick(bool folder) async {
+  Future<bool> pick(bool folder) async {
     setState(() => picking = true);
     Directory? stagedFolder;
     try {
       if (folder) {
         const bridge = MethodChannel('com.auramp.launcher/client');
         final path = await bridge.invokeMethod<String>('folder');
-        if (path == null) return;
+        if (path == null) return false;
         stagedFolder = Directory(path);
-        if (mounted) await runInstall(path: path, folder: true);
+        if (!mounted) return false;
+        return await runInstall(path: path, folder: true);
       } else {
         final selection = await FilePicker.platform.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['zip'],
           allowMultiple: true,
         );
-        if (selection == null || !mounted) return;
+        if (selection == null || !mounted) return false;
         final paths = selection.files.map((file) => file.path).toList();
         if (paths.any((path) => path == null || path.isEmpty)) {
           throw const FormatException('Select readable local ZIP archives.');
@@ -1482,6 +1483,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         // failed or cancelled part instead of silently skipping it.
         await files.installLocalArchives(paths.cast<String>());
         if (mounted) toast('${paths.length} ZIP archive(s) imported.');
+        return true;
       }
     } on DioException catch (error) {
       if (mounted) {
@@ -1503,6 +1505,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       }
       if (mounted) setState(() => picking = false);
     }
+    return false;
   }
 
   List<Widget> modsTab() => [
@@ -1663,7 +1666,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           );
   }
 
-  Future<void> runInstall({
+  Future<bool> runInstall({
     Package? package,
     String? url,
     String? path,
@@ -1677,6 +1680,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         folder: folder,
       );
       toast(package == null ? 'Files imported.' : '${package.name} installed.');
+      return true;
     } on DioException catch (error) {
       toast(
         CancelToken.isCancel(error)
@@ -1686,6 +1690,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     } catch (error) {
       toast('Installation failed. $error');
     }
+    return false;
   }
 
   Widget preference(String key, String label, String description) => card(

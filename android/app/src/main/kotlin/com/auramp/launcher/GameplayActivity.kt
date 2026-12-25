@@ -205,7 +205,7 @@ class GameplayActivity : Activity() {
                                     }.show()
                             }
                         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-                        if (host != null || intent.getStringExtra("vehicleDff") != null) {
+                        if (host != null || intent.getStringExtra("vehicleDff") != null || game.starterVehicleAvailable()) {
                             root.addView(Button(this).apply {
                                 text = "Enter / Exit vehicle"
                                 setOnClickListener { view.toggleVehicle() }

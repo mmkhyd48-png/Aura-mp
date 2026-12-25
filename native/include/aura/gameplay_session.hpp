@@ -32,6 +32,11 @@ public:
         if(files_.load_default_animated_character(game_dir))
             diagnostics_.add("original animated character loaded");
         else files_.load_default_character();
+        if (!multiplayer && interior==0) {
+            starter_vehicle_=files_.spawn_local_original_vehicle(1,400) ||
+                             files_.spawn_local_original_vehicle(1,411);
+            if (starter_vehicle_) diagnostics_.add("original offline starter vehicle loaded");
+        }
     }
     std::string diagnostic_log() const { return diagnostics_.copy(); }
     void diagnostic_event(const std::string& event) { diagnostics_.add(event); }
@@ -94,6 +99,7 @@ public:
     bool toggle_vehicle(){return !companion_ && files_.world().toggle_vehicle();}
     bool toggle_passenger(){return !companion_ && files_.world().toggle_passenger();}
     bool driving() const{return files_.world().driving();}
+    bool starter_vehicle_available() const noexcept {return starter_vehicle_;}
     bool swimming() const noexcept { return files_.world().locomotion() == Locomotion::swimming; }
     void set_graphics_settings(GraphicsSettings settings) { files_.world().set_graphics_settings(settings); }
     const GraphicsSettings& graphics_settings() const noexcept { return files_.world().graphics_settings(); }
@@ -750,6 +756,7 @@ public:
         } catch (const std::runtime_error&) { return false; }
     }
 private:
+    bool starter_vehicle_=false;
     struct ModelResource { std::int32_t model_id; std::uint8_t model_type; std::uint8_t file_type; std::uint32_t expected_size; };
     struct CompletedResource { std::uint64_t token; ResourceResult result; std::int32_t model_id=0; std::uint8_t model_type=0; std::uint8_t file_type=0; std::uint32_t expected_checksum=0; std::uint32_t expected_size=0; };
     void clear_samp_world() {

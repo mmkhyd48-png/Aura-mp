@@ -228,6 +228,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_enterEx
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_isDriving(JNIEnv* env,jclass,jlong handle) {
     try{return raw_session(handle).driving.load()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
 }
+extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_starterVehicleAvailable(JNIEnv* env,jclass,jlong handle) {
+    try{return raw_session(handle).game.starter_vehicle_available()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
+}
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).health.load(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).armour.load(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).money.load(); } catch (...) { return 0; } }
