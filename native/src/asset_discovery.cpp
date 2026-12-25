@@ -57,6 +57,10 @@ GameAssetPaths discover_game_assets(const std::string& root) {
             break;
         }
     }
+    const auto bounds=fs::path(root)/"visual_bounds.dat";
+    std::error_code bounds_error;
+    if(fs::is_regular_file(bounds,bounds_error)&&!fs::is_symlink(bounds,bounds_error))
+        paths.visual_bounds=bounds.string();
     std::sort(paths.imgs.begin(), paths.imgs.end());
     std::sort(paths.cols.begin(), paths.cols.end());
     if (paths.ide.empty() || paths.ipl.empty() || paths.imgs.empty() || paths.cols.empty())

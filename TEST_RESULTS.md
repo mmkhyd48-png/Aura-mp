@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 measured original visual bounds
+
+- All 9,727 converted exterior model geometry files produced finite local bounding spheres using their actual atomic frame transforms. Private root-level visual_bounds.dat is accepted by discovery; model geometry bounds are preferred over collision-centred approximations.
+- Actual host GLES render with measured bounds, optional 256-object budget and original animated pedestrian drew 98,855 triangles across 204 batches. Visual coverage still incomplete; no full-map fidelity or mobile performance claim. 20/20 native CTests passed including malformed and duplicate model-bound records.
+
 ## 2026-12-25 original shared textures and LOD fallback
 
 - Additional user-provided shared texture bank contributed 584 previously unavailable texture names, recovering one original exterior model and seven placements. Expanded import now has 9,727 model files and 41,870 placements (11,387 provisional), 64 model conversion failures.

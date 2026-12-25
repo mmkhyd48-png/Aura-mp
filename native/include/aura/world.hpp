@@ -23,6 +23,9 @@ struct WorldObject {
     double visual_radius=0;
 };
 
+struct ModelVisualBounds { std::array<double,3> center{}; double radius=0; };
+std::map<std::string,ModelVisualBounds> read_model_visual_bounds(std::string_view text);
+
 using TextureParents = std::map<std::string, std::string>;
 struct WorldDocument {
     std::vector<WorldObject> objects;

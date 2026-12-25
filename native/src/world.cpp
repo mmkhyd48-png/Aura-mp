@@ -157,6 +157,26 @@ std::vector<WorldObject> assemble_world_sections(std::vector<WorldObject> parent
     return parent;
 }
 
+std::map<std::string,ModelVisualBounds> read_model_visual_bounds(std::string_view text) {
+    if(text.size()>2*1024*1024)throw std::runtime_error("Visual bounds file exceeds limit");
+    std::istringstream input{std::string(text)};
+    std::map<std::string,ModelVisualBounds> result;
+    std::string line;
+    while(std::getline(input,line)) {
+        if(line.size()>128||result.size()>=20000)throw std::runtime_error("Visual bounds index exceeds limit");
+        std::istringstream row(line);
+        std::string key,extra;ModelVisualBounds b;
+        if(!(row>>key>>b.center[0]>>b.center[1]>>b.center[2]>>b.radius)||row>>extra||
+           !std::isfinite(b.radius)||b.radius<=0||b.radius>10000||
+           !std::all_of(b.center.begin(),b.center.end(),[](double v){return std::isfinite(v)&&std::abs(v)<=10000;}))
+            throw std::runtime_error("Invalid visual bounds record");
+        key=asset_name(key);
+        for(auto& c:key)if(c>='A'&&c<='Z')c=static_cast<char>(c-'A'+'a');
+        if(!result.emplace(key,b).second)throw std::runtime_error("Duplicate visual bounds model");
+    }
+    return result;
+}
+
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
     std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit, bool keep_lod_fallbacks) {
     if (!std::isfinite(radius) || radius <= 0 ||

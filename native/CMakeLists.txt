@@ -86,6 +86,8 @@ endif()
 # is not registered with CTest because it requires authorized private assets.
 option(AURA_WORLD_ASSET_TEST "Build private world asset acceptance harness" OFF)
 if(AURA_WORLD_ASSET_TEST AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(export_visual_bounds tests/export_visual_bounds.cpp)
+    target_link_libraries(export_visual_bounds PRIVATE aura_world)
     add_executable(world_asset_live_test tests/world_asset_live_test.cpp)
     target_link_libraries(world_asset_live_test PRIVATE aura_world Threads::Threads)
     add_executable(samp_network_pump_live tests/samp_network_pump_live.cpp)

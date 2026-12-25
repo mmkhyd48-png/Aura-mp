@@ -17,7 +17,7 @@ public:
     GameplayFiles(const GameAssetPaths& assets, std::array<double,3> spawn,
                   unsigned interior, GameplayWorldLimits limits = {}, bool require_ground = true)
         : GameplayFiles(assets.ide, assets.ipl, assets.imgs, assets.cols, spawn, interior,
-                        limits, assets.timecyc, assets.water, assets.handling, require_ground) {
+                        limits, assets.timecyc, assets.water, assets.handling, require_ground, assets.visual_bounds) {
         if (!assets.vehicle_definitions.empty())
             vehicle_definitions_.LoadFile(assets.vehicle_definitions);
         if (!assets.carcols.empty()) {
@@ -40,7 +40,7 @@ public:
                   std::array<double,3> spawn, unsigned interior,
                   GameplayWorldLimits limits = {},
                   const std::string& timecyc = {}, const std::string& water = {},
-                  const std::string& handling = {}, bool require_ground = true)
+                  const std::string& handling = {}, bool require_ground = true, const std::string& visual_bounds = {})
         : streams_(), indexes_() {
         if (imgs.empty() || imgs.size() > 16) throw std::runtime_error("Invalid IMG archive list");
         std::vector<WorldArchiveSource> archives;
@@ -72,8 +72,18 @@ public:
         } else {
             doc.objects=assemble_world_sections(std::move(doc.objects),{});
         }
+        std::map<std::string,ModelVisualBounds> measured;
+        if(!visual_bounds.empty()) {
+            const auto bytes=read(visual_bounds,2*1024*1024);
+            measured=read_model_visual_bounds({reinterpret_cast<const char*>(bytes.data()),bytes.size()});
+        }
         for(auto& object:doc.objects) {
-            if(const auto* bounds=collision_library_.find_for(object)) {
+            auto key=object.model;
+            for(auto& c:key)if(c>='A'&&c<='Z')c=static_cast<char>(c-'A'+'a');
+            if(const auto found=measured.find(key);found!=measured.end()) {
+                object.visual_center=rw::transform_point(object.world,found->second.center);
+                object.visual_radius=found->second.radius;
+            } else if(const auto* bounds=collision_library_.find_for(object)) {
                 object.visual_center=rw::transform_point(object.world,bounds->center);
                 object.visual_radius=bounds->radius;
             }
@@ -313,10 +323,7 @@ public:
     static std::unique_ptr<GameplayFiles> discover(const std::string& root,
         std::array<double,3> spawn, unsigned interior, GameplayWorldLimits limits = {}) {
         const auto paths = discover_game_assets(root);
-        auto files = std::make_unique<GameplayFiles>(paths.ide, paths.ipl, paths.imgs, paths.cols,
-            spawn, interior, limits, paths.timecyc, paths.water, paths.handling);
-        if (!paths.carcols.empty()) files->load_carcols(paths.carcols);
-        return files;
+        return std::make_unique<GameplayFiles>(paths,spawn,interior,limits);
     }
 private:
     void apply_vehicle_handling(VehicleState& state, std::string model) const {

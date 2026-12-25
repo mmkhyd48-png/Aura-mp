@@ -194,6 +194,11 @@ static void world_fixture() {
     rejects([&] { aura::read_world_objects(ide, view(Buffer(negative_text.begin(), negative_text.end()))); });
     check(aura::visible_world_objects(placements, {10,20,30}, 0, 50, 3) ==
         std::vector<std::size_t>{0});
+    const auto bounds=aura::read_model_visual_bounds("Test 1 2 3 40\n");
+    check(bounds.size()==1&&bounds.at("test").center[1]==2&&bounds.at("test").radius==40);
+    rejects([]{aura::read_model_visual_bounds("../test 1 2 3 40");});
+    rejects([]{aura::read_model_visual_bounds("test 1 2 3 40\nTEST 1 2 3 40");});
+    rejects([]{aura::read_model_visual_bounds("test 1 2 3 -1");});
     auto wide=placements[0];wide.world[3]={300,20,30};wide.visual_center={300,20,30};wide.visual_radius=270;
     check(aura::visible_world_objects({wide},{10,20,30},0,50,1)==std::vector<std::size_t>{0});
     wide.visual_radius=0;

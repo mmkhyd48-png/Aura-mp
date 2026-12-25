@@ -62,7 +62,7 @@ The optional local acceptance harness can test the resulting private world at
 road/ground samples in the original data's Los Santos, San Fierro, Las Venturas
 and countryside regions. Build it with `-DAURA_WORLD_ASSET_TEST=ON`, then run
 `world_asset_live_test /path/to/private-import /path/to/original/data/map.zon`.
-It is intentionally not part of CTest or CI.
+It is intentionally not part of CTest or CI. The same build provides `export_visual_bounds <private-import> <private-import>/visual_bounds.dat`, which measures actual converted model geometry for visibility selection. The optional root-level file remains private and falls back to collision spheres when model measurements are absent.
 
 
 For a private test of one original vehicle or static pedestrian, use

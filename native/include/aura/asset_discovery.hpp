@@ -17,6 +17,7 @@ struct GameAssetPaths {
     std::string handling;
     std::string carcols;
     std::string vehicle_definitions;
+    std::string visual_bounds;
 };
 
 GameAssetPaths discover_game_assets(const std::string& root);
