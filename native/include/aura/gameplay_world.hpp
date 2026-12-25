@@ -249,23 +249,26 @@ public:
                                             : controller_.walker().feet);
         // Remote targets advance even when the local observer is walking.
         vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
+        traffic_.update(seconds);
+        // Keep population local even while driving. Multiplayer uses the
+        // server_managed authority and never generates local actors.
+        if (traffic_.authority() == TrafficSimulation::Authority::ambient &&
+            paths_ && paths_->totalNodes() != 0 && interior_==0) {
+            ambient_spawn_time_ += seconds;
+            if (ambient_spawn_time_ >= 4.0) {
+                ambient_spawn_time_ = 0;
+                const auto center=interaction_position();
+                traffic_.prune(center);
+                if(traffic_.agents().size()<24){
+                    const bool vehicle = (ambient_spawn_count_++ & 1u) != 0;
+                    (void)traffic_.spawn(center, vehicle, vehicle ? 7.0f : 1.6f);
+                }
+            }
+        }
         if(vehicles_.driver()) {
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
             window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
             return;
-        }
-        traffic_.update(seconds);
-        // Keep ambient population alive without allowing it to grow without
-        // bounds.  Server-managed traffic remains untouched.
-        if (traffic_.authority() == TrafficSimulation::Authority::ambient &&
-            paths_ && paths_->totalNodes() != 0) {
-            ambient_spawn_time_ += seconds;
-            if (ambient_spawn_time_ >= 4.0 && traffic_.agents().size() < 24) {
-                ambient_spawn_time_ = 0;
-                const bool vehicle = (ambient_spawn_count_++ & 1u) != 0;
-                (void)traffic_.spawn(controller_.walker().feet, vehicle,
-                                     vehicle ? 7.0f : 1.6f);
-            }
         }
         auto next = controller_;
         next.set_water_level(water_height_for(next.walker().feet));
@@ -793,11 +796,36 @@ public:
     std::vector<std::array<float,2>> minimap_roads(std::array<double,3> center, double radius, std::size_t limit = 96) const {
         std::vector<std::array<float,2>> out;
         if (!paths_ || radius <= 0 || limit == 0) return out;
-        const auto& nodes = paths_->areas[0].nodes;
-        for (const auto& n : nodes) {
-            if (out.size() >= limit) break;
-            if (std::hypot(double(n.x)-center[0], double(n.y)-center[1]) <= radius)
-                out.push_back({n.x, n.y});
+        for(const auto& area:paths_->areas)for(const auto& n:area.nodes){
+            if(out.size()>=limit)return out;
+            if(n.vehicle&&std::hypot(double(n.x)-center[0],double(n.y)-center[1])<=radius)
+                out.push_back({n.x,n.y});
+        }
+        return out;
+    }
+    // Actual road links, not invented grid lines; positions are world space.
+    std::vector<std::array<float,4>> minimap_road_segments(std::array<double,3> center,double radius,std::size_t limit=256) const {
+        std::vector<std::array<float,4>> out;
+        if(!paths_||radius<=0||limit==0)return out;
+        const auto r2=radius*radius;
+        auto near=[&](const PathNode& n){
+            auto x=double(n.x)-center[0],y=double(n.y)-center[1];return x*x+y*y<=r2;
+        };
+        for(unsigned areaId=0;areaId<64;++areaId){
+            const auto& area=paths_->areas[areaId];
+            for(std::size_t i=0;i<area.nodes.size();++i){
+                const auto& n=area.nodes[i];if(!n.vehicle||n.water||!near(n)||n.baseLinkId<0)continue;
+                for(unsigned j=0;j<n.numLinks;++j){
+                    auto link=static_cast<std::size_t>(n.baseLinkId)+j;if(link>=area.links.size())break;
+                    auto addr=area.links[link];if(!addr.valid()||addr.area>=64||
+                       addr.node>=paths_->areas[addr.area].nodes.size()||
+                       (addr.area<areaId||(addr.area==areaId&&addr.node<=i)))continue;
+                    const auto& to=paths_->areas[addr.area].nodes[addr.node];
+                    if(!to.vehicle||to.water||std::hypot(double(to.x)-n.x,double(to.y)-n.y)>100)continue;
+                    out.push_back({n.x,n.y,to.x,to.y});
+                    if(out.size()>=limit)return out;
+                }
+            }
         }
         return out;
     }

@@ -32,6 +32,25 @@ public:
         if(files_.load_default_animated_character(game_dir))
             diagnostics_.add("original animated character loaded");
         else files_.load_default_character();
+        // Optional original navigation and population files may be imported as
+        // a separate private ZIP. Never create ambient actors on servers.
+        if(multiplayer)files_.world().set_traffic_authority(TrafficSimulation::Authority::server_managed);
+        const auto root=std::filesystem::path(game_dir);
+        for(const auto& layout:{root,root/"data"}){
+            const auto paths=layout/"paths",pop=layout/"popcycle.dat",groups=layout/"cargrp.dat";
+            std::error_code ec;
+            if(!std::filesystem::is_directory(paths,ec)||std::filesystem::is_symlink(paths,ec))continue;
+            if(!std::filesystem::is_regular_file(pop,ec)||std::filesystem::is_symlink(pop,ec)||
+               !std::filesystem::is_regular_file(groups,ec)||std::filesystem::is_symlink(groups,ec))continue;
+            const auto pop_size=std::filesystem::file_size(pop,ec);
+            if(ec||pop_size==0||pop_size>1024*1024)continue;
+            const auto groups_size=std::filesystem::file_size(groups,ec);
+            if(ec||groups_size==0||groups_size>1024*1024)continue;
+            if(files_.world().load_population(paths.string(),pop.string(),groups.string())){
+                diagnostics_.add("original navigation and population loaded");
+                break;
+            }
+        }
         if (!multiplayer && interior==0) {
             starter_vehicle_=files_.spawn_local_original_vehicle(1,400) ||
                              files_.spawn_local_original_vehicle(1,411);
@@ -289,8 +308,17 @@ public:
     void set_camera_override(PreviewCamera camera, bool interpolate=true) { files_.world().set_camera_override(camera, interpolate); }
     void clear_camera_override() noexcept { files_.world().clear_camera_override(); }
     bool camera_override_active() const noexcept { return files_.world().camera_override_active(); }
-    std::vector<std::array<float,2>> minimap_roads(double radius = 180.0) const { return files_.world().minimap_roads(files_.world().walker().feet, radius); }
-    std::vector<MinimapMarker> minimap_markers(double radius = 180.0) const { return files_.world().minimap_markers(files_.world().walker().feet, radius); }
+    std::array<double,3> minimap_center() const { return files_.world().interaction_position(); }
+    double minimap_heading() const {
+        if(auto driver=files_.world().driver_vehicle())return files_.world().vehicle(*driver).yaw;
+        return files_.world().heading();
+    }
+    std::vector<std::array<float,2>> minimap_roads(double radius = 180.0) const { return files_.world().minimap_roads(minimap_center(), radius); }
+    std::vector<std::array<float,4>> minimap_road_segments(double radius = 180.0) const { return files_.world().minimap_road_segments(minimap_center(),radius); }
+    std::size_t navigation_nodes() const noexcept {return files_.world().traffic_node_count();}
+    bool population_ready() const noexcept {return files_.world().population_ready();}
+    const std::vector<TrafficAgent>& ambient_agents() const noexcept {return files_.world().traffic_agents();}
+    std::vector<MinimapMarker> minimap_markers(double radius = 180.0) const { return files_.world().minimap_markers(minimap_center(), radius); }
     void apply_remote_player(const SampPlayerSpawn& spawn) {
         ensure_stock_skin(spawn.skin,spawn.custom_skin);
         constexpr float radians_per_degree = 0.017453292519943295f;
@@ -327,6 +355,7 @@ public:
     bool start_mta_companion() {
         if (!multiplayer_ || companion_ || mta_ || pending_samp_.valid() ||
             network_->state() != SampConnectionState::disconnected) return false;
+        files_.world().set_traffic_authority(TrafficSimulation::Authority::server_managed);
         companion_ = std::make_unique<MtaCompanionGameplay>(files_.world());
         input_.reset();
         return true;
@@ -343,6 +372,7 @@ public:
         if (mta_ || companion_) return false;
         disconnect_samp();
         const auto connected=network_->connect(endpoint, nickname, challenge, timeout_ms);
+        if(connected)files_.world().set_traffic_authority(TrafficSimulation::Authority::server_managed);
         if(connected&&background_samp_)network_->start_background_pump();
         return connected;
     }
@@ -351,6 +381,7 @@ public:
         finish_samp_connection();
         if (pending_samp_.valid()) return false;
         disconnect_samp();
+        files_.world().set_traffic_authority(TrafficSimulation::Authority::server_managed);
         std::packaged_task<std::unique_ptr<SampClientSession>()> connect(
             [endpoint = std::move(endpoint), nickname = std::move(nickname), challenge] {
                 auto session = std::make_unique<SampClientSession>();

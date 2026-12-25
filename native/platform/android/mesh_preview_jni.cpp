@@ -231,6 +231,23 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_isD
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_starterVehicleAvailable(JNIEnv* env,jclass,jlong handle) {
     try{return raw_session(handle).game.starter_vehicle_available()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
 }
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_auramp_preview_GameplayNative_minimapSnapshot(JNIEnv* env,jclass,jlong handle) {
+    try {
+        auto locked=try_session(handle);
+        if(!locked)return nullptr; // Never hold up the UI waiting for simulation.
+        const auto center=locked->minimap_center();
+        const auto heading=locked->minimap_heading();
+        const auto roads=locked->minimap_road_segments();
+        const auto markers=locked->minimap_markers();
+        locked.lock.unlock();
+        std::vector<jdouble> wire{heading,static_cast<double>(roads.size()),static_cast<double>(markers.size())};
+        for(const auto& r:roads)wire.insert(wire.end(),{r[0]-center[0],r[1]-center[1],r[2]-center[0],r[3]-center[1]});
+        for(const auto& m:markers)wire.insert(wire.end(),{m.x-center[0],m.y-center[1],static_cast<double>(m.colour),static_cast<double>(m.type)});
+        auto result=env->NewDoubleArray(static_cast<jsize>(wire.size()));
+        if(result)env->SetDoubleArrayRegion(result,0,static_cast<jsize>(wire.size()),wire.data());
+        return result;
+    } catch(const std::exception& e){gameplay_error(env,e);return nullptr;}
+}
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).health.load(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).armour.load(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).money.load(); } catch (...) { return 0; } }

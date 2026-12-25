@@ -57,6 +57,8 @@ public final class GameplayNative implements AutoCloseable {
     public boolean driving(){return call(h -> isDriving(h));}
     public boolean starterVehicleAvailable(){return call(GameplayNative::starterVehicleAvailable);}
     private static native boolean starterVehicleAvailable(long handle);
+    public double[] minimapSnapshot(){return call(GameplayNative::minimapSnapshot);}
+    private static native double[] minimapSnapshot(long handle);
     public int localHealth(){ return call(h -> localHealth(h)); }
     public int localArmour(){ return call(h -> localArmour(h)); }
     public long localMoney(){ return call(h -> localMoney(h)); }

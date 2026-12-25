@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.ProgressBar
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.view.View
 import java.util.Calendar
 import android.widget.ArrayAdapter
@@ -43,6 +44,15 @@ class GameplayActivity : Activity() {
     private var textdrawLayer: FrameLayout? = null
     private val handler = Handler(Looper.getMainLooper())
     private val messages = ArrayDeque<String>()
+    private var radar: MinimapView? = null
+    private val refreshRadar = object : Runnable {
+        override fun run() {
+            val session = game ?: return
+            try { session.minimapSnapshot()?.let { radar?.applySnapshot(it) } }
+            catch (_: IllegalStateException) { return }
+            if (resumed) handler.postDelayed(this, 500)
+        }
+    }
     private val refreshNetwork = object : Runnable {
         override fun run() {
             val session = game ?: return
@@ -164,7 +174,8 @@ class GameplayActivity : Activity() {
                         // Keep the status radar away from run/brake/jump touch targets.
                         // Size in dp so it does not dominate high-density screens.
                         val density = resources.displayMetrics.density
-                        root.addView(MinimapView(this), FrameLayout.LayoutParams(
+                        val map = MinimapView(this).also { radar = it }
+                        root.addView(map, FrameLayout.LayoutParams(
                             (100 * density).toInt(), (100 * density).toInt(),
                             Gravity.TOP or Gravity.START
                         ).apply {
@@ -216,7 +227,7 @@ class GameplayActivity : Activity() {
                             val nickname = requireNotNull(intent.getStringExtra("nickname"))
                             attachMultiplayer(root, game, host, port, nickname)
                         }
-                        if (!resumed) view.onPause()
+                        if (resumed) handler.post(refreshRadar) else view.onPause()
                     } catch (e: RuntimeException) {
                         game.close()
                         root.removeAllViews()
@@ -233,11 +244,48 @@ class GameplayActivity : Activity() {
     }
     private class MinimapView(context: android.content.Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val clip = Path()
+        private var wire = doubleArrayOf(0.0, 0.0, 0.0)
+        fun applySnapshot(value: DoubleArray) {
+            if(value.size < 3 || value.any { !it.isFinite() }) return
+            val roads=value[1].toInt(); val markers=value[2].toInt()
+            if(roads !in 0..256 || markers !in 0..32 || value.size != 3+4*(roads+markers)) return
+            wire=value; invalidate()
+        }
         override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas); paint.color = 0x99000000.toInt(); canvas.drawCircle(width/2f, height/2f, width.coerceAtMost(height)/2f, paint)
-            paint.color = android.graphics.Color.WHITE; paint.strokeWidth = 4f
-            canvas.drawLine(width/2f, height/2f-18, width/2f-10, height/2f+12, paint)
-            canvas.drawLine(width/2f, height/2f-18, width/2f+10, height/2f+12, paint)
+            super.onDraw(canvas)
+            val cx=width/2f; val cy=height/2f; val radius=width.coerceAtMost(height)/2f-2f
+            if(radius <= 0) return
+            paint.style=Paint.Style.FILL;paint.color=0xbb151c24.toInt()
+            canvas.drawCircle(cx,cy,radius,paint)
+            clip.reset();clip.addCircle(cx,cy,radius,Path.Direction.CW)
+            canvas.save();canvas.clipPath(clip)
+            val scale=radius/180f
+            val roads=wire[1].toInt();val markers=wire[2].toInt()
+            paint.color=0xccb9bec2.toInt();paint.strokeWidth=2f
+            var i=3
+            repeat(roads) {
+                canvas.drawLine(cx+wire[i].toFloat()*scale,cy-wire[i+1].toFloat()*scale,
+                    cx+wire[i+2].toFloat()*scale,cy-wire[i+3].toFloat()*scale,paint)
+                i+=4
+            }
+            repeat(markers) {
+                val rgba=wire[i+2].toLong()
+                paint.color=((rgba and 255L) shl 24 or ((rgba ushr 8) and 0xffffffL)).toInt()
+                val x=cx+wire[i].toFloat()*scale;val y=cy-wire[i+1].toFloat()*scale
+                if(wire[i+3].toInt()==1)canvas.drawRect(x-2.5f,y-2.5f,x+2.5f,y+2.5f,paint)
+                else canvas.drawCircle(x,y,2.5f,paint)
+                i+=4
+            }
+            canvas.save();canvas.translate(cx,cy)
+            canvas.rotate((-Math.toDegrees(wire[0])).toFloat())
+            paint.color=android.graphics.Color.WHITE
+            val arrow=Path().apply { moveTo(7f,0f);lineTo(-4f,-5f);lineTo(-2f,0f);lineTo(-4f,5f);close() }
+            canvas.drawPath(arrow,paint);canvas.restore()
+            canvas.restore()
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=2f;paint.color=0xffc7c9c9.toInt()
+            canvas.drawCircle(cx,cy,radius,paint)
+            paint.style=Paint.Style.FILL
         }
     }
     private fun attachMultiplayer(root: FrameLayout, game: GameplayNative, host: String, port: Int, nickname: String) {
@@ -337,11 +385,13 @@ class GameplayActivity : Activity() {
         resumed = true
         gameView?.onResume()
         if (networkHud != null) handler.post(refreshNetwork)
+        if (radar != null) handler.post(refreshRadar)
     }
 
     override fun onPause() {
         resumed = false
         handler.removeCallbacks(refreshNetwork)
+        handler.removeCallbacks(refreshRadar)
         gameView?.onPause()
         super.onPause()
     }
@@ -353,8 +403,10 @@ class GameplayActivity : Activity() {
         sfxTrack?.let { try { it.stop() } catch (_: IllegalStateException) {} ; it.release() }
         sfxTrack = null
         handler.removeCallbacks(refreshNetwork)
+        handler.removeCallbacks(refreshRadar)
         gameView?.close()
         textdrawLayer = null
+        radar = null
         gameView = null
         game = null
         super.onDestroy()
