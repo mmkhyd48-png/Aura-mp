@@ -132,6 +132,8 @@ if(ANDROID)
         target_link_libraries(android_original_vehicle PRIVATE aura_world aura_network aura_opensa_audio Threads::Threads)
         add_executable(android_region_teleports tests/samp_city_live.cpp)
         target_link_libraries(android_region_teleports PRIVATE aura_world aura_network aura_opensa_audio Threads::Threads)
+        add_executable(android_multiregion tests/samp_multiregion_touch_live.cpp)
+        target_link_libraries(android_multiregion PRIVATE aura_world aura_network aura_opensa_audio Threads::Threads)
     endif()
 endif()
 
