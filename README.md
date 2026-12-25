@@ -40,3 +40,19 @@ Set a manifest URL in Settings and tap Refresh. The bundled manifest offers an o
   ]
 }
 ```
+
+
+### Offline mobile world sample import
+
+For a private, legally obtained mobile cache and original GTA SA data directory, the experimental tool imports a **partial Los Santos sample**:
+
+```bash
+python3 tool/import_mobile_world_sample.py \
+  --models-img /path/to/models/game.img \
+  --textures-bin /path/to/textures/game.bin \
+  --data-dir /path/to/original/data \
+  --dragonff-dir /path/to/separate/DragonFF-checkout \
+  --output /path/to/new-empty-folder
+```
+
+DragonFF is a separate GPLv3 dependency used only for offline conversion; it is not included or linked into Aura. The tool accepts only validated raw texture blocks and compatible static model samples, checks binary placement IDs against collision headers, and reports omissions. Do not distribute generated IMG, COL, IPL, IDE or texture content unless you have permission. This is a test import, not a complete world or release asset package.
