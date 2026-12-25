@@ -27,11 +27,11 @@ public:
                     bool multiplayer = false)
         : files_(discover_game_assets(game_dir), spawn, interior, {}, !multiplayer),
           multiplayer_(multiplayer) { diagnostics_.add("engine initialized"); diagnostics_.add("game resources discovered");
-        if (multiplayer_) {
-            if(files_.load_default_animated_character(game_dir))
-                diagnostics_.add("original animated character loaded");
-            else files_.load_default_character();
-        }
+        // Discovered packs use the same prepared original character for
+        // offline gameplay, SA-MP and opt-in MTA companion views.
+        if(files_.load_default_animated_character(game_dir))
+            diagnostics_.add("original animated character loaded");
+        else files_.load_default_character();
     }
     std::string diagnostic_log() const { return diagnostics_.copy(); }
     void diagnostic_event(const std::string& event) { diagnostics_.add(event); }
