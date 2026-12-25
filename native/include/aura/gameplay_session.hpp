@@ -143,13 +143,17 @@ public:
     void resume() noexcept { suspended_ = false; }
     bool suspended() const noexcept { return suspended_; }
     void memory_warning() noexcept { files_.world().trim_memory(); audio_.trim(); diagnostics_.add("memory warning: released streamed assets"); }
+    void enable_background_samp() noexcept { background_samp_=true; }
     // Service network admission/reliability independently from simulation
     // and GPU submission. The host must serialize this with other session
     // operations, but it may run while an immutable frame is drawn elsewhere.
     void service_samp_network() {
         if (suspended_ || companion_ || mta_) return;
         finish_samp_connection();
-        if (network_->state() != SampConnectionState::connected) return;
+        if(network_->state()!=SampConnectionState::connected) {
+            if(network_->play_state()==SampPlayState::failed)clear_samp_world();
+            return;
+        }
         for (unsigned i = 0; i < 16; ++i)
             if (poll_samp() == SampPacketKind::ignored) break;
         network_->retransmit_due();
@@ -178,7 +182,7 @@ public:
         for (const auto& [id, object] : network_objects_) { if (standard_model_attempted_.insert(object.model).second) (void)files_.load_standard_object_model(object.model); world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
         service_samp_network();
         const auto input = input_.consume();
-        if (multiplayer_ && network_->play_state() != SampPlayState::playing) return;
+        if (multiplayer_ && (network_->play_state() != SampPlayState::playing || !local_spawned_)) return;
         if (local_dead_) {
             // Keep a dead actor stationary and stop advertising movement until
             // the server sends the next spawn sequence.
@@ -322,7 +326,9 @@ public:
                      std::uint32_t challenge, std::uint32_t timeout_ms = 2000) {
         if (mta_ || companion_) return false;
         disconnect_samp();
-        return network_->connect(endpoint, nickname, challenge, timeout_ms);
+        const auto connected=network_->connect(endpoint, nickname, challenge, timeout_ms);
+        if(connected&&background_samp_)network_->start_background_pump();
+        return connected;
     }
     bool start_samp(SampEndpoint endpoint, std::string nickname, std::uint32_t challenge = 0) {
         if (mta_ || companion_) return false;
@@ -352,7 +358,7 @@ public:
         case SampPlayState::authenticating: return "Waiting for server login…";
         case SampPlayState::selecting_class: return "Selecting player class…";
         case SampPlayState::requesting_spawn: return "Waiting for spawn…";
-        case SampPlayState::playing: return "Playing";
+        case SampPlayState::playing: return local_spawned_?"Playing":"Waiting for local spawn…";
         case SampPlayState::failed: return "Server session failed or timed out";
         }
         return "Disconnected";
@@ -838,7 +844,10 @@ private:
             auto session = pending_samp_.get();
             if (connecting_) {
                 connection_error_ = !session;
-                if (session) network_ = std::move(session);
+                if(session) {
+                    network_=std::move(session);
+                    if(background_samp_)network_->start_background_pump();
+                }
             }
         } catch (const std::exception&) {
             if (connecting_) connection_error_ = true;
@@ -854,6 +863,7 @@ private:
     std::unique_ptr<MtaGameplay> mta_;
     std::unique_ptr<MtaCompanionGameplay> companion_;
     MobileInput input_;
+    bool background_samp_=false;
     std::unique_ptr<SampClientSession> network_ = std::make_unique<SampClientSession>();
     std::future<std::unique_ptr<SampClientSession>> pending_samp_;
     std::deque<std::string> chat_;

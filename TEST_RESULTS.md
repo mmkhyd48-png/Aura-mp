@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-25 independent transport during stalled gameplay
+
+- Diagnostic Android APK installed and connected/spawned on real loopback open.mp; server received SYNC, then session disconnected before touch movement during emulator System UI ANR. No mobile touch or original animation capability claim from that run; Logcat tail missed the early label.
+- Added an optional transport-only background pump with a bounded ordered RPC/movement queue and synchronized wire state. Android enables it so actual RakNet/SA-MP receive, acknowledgements and retransmission do not wait for gameplay/frame construction. Overloaded movement events can be coalesced by dropping oldest movement while preserving ordered RPCs; overflow without removable movement fails explicitly.
+- Actual real local open.mp server test passed: native game reached Playing, intentionally did not call game service, tick or frame for 25 seconds (longer than the 10-second prior emulator disconnect), then remained Playing another 15 seconds and received actual server chat/dialog. 20/20 CTests passed. New Android runtime remains to be tested.
+
 ## 2026-12-25 server-authoritative vehicle reposition
 
 - Explicit SA-MP SetVehiclePos now immediately updates the streamed vehicle including the local driver, resets stale physics and leaves periodic remote sync smoothing separate. SetVehicleZAngle converts server degrees to radians and resets stale vehicle physics.

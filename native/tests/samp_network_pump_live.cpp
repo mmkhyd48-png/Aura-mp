@@ -6,10 +6,13 @@
 #include <iostream>
 #include <thread>
 int main(int argc,char**argv) {
-    if(argc!=3){std::cerr<<"Usage: samp_network_pump_live <private game directory> <local port>\n";return 2;}
+    if(argc!=3&&argc!=4){std::cerr<<"Usage: samp_network_pump_live <private game directory> <local port> [--background]\n";return 2;}
+    const bool background=argc==4&&std::strcmp(argv[3],"--background")==0;
+    if(argc==4&&!background)return 2;
     const int port=std::stoi(argv[2]);
     if(port<1||port>65535)return 2;
     aura::GameplaySession game(argv[1],{1910.64,-1395.5,19.5457},0,true);
+    if(background)game.enable_background_samp();
     if(!game.start_samp({"127.0.0.1",static_cast<std::uint16_t>(port)},"AuraPump"))return 3;
     using clock=std::chrono::steady_clock;
     auto deadline=clock::now()+std::chrono::seconds(30);
@@ -22,6 +25,16 @@ int main(int argc,char**argv) {
     }
     std::cout<<"Spawned while only the network service ran (no render/tick)\n";
     bool got_chat=false,got_dialog=false;
+    if(background) {
+        // Deliberately starve the entire gameplay/render thread for longer
+        // than the server timeout. Only the transport worker may run.
+        std::this_thread::sleep_for(std::chrono::seconds(25));
+        game.service_samp_network();
+        if(std::strcmp(game.samp_status(),"Playing")!=0) {
+            std::cout<<"Lost background session: "<<game.samp_status()<<"\n";return 7;
+        }
+        std::cout<<"Transport stayed connected during 25 seconds with no gameplay or frame calls\n";
+    }
     // A slow software renderer previously let the server's ten-second
     // timeout expire. Keep only the network service running for longer.
     deadline=clock::now()+std::chrono::seconds(15);

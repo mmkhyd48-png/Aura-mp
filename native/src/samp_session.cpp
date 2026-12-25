@@ -470,6 +470,7 @@ bool decode_samp_quit(const SampRpcMessage& rpc, std::uint16_t& player_id, std::
 bool SampClientSession::connect(const SampEndpoint& endpoint, const char* nickname,
                                 std::uint32_t challenge, std::uint32_t timeout_ms) {
     disconnect();
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     auto payload = encode_samp_login(nickname, challenge);
     if (!connection_.connect(endpoint, timeout_ms)) return false;
     legacy_transport_ = endpoint.transport == SampTransport::legacy;
@@ -484,7 +485,7 @@ bool SampClientSession::connect(const SampEndpoint& endpoint, const char* nickna
     const SampRpcMessage login{25, std::move(payload)};
     codec_ = SampSessionCodec(connection_.negotiated_mtu());
     if (!send_rpc(login)) {
-        disconnect();
+        disconnect_transport();
         return false;
     }
     last_packet_ = std::chrono::steady_clock::now();
@@ -498,6 +499,15 @@ void SampClientSession::set_play_state(SampPlayState state) {
 }
 
 void SampClientSession::disconnect() noexcept {
+    pump_stop_.store(true);
+    if(pump_thread_.joinable())pump_thread_.join();
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
+    pump_enabled_=false;
+    queued_events_.clear();delivered_spawn_.reset();
+    disconnect_transport();
+}
+
+void SampClientSession::disconnect_transport() noexcept {
     if (legacy_transport_ && state() == SampConnectionState::connected) {
         try {
             connection_.send(legacy::encode(send_sequence_, 8, {32}));
@@ -529,7 +539,7 @@ bool SampClientSession::send_rpc(const SampRpcMessage& rpc) {
 
 void SampClientSession::handle_spawn_rpc(const SampRpcMessage& rpc) {
     const auto fail = [this] {
-        disconnect();
+        disconnect_transport();
         set_play_state(SampPlayState::failed);
     };
     if (rpc.id == 139 && play_state_ == SampPlayState::authenticating &&
@@ -583,6 +593,7 @@ void SampClientSession::handle_spawn_rpc(const SampRpcMessage& rpc) {
 }
 
 bool SampClientSession::notify_vehicle(std::uint16_t id, bool entering) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (!legacy_transport_ || state() != SampConnectionState::connected || !id) return false;
     SampRpcMessage rpc{static_cast<std::uint8_t>(entering ? 26 : 154), {}};
     put_u16(rpc.payload, id);
@@ -591,6 +602,7 @@ bool SampClientSession::notify_vehicle(std::uint16_t id, bool entering) {
 }
 
 bool SampClientSession::send_vehicle_sync(const SampVehicleSync& sync) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (state() != SampConnectionState::connected) return false;
     const auto body = encode_samp_vehicle_sync(sync);
     const auto packet = legacy_transport_ ? legacy::encode(send_sequence_, 6, body)
@@ -601,6 +613,7 @@ bool SampClientSession::send_vehicle_sync(const SampVehicleSync& sync) {
 }
 
 bool SampClientSession::send_passenger_sync(const SampPassengerSync& sync) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (state() != SampConnectionState::connected) return false;
     const auto body = encode_samp_passenger_sync(sync);
     const auto packet = legacy_transport_ ? legacy::encode(send_sequence_, 6, body)
@@ -611,6 +624,7 @@ bool SampClientSession::send_passenger_sync(const SampPassengerSync& sync) {
 }
 
 bool SampClientSession::send_foot_sync(const SampFootSync& sync) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (state() != SampConnectionState::connected) return false;
     auto packet = legacy_transport_ ? encode_samp_foot_sync(sync)
                                     : codec_.encode_foot_sync(send_sequence_, sync);
@@ -621,6 +635,7 @@ bool SampClientSession::send_foot_sync(const SampFootSync& sync) {
 }
 
 bool SampClientSession::send_chat(const char* message) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (message == nullptr || std::strlen(message) > 128 || state() != SampConnectionState::connected) return false;
     const auto length = std::strlen(message);
     SampRpcMessage rpc{101, {static_cast<std::uint8_t>(length)}};
@@ -629,6 +644,7 @@ bool SampClientSession::send_chat(const char* message) {
 }
 
 bool SampClientSession::send_dialog_response(const SampDialogResponse& response) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     // Real roleplay servers can show authentication or class dialogs before
     // the player spawns. Only an established session may reply.
     if (state() != SampConnectionState::connected ||
@@ -641,12 +657,14 @@ bool SampClientSession::send_dialog_response(const SampDialogResponse& response)
 }
 
 bool SampClientSession::send_textdraw_selection(std::uint16_t id, bool player_textdraw) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing ||
         id >= (player_textdraw ? 256 : 2048)) return false;
     const auto wire_id = static_cast<std::uint16_t>(id + (player_textdraw ? 2048 : 0));
     return send_rpc({83, {static_cast<std::uint8_t>(wire_id), static_cast<std::uint8_t>(wire_id >> 8)}});
 }
 bool SampClientSession::send_pickup_collected(std::int32_t id) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (id < 0 || id >= 4096) return false;
     std::vector<std::uint8_t> body(4);
     const auto value=static_cast<std::uint32_t>(id);
@@ -655,16 +673,19 @@ bool SampClientSession::send_pickup_collected(std::int32_t id) {
 }
 
 bool SampClientSession::send_model_file_request(std::uint32_t checksum, bool txd) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;
     std::vector<std::uint8_t> body(4); for (unsigned i=0;i<4;++i) body[i]=static_cast<std::uint8_t>(checksum>>(8*i));
     return send_rpc({static_cast<std::uint8_t>(txd ? 182 : 181), std::move(body)});
 }
 bool SampClientSession::send_model_download_completed() {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (state() != SampConnectionState::connected || play_state_ != SampPlayState::playing) return false;
     return send_rpc({185, {}});
 }
 
 std::size_t SampClientSession::retransmit_due(std::uint32_t interval_ms, std::uint8_t max_attempts) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
     if (interval_ms == 0 || max_attempts == 0) return 0;
     const auto now = std::chrono::steady_clock::now();
     std::size_t resent = 0;
@@ -737,7 +758,7 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
             connection_.send(legacy::encode(send_sequence_++, 6, item.body));
         }
         if (item.body[0] == 32) {
-            disconnect();
+            disconnect_transport();
             return event;
         }
     }
@@ -745,12 +766,58 @@ SampPacketEvent SampClientSession::read_legacy(std::uint32_t timeout_ms) {
 }
 
 SampPacketEvent SampClientSession::poll(std::uint32_t timeout_ms) {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
+    if(!pump_enabled_)return poll_transport(timeout_ms);
+    if(queued_events_.empty())return {};
+    auto queued=std::move(queued_events_.front());queued_events_.pop_front();
+    delivered_spawn_=std::move(queued.spawn);
+    return std::move(queued.event);
+}
+
+void SampClientSession::start_background_pump() {
+    std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
+    if(pump_thread_.joinable()||connection_.state()!=SampConnectionState::connected)return;
+    pump_stop_.store(false);pump_enabled_=true;
+    try {
+    pump_thread_=std::thread([this] {
+        try {
+        const auto movement=[](SampPacketKind kind){return kind==SampPacketKind::foot_sync||kind==SampPacketKind::vehicle_sync||kind==SampPacketKind::passenger_sync;};
+        while(!pump_stop_.load()) {
+            {
+                std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
+                if(connection_.state()!=SampConnectionState::connected)break;
+                for(unsigned i=0;i<16;++i) {
+                    auto event=poll_transport(0);
+                    if(event.kind==SampPacketKind::ignored)break;
+                    if(event.kind==SampPacketKind::rpc||movement(event.kind)) {
+                        if(queued_events_.size()>=1024) {
+                            auto drop=std::find_if(queued_events_.begin(),queued_events_.end(),[&](const QueuedEvent& e){return movement(e.event.kind);});
+                            if(drop!=queued_events_.end())queued_events_.erase(drop);
+                            else if(movement(event.kind))continue;
+                            else {disconnect_transport();set_play_state(SampPlayState::failed);break;}
+                        }
+                        queued_events_.push_back({std::move(event),std::exchange(approved_spawn_,{})});
+                    }
+                }
+                retransmit_due();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        }
+        } catch(...) {
+            std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
+            disconnect_transport();set_play_state(SampPlayState::failed);
+        }
+    });
+    } catch(...) { pump_enabled_=false; }
+}
+
+SampPacketEvent SampClientSession::poll_transport(std::uint32_t timeout_ms) {
     std::vector<std::uint8_t> packet;
     if (state() != SampConnectionState::connected) return {};
     const auto now = std::chrono::steady_clock::now();
     if (now - last_packet_ >= std::chrono::seconds(20) ||
         (play_state_ != SampPlayState::playing && now - stage_since_ >= std::chrono::seconds(10))) {
-        disconnect();
+        disconnect_transport();
         set_play_state(SampPlayState::failed);
         return {};
     }

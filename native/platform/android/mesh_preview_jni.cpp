@@ -74,7 +74,7 @@ namespace {
 // preview frame, without racing the mutable gameplay session.
 struct Session {
     template<class... Args>
-    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { refresh_hud(); }
+    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { game.enable_background_samp();refresh_hud(); }
     void refresh_hud() {
         health.store(game.local_health()); armour.store(game.local_armour());
         money.store(game.local_money()); driving.store(game.driving());

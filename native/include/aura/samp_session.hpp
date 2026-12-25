@@ -12,6 +12,9 @@
 #include <vector>
 #include <chrono>
 #include <utility>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 namespace aura {
 
@@ -175,8 +178,11 @@ public:
     bool send_passenger_sync(const SampPassengerSync& sync);
     bool notify_vehicle(std::uint16_t id, bool entering);
     bool send_foot_sync(const SampFootSync& sync);
-    SampPlayState play_state() const noexcept { return play_state_; }
-    std::optional<SampPlayerSpawn> take_spawn() { return std::exchange(approved_spawn_, {}); }
+    SampPlayState play_state() const noexcept { std::lock_guard<std::recursive_mutex> lock(transport_mutex_);return play_state_; }
+    std::optional<SampPlayerSpawn> take_spawn() { std::lock_guard<std::recursive_mutex> lock(transport_mutex_);return std::exchange(pump_enabled_?delivered_spawn_:approved_spawn_, {}); }
+    // Optional transport-only pump. Receives/acknowledges the actual wire
+    // protocol even while the game/render thread is preparing a heavy frame.
+    void start_background_pump();
     bool send_chat(const char* message);
     bool send_dialog_response(const SampDialogResponse& response);
     bool send_textdraw_selection(std::uint16_t id, bool player_textdraw = false);
@@ -186,12 +192,26 @@ public:
     std::size_t retransmit_due(std::uint32_t interval_ms = 250,
                                std::uint8_t max_attempts = 3);
     void disconnect() noexcept;
-    SampConnectionState state() const noexcept { return connection_.state(); }
+    SampConnectionState state() const noexcept { std::lock_guard<std::recursive_mutex> lock(transport_mutex_);return connection_.state(); }
     const SampPlayerSpawn* local_spawn() const noexcept {
-        return spawn_.has_value() ? &*spawn_ : nullptr;
+        // Copy before returning a pointer so background transport never
+        // invalidates storage observed by the caller.
+        thread_local std::optional<SampPlayerSpawn> snapshot;
+        std::lock_guard<std::recursive_mutex> lock(transport_mutex_);
+        snapshot=spawn_;
+        return snapshot.has_value()?&*snapshot:nullptr;
     }
 
 private:
+    struct QueuedEvent { SampPacketEvent event; std::optional<SampPlayerSpawn> spawn; };
+    mutable std::recursive_mutex transport_mutex_;
+    std::thread pump_thread_;
+    std::atomic<bool> pump_stop_{false};
+    bool pump_enabled_=false;
+    std::deque<QueuedEvent> queued_events_;
+    std::optional<SampPlayerSpawn> delivered_spawn_;
+    SampPacketEvent poll_transport(std::uint32_t timeout_ms);
+    void disconnect_transport() noexcept;
     struct Pending { std::uint32_t sequence; std::vector<std::uint8_t> packet; std::uint8_t attempts; std::chrono::steady_clock::time_point sent; };
     SampPacketEvent read_legacy(std::uint32_t timeout_ms);
     std::deque<legacy::Message> incoming_;
