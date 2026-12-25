@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 original standard vehicle recovery
+
+- Original private vehicle source contained 209 defined vehicle IDs. Initial bulk conversion accepted only 32; remaining vehicles used compressed clump metadata with stale outer lengths. Exact original geometry and atomic tables were located, validated and container lengths corrected. No missing geometry or bindings were synthesized.
+- 209/209 original vehicle models successfully converted and native preview-decoded (1,236,015 aggregate triangles); original material textures recovered from the supplied primary and shared banks. Three synthetic stale-container tests passed. Five original stock model IDs streamed through the actual world network vehicle adapter (400, 411, 522, 487, 556) and each added thousands of real model triangles. Original vehicle IMG/IDE remain private and are not bundled into APKs or GitHub. Full vehicle damage/variant handling and Android driving acceptance remain pending.
+
 ## 2026-12-25 Android animation capability diagnostics
 
 - Both current Android ABI libraries built with NDK r28c/API24 including bounded distant LOD, offline/companion character discovery, and fixed animation capability label emitted to Logcat when a private game directory is opened. The label indicates whether the prepared original animation was accepted; no private asset path is logged. Latest diagnostic mobile runtime still pending.

@@ -81,4 +81,10 @@ bank. For the discovered game-directory multiplayer entry, place the private
 converted files under `character/male01.dff`, `character/male01.txd`,
 `character/locomotion.ifp`, and `character/locomotion.ifp.locomotion`.
 Absent or invalid optional animated packs fall back to the static IMG
-character. Do not distribute original conversions.
+character. Do not distribute original conversions. For original standard vehicles,
+`tool/import_mobile_vehicles.py` uses the private mobile IMG, primary/shared
+texture banks and original user-provided vehicles.ide to build a separate
+`vehicles.img` and compatible `vehicles.ide`. Its repair path validates
+complete original geometry/atomic tables and corrects stale compressed
+container lengths without guessing missing bindings. Place both files beside
+the private converted world for standard vehicle streaming.
