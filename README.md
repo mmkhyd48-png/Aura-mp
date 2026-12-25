@@ -63,3 +63,11 @@ road/ground samples in the original data's Los Santos, San Fierro, Las Venturas
 and countryside regions. Build it with `-DAURA_WORLD_ASSET_TEST=ON`, then run
 `world_asset_live_test /path/to/private-import /path/to/original/data/map.zon`.
 It is intentionally not part of CTest or CI.
+
+
+For a private test of one original vehicle or static pedestrian, use
+`tool/import_mobile_actor.py` with the same model and texture archives,
+the separate DragonFF checkout, `--shared-textures-bin` for a local shared
+texture archive, `--model` and a new `--output` directory. It requires the
+complete original atomic table and all referenced material textures.
+`--static-bind-pose` is an explicit non-animated pedestrian test option.

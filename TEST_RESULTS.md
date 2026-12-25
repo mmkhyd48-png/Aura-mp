@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 original actor and vehicle test, Android native package refresh
+
+- Separate user-supplied shared texture archive resolved 590 texture names, including the previously missing original vehicle materials. Complete original DFF atomics found for 32 of 212 vehicle definitions sampled. Converted original monster truck (13 atomics, nine material textures) and reproduced byte-identical DFF/TXD using `tool/import_mobile_actor.py`. Native GameplayFiles loaded it with original handling data, entered it and drove 6.86 metres on real Los Santos terrain. Optional real original pedestrian static bind-pose import added 1,209 triangles to the same native frame. Full car fleet and skeletal animation remain pending.
+- Cross-compiled Android native engine from the all-city streaming changes using NDK r28c/API24 for arm64-v8a and x86_64. Created updated debug test APKs by replacing only the native engine library in the previously verified Flutter host APKs and re-signing with a new debug key. Verified all other archive entries unchanged, 16KiB alignment, and v2/v3 signatures. ARM64 APK SHA-256 `bb34601fa48938085fac3f03b7aee12f77b0c93798513828a61e4c8ffbebf4c9`; x86_64 APK SHA-256 `f0a2e16afb0fcd74ff072759a44071c3151b2dfa00a03fdcdb263c76e78a5203`. No assets embedded in either APK. New package runtime/SA-MP test pending; installation over the previous differently signed debug APK may require uninstalling it.
+
 ## 2026-12-25 expanded outdoor world and collision streaming
 
 - User-supplied archive import with `--region all`: 7,677 distinct original-model files, 7,720 native model IDs, 30,483 outdoor placements, and 3,606 retained LOD relations. 41 model conversions were skipped (missing textures, unsupported/incomplete mesh bindings or bounded decoder timeout). The full native per-model preview pass verified all 7,720 imported IDs. A one-atomic model with a unique named root and explicitly named Omni light-helper child frames can be converted in a static bind pose; incomplete multi-mesh atomics are still excluded.
