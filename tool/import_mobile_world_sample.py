@@ -5,10 +5,12 @@ DragonFF code is bundled. Supports raw and run-length encoded BC1/BC3 records an
 """
 from pathlib import Path
 import argparse,struct,collections,re,math,json,sys,signal
+from contextlib import ExitStack
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--models-img", type=Path, required=True)
 parser.add_argument("--textures-bin", type=Path, required=True)
+parser.add_argument("--shared-textures-bin", type=Path, action="append", default=[], help="additional original local texture banks, used only for names missing in primary")
 parser.add_argument("--data-dir", type=Path, required=True, help="extracted original GTA SA data folder")
 parser.add_argument("--dragonff-dir", type=Path, required=True, help="separate DragonFF source checkout")
 parser.add_argument("--output", type=Path, required=True, help="new empty output directory")
@@ -42,7 +44,15 @@ for p in sorted(backup.rglob('*')):
 defs={k:next(iter(v)) for k,v in defs.items() if len(v)==1}
 from mobile_texture_records import load_texture_index, read_base_pixels
 tex, texture_stats=load_texture_index(t)
-print("texture index",dict(texture_stats),"original static ID definitions",len(defs))
+texture_source={name:t for name in tex}
+shared_added=0
+for source in args.shared_textures_bin:
+ source=source.resolve()
+ index,_=load_texture_index(source)
+ for name,record in index.items():
+  if name not in tex:
+   tex[name]=record;texture_source[name]=source;shared_added+=1
+print("texture index",dict(texture_stats),"shared-only names",shared_added,"original static ID definitions",len(defs))
 rows=[]
 for p in sorted((backup/'maps').rglob('*') if args.region=='all' else (backup/'maps'/'LA').glob('*')):
  if p.suffix.lower()!='.ipl':continue
@@ -147,7 +157,9 @@ files={}; actual=[]; failures={}; attempted=set()
 def conversion_timeout(signum, frame):
  raise TimeoutError("model decoder exceeded time limit")
 if hasattr(signal,'SIGALRM'):signal.signal(signal.SIGALRM,conversion_timeout)
-with q.open('rb') as f,t.open('rb') as textures:
+with ExitStack() as stack:
+ f=stack.enter_context(q.open('rb'))
+ textures={source:stack.enter_context(source.open('rb')) for source in set(texture_source.values())}
  for source,idx,row,model,ns in picked:
   if model in attempted: continue
   attempted.add(model)
@@ -190,7 +202,7 @@ with q.open('rb') as f,t.open('rb') as textures:
     records=[]
     for name in sorted(ns):
      record=tex[name];w,hi=record.width,record.height
-     pixels=read_base_pixels(textures,record)
+     pixels=read_base_pixels(textures[texture_source[name]],record)
      fmt=0x31545844 if record.block_bytes==8 else 0x35545844
      rec=struct.pack('<II32s32sIIHHBBBBI',9,0,name.encode(),b'',0,fmt,w,hi,16,1,4,8,len(pixels))+pixels
      records.append(chunk(0x15,chunk(1,rec)+chunk(3,b'')))
@@ -244,6 +256,6 @@ if args.include_environment:
   for name in ("timecyc.dat","water.dat"):
    (out/name).unlink(missing_ok=True)
    if name in environment_files:environment_files.remove(name)
-summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats)}
+summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats),'shared_only_texture_names':shared_added}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

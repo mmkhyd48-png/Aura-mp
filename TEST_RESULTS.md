@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 original shared textures and LOD fallback
+
+- Additional user-provided shared texture bank contributed 584 previously unavailable texture names, recovering one original exterior model and seven placements. Expanded import now has 9,727 model files and 41,870 placements (11,387 provisional), 64 model conversion failures.
+- Original LOD coverage remains while linked detail models are missing or still loading; rendered parent is suppressed when all child assets are resident. Native 20/20 CTests passed.
+
 ## 2026-12-25 real world GLES and terrain coverage corrections
 
 - Software Mesa GLES pbuffer rendered actual private GTA SA geometry, textures, animated character and original water. Warm 64-resident Los Santos sample rendered 50,634 triangles across 110 batches and 608 water triangles; warm GLES draws took about 17–21 ms on the cloud Linux host. Not an Android performance result; missing visual world coverage remains visible.

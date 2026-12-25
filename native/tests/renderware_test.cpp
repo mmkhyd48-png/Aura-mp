@@ -325,6 +325,12 @@ static void world_fixture() {
     const auto assembled = aura::assemble_world_sections({low}, {{high}});
     check(aura::visible_world_objects(assembled, {10,20,30}, 0, 100, 3) ==
         std::vector<std::size_t>{1});
+    check(aura::visible_world_objects(assembled, {10,20,30}, 0, 100, 1,true)==std::vector<std::size_t>{0});
+    aura::WorldWindow fallback({{stream,archive}});
+    fallback.update(assembled,{10,20,30},0,100,1,1,1000000);
+    check(fallback.residents().size()==1&&fallback.residents()[0].object==0);
+    fallback.update(assembled,{10,20,30},0,100,2,1,1000000);
+    check(fallback.residents().size()==1&&fallback.residents()[0].object==1);
     check(aura::visible_world_objects(assembled, {30,20,30}, 0, 100, 3) ==
         std::vector<std::size_t>{0});
     rejects([&] { aura::assemble_world_sections({high}, {}); });

@@ -158,7 +158,7 @@ std::vector<WorldObject> assemble_world_sections(std::vector<WorldObject> parent
 }
 
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
-    std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit) {
+    std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit, bool keep_lod_fallbacks) {
     if (!std::isfinite(radius) || radius <= 0 ||
         !std::all_of(eye.begin(), eye.end(), [](double v) { return std::isfinite(v); })) {
         throw std::runtime_error("Invalid world selection range");
@@ -179,7 +179,7 @@ std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& o
         if (link) ++detailed[item.lod];
         candidates.emplace_back(distance, i);
     }
-    candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto& entry) {
+    if(!keep_lod_fallbacks)candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto& entry) {
         const auto i = entry.second;
         return linked[i] && linked[i] == detailed[i];
     }), candidates.end());
@@ -266,7 +266,7 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
     // Keep a small hysteresis ring around the visible radius so camera jitter does
     // not repeatedly load/unload assets at the boundary. Residents are still
     // capped by object_limit; the ring only warms the bounded cache.
-    const auto wanted = visible_world_objects(objects, eye, interior, radius * 1.15, object_limit);
+    const auto wanted = visible_world_objects(objects, eye, interior, radius * 1.15, object_limit, true);
     std::map<Key, Cached> next;
     std::set<Key> over_budget;
     std::vector<WorldResident> visible;
@@ -311,6 +311,28 @@ void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<dou
         next.emplace(key, resource);
         retained += resource.bytes;
     }
+    // A detail group is only ready when all of its actual child assets
+    // are decoded and retained. Before this point, keep the original LOD
+    // coverage rather than deleting it on distance checks alone.
+    std::vector<unsigned> linked(objects.size()), loaded(objects.size());
+    std::vector<bool> resident(objects.size(),false);
+    for(const auto& item:visible)resident[item.object]=true;
+    for(std::size_t i=0;i<objects.size();++i) {
+        const auto parent=objects[i].lod;
+        if(objects[i].interior!=interior||parent<0||std::size_t(parent)>=objects.size()||
+           std::size_t(parent)==i||objects[parent].interior!=interior)continue;
+        ++linked[parent];if(resident[i])++loaded[parent];
+    }
+    visible.erase(std::remove_if(visible.begin(),visible.end(),[&](const WorldResident& r) {
+        const auto i=r.object;
+        if(linked[i]&&linked[i]==loaded[i])return true;
+        auto parent=objects[i].lod;
+        for(unsigned level=0;level<32&&parent>=0&&std::size_t(parent)<objects.size();++level) {
+            if(resident[parent]&&linked[parent]>loaded[parent])return true;
+            parent=objects[parent].lod;
+        }
+        return false;
+    }),visible.end());
     cache_.swap(next);
     residents_.swap(visible);
     // Include retained, non-visible assets: this is the actual decoded memory

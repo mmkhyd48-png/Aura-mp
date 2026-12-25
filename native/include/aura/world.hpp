@@ -42,7 +42,8 @@ std::vector<WorldObject> read_world_objects(std::string_view ide, rw::Bytes ipl)
 std::vector<WorldObject> assemble_world_sections(std::vector<WorldObject> parent,
     std::vector<std::vector<WorldObject>> streamed);
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
-    std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit);
+    std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit,
+    bool keep_lod_fallbacks = false);
 WorldAsset read_world_asset(std::istream& img, const ImgArchive& archive, const WorldObject& object);
 struct WorldArchiveSource {
     std::reference_wrapper<std::istream> stream;
