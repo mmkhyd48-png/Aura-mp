@@ -14,6 +14,7 @@ parser.add_argument("--dragonff-dir", type=Path, required=True, help="separate D
 parser.add_argument("--output", type=Path, required=True, help="new empty output directory")
 parser.add_argument("--region", choices=("los-santos","all"), default="los-santos", help="outdoor region selection")
 parser.add_argument("--include-backup-only", action="store_true", help="include original-backup IDs with no independent COL ID; report these separately")
+parser.add_argument("--include-environment", action="store_true", help="copy original private timecyc.dat, water.dat, handling.cfg and carcols.dat when available")
 args=parser.parse_args()
 q,t,backup,out=(p.resolve() for p in (args.models_img,args.textures_bin,args.data_dir,args.output))
 if out.exists() and (not out.is_dir() or any(out.iterdir())):
@@ -231,6 +232,18 @@ with (out/'section.img').open('wb') as output:
  output.write(directory)
  for data in files.values():
   output.write(data);output.write(b'\0'*((-len(data))%sector))
-summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats)}
+environment_files=[]
+if args.include_environment:
+ for name in ("timecyc.dat","water.dat","handling.cfg","carcols.dat"):
+  source=backup/name
+  # A partial weather/water pair would make GameplayFiles reject the import.
+  if name in ("timecyc.dat","water.dat") and not all((backup/n).is_file() for n in ("timecyc.dat","water.dat")):continue
+  if source.is_file() and source.resolve().is_relative_to(backup) and 0<source.stat().st_size<=16*1024*1024:
+   (out/name).write_bytes(source.read_bytes());environment_files.append(name)
+ if ("timecyc.dat" in environment_files)!=("water.dat" in environment_files):
+  for name in ("timecyc.dat","water.dat"):
+   (out/name).unlink(missing_ok=True)
+   if name in environment_files:environment_files.remove(name)
+summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats)}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

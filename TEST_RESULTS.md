@@ -5,6 +5,7 @@
 - Original private asset import with optional backup-only streaming IDs: 9,726 model files and 41,863 outdoor placements, including 11,387 lacking independent collision-name corroboration; 65 attempted models failed. 5,155 LOD links retained. These counts are conditional on original backup ID mapping, not proof of full fidelity.
 - Native world harness loaded and walked on real terrain in all four original map regions: Los Santos (12,768), San Fierro (6,302), Las Venturas (9,769), countryside/desert (13,024) placements. Native 20/20 CTests passed with safe plus-sign model-name handling.
 - An original mobile pedestrian was converted using its actual named skeleton and weighted rest pose, with 1,209 triangles and native vertical bounds 0–1.905 m. Three synthetic pose tests passed. Static only, no animated skinning yet.
+- All 10,016 distinct model IDs in the expanded import decoded and produced native model previews. Original vehicle palette parser accepted 126 colours and eight named vehicle pairs. Original weather/time and water data loaded: 307 water polygons, distinct midnight/noon sky colours; all four city/countryside movement checks passed with original environmental and handling data present.
 - Full original asset content remains private and is not embedded in APKs or committed.
 
 ## 2026-12-25 SA-MP independent network service
