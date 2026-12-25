@@ -161,7 +161,16 @@ class GameplayActivity : Activity() {
                         armourBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = game.localArmour() }
                         root.addView(healthBar, FrameLayout.LayoutParams(220, 14, Gravity.TOP or Gravity.END).apply { topMargin = 72; rightMargin = 12 })
                         root.addView(armourBar, FrameLayout.LayoutParams(220, 14, Gravity.TOP or Gravity.END).apply { topMargin = 90; rightMargin = 12 })
-                        root.addView(MinimapView(this), FrameLayout.LayoutParams(180, 180, Gravity.BOTTOM or Gravity.END))
+                        // Keep the status radar away from run/brake/jump touch targets.
+                        // Size in dp so it does not dominate high-density screens.
+                        val density = resources.displayMetrics.density
+                        root.addView(MinimapView(this), FrameLayout.LayoutParams(
+                            (100 * density).toInt(), (100 * density).toInt(),
+                            Gravity.TOP or Gravity.START
+                        ).apply {
+                            topMargin = (56 * density).toInt()
+                            leftMargin = (6 * density).toInt()
+                        })
                         root.addView(Button(this).apply {
                             text = "Exit"
                             setOnClickListener { finish() }

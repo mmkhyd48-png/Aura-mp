@@ -89,6 +89,7 @@ public final class GameplayNative implements AutoCloseable {
     private static native int localArmour(long handle);
     private static native long localMoney(long handle);
     public static native boolean gameDirectoryReady(String directory);
+    public static native String gameDirectoryValidationError(String directory);
     private static native long createDiscovered(String directory, double x, double y, double z, int interior, boolean multiplayer);
     public void toggleVehicle() { run(GameplayNative::enterExit); }
     private static native void enterExit(long handle);

@@ -71,6 +71,59 @@ void main() {
     },
   );
 
+  test(
+    'split game archives merge and an invalid part stops the queue',
+    () async {
+      final first = await createZip('part1', [
+        ArchiveFile.string('models/world.img', 'first'),
+      ]);
+      final second = await createZip('part2', [
+        ArchiveFile.string('data/maps.ipl', 'second'),
+      ]);
+      await service.installLocalArchives([first, second]);
+      expect(
+        await File('${service.game.path}/models/world.img').readAsString(),
+        'first',
+      );
+      expect(
+        await File('${service.game.path}/data/maps.ipl').readAsString(),
+        'second',
+      );
+
+      final bad = await createZip('invalid', [
+        ArchiveFile.string('../escape.txt', 'invalid'),
+      ]);
+      final third = await createZip('part3', [
+        ArchiveFile.string('models/unused.img', 'must not run'),
+      ]);
+      await expectLater(
+        service.installLocalArchives([first, bad, third]),
+        throwsFormatException,
+      );
+      expect(
+        await File('${service.game.path}/models/world.img').readAsString(),
+        'first',
+      );
+      expect(
+        await File('${service.game.path}/models/unused.img').exists(),
+        isFalse,
+      );
+      expect(service.job, isNull);
+    },
+  );
+
+  test('flat imported maps are recognized without original folder names', () async {
+    final path = await createZip('flat', [
+      ArchiveFile.string('section.ide', 'definition'),
+      ArchiveFile.string('section.ipl', 'placement'),
+      ArchiveFile.string('world_1.img', 'archive'),
+      ArchiveFile.string('section.col', 'collision'),
+    ]);
+    await service.install(path: path);
+    expect(service.hasFlatNativeMap, isTrue);
+    expect(service.found.length, lessThan(DownloadService.requiredFolders.length));
+  });
+
   test('unsafe archive paths never reach the game directory', () async {
     final path = await createZip('unsafe', [
       ArchiveFile.string(

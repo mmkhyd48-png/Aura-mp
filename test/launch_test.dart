@@ -61,4 +61,24 @@ void main() {
       });
     },
   );
+  test('offline native world uses the imported directory and default spawn', () async {
+    const channel = MethodChannel('com.auramp.launcher/client');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await LaunchService().playImportedWorld('/data/Aura MP/Game');
+    expect(calls.single.method, 'playGameDirectory');
+    expect(calls.single.arguments, {
+      'gameDir': '/data/Aura MP/Game',
+      'x': 1910.64,
+      'y': -1395.5,
+      'z': 19.5457,
+      'interior': 0,
+    });
+  });
+
 }

@@ -332,6 +332,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                 onPressed: () => Navigator.pop(context, 'import'),
                 child: const Text('Choose folder'),
               ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, 'zip'),
+                child: const Text('Import ZIPs'),
+              ),
               if (resources.isNotEmpty)
                 FilledButton(
                   onPressed: () => Navigator.pop(context, 'download'),
@@ -347,7 +351,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             await files.install(package: package);
           }
         } else {
-          await pick(true);
+          await pick(choice != 'zip');
         }
         if (!mounted) return;
         if (!await launcher.hasGameDirectory(directory)) {
@@ -368,14 +372,15 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             content: Text('$validationError\n\nImport a complete, authorized game folder or retry validation.'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context, 'return'), child: const Text('Return to Launcher')),
-              TextButton(onPressed: () => Navigator.pop(context, 'import'), child: const Text('Import Resources')),
+              TextButton(onPressed: () => Navigator.pop(context, 'import'), child: const Text('Import folder')),
+              TextButton(onPressed: () => Navigator.pop(context, 'zip'), child: const Text('Import ZIPs')),
               FilledButton(onPressed: () => Navigator.pop(context, 'retry'), child: const Text('Retry')),
             ],
           ),
         );
         if (!mounted || action == 'return' || action == null) return;
-        if (action == 'import') {
-          await pick(true);
+        if (action == 'import' || action == 'zip') {
+          await pick(action == 'import');
         }
         if (!mounted) return;
         validationError = await launcher.gameDirectoryValidationError(directory);
@@ -399,8 +404,31 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   Future<void> offline() async {
-    if (!await launcher.offline()) {
-      toast('Standalone Mode · No compatible GTA: San Andreas app was found.');
+    if (openingGame || picking) return;
+    if (!filesReady || files.job != null) {
+      toast('Wait for game storage or the current import to finish.');
+      return;
+    }
+    setState(() => openingGame = true);
+    try {
+      final directory = files.game.path;
+      if ((Platform.isAndroid || Platform.isIOS) &&
+          await launcher.hasGameDirectory(directory)) {
+        final error = await launcher.gameDirectoryValidationError(directory);
+        if (error != null) {
+          if (mounted) toast(error);
+          return;
+        }
+        await launcher.playImportedWorld(directory);
+      } else if (!await launcher.offline()) {
+        if (mounted) toast('Import your game ZIPs in Files & Mods to play the Aura world.');
+      }
+    } on PlatformException catch (error) {
+      if (mounted) toast(error.message ?? 'Could not open the imported world.');
+    } catch (error) {
+      if (mounted) toast('Could not open the imported world. $error');
+    } finally {
+      if (mounted) setState(() => openingGame = false);
     }
   }
 
@@ -1179,8 +1207,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             badge(
-              ready ? 'Files Ready' : 'Standalone Mode',
-              ready ? green : amber,
+              ready ? 'Files Ready' : files.hasFlatNativeMap ? 'Native Map Imported' : 'Standalone Mode',
+              ready || files.hasFlatNativeMap ? green : amber,
               dot: true,
             ),
             const SizedBox(height: 10),
@@ -1194,7 +1222,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               style: const TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 12),
-            ...DownloadService.requiredFolders.map(
+            if (files.hasFlatNativeMap)
+              const Text('Native map files detected. Optional original folders may be absent; gameplay validates the imported files.'),
+            if (!files.hasFlatNativeMap) ...DownloadService.requiredFolders.map(
               (name) => Row(
                 children: [
                   Icon(
@@ -1230,7 +1260,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           OutlinedButton.icon(
             onPressed: files.job == null && !picking ? () => pick(false) : null,
             icon: const Icon(Icons.archive_outlined),
-            label: const Text('Import ZIP'),
+            label: const Text('Import ZIPs'),
           ),
           if (Platform.isAndroid || Platform.isIOS)
             OutlinedButton.icon(
@@ -1247,6 +1277,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                   : null,
               icon: const Icon(Icons.map_outlined),
               label: const Text('Preview map section'),
+            ),
+          if (Platform.isAndroid || Platform.isIOS)
+            OutlinedButton.icon(
+              onPressed: files.job == null && !picking && !openingGame
+                  ? offline : null,
+              icon: const Icon(Icons.public),
+              label: const Text('Play imported world'),
             ),
           if (Platform.isAndroid || Platform.isIOS)
             OutlinedButton.icon(
@@ -1424,18 +1461,36 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     setState(() => picking = true);
     Directory? stagedFolder;
     try {
-      String? path;
       if (folder) {
         const bridge = MethodChannel('com.auramp.launcher/client');
-        path = await bridge.invokeMethod<String>('folder');
-        if (path != null) stagedFolder = Directory(path);
+        final path = await bridge.invokeMethod<String>('folder');
+        if (path == null) return;
+        stagedFolder = Directory(path);
+        if (mounted) await runInstall(path: path, folder: true);
       } else {
-        path = (await FilePicker.platform.pickFiles(
+        final selection = await FilePicker.platform.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['zip'],
-        ))?.files.single.path;
+          allowMultiple: true,
+        );
+        if (selection == null || !mounted) return;
+        final paths = selection.files.map((file) => file.path).toList();
+        if (paths.any((path) => path == null || path.isEmpty)) {
+          throw const FormatException('Select readable local ZIP archives.');
+        }
+        // All parts merge into the same game directory; stop immediately on a
+        // failed or cancelled part instead of silently skipping it.
+        await files.installLocalArchives(paths.cast<String>());
+        if (mounted) toast('${paths.length} ZIP archive(s) imported.');
       }
-      if (path != null && mounted) await runInstall(path: path, folder: folder);
+    } on DioException catch (error) {
+      if (mounted) {
+        toast(
+          CancelToken.isCancel(error)
+              ? 'Import cancelled. Completed archives are retained.'
+              : 'Import failed. ${error.message ?? error.type.name}',
+        );
+      }
     } catch (error) {
       toast('Could not import the selected files. $error');
     } finally {
@@ -1674,7 +1729,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         card(
           ListTile(
             title: const Text('Play offline'),
-            subtitle: const Text('Open GTA: San Andreas on Android.'),
+            subtitle: const Text('Play the imported Aura world, or open GTA: San Andreas on Android if installed.'),
             contentPadding: EdgeInsets.zero,
             trailing: const Icon(Icons.open_in_new),
             onTap: offline,

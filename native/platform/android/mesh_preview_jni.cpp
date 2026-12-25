@@ -265,6 +265,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_gam
     } catch (const std::exception&) { return JNI_FALSE; }
 }
 
+extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_GameplayNative_gameDirectoryValidationError(
+    JNIEnv* env, jclass, jstring path) {
+    try {
+        const auto error = aura::validate_game_assets(asset_path(env, path));
+        return error.empty() ? nullptr : env->NewStringUTF(error.c_str());
+    } catch (const std::exception& e) { gameplay_error(env,e); return nullptr; }
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_startCompanion(
     JNIEnv* env, jclass, jlong handle) {
     try {

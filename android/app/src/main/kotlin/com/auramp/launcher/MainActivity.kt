@@ -35,6 +35,20 @@ class MainActivity : FlutterActivity() {
                             }
                         }.start()
                     }
+                    "gameDirectoryValidationError" -> {
+                        val directory = call.arguments as? String
+                        Thread {
+                            try {
+                                val error = if (directory.isNullOrBlank()) "Invalid game directory."
+                                    else GameplayNative.gameDirectoryValidationError(directory)
+                                runOnUiThread { result.success(error) }
+                            } catch (error: Exception) {
+                                runOnUiThread { result.error("GAMEPLAY_ASSETS", error.localizedMessage, null) }
+                            } catch (_: LinkageError) {
+                                runOnUiThread { result.error("NATIVE_GAMEPLAY", "Native gameplay unavailable.", null) }
+                            }
+                        }.start()
+                    }
                     "playServer" -> {
                         val directory = call.argument<String>("gameDir")
                         val host = call.argument<String>("host")
@@ -47,6 +61,23 @@ class MainActivity : FlutterActivity() {
                             startActivity(Intent(this, GameplayActivity::class.java)
                                 .putExtra("gameDir", directory).putExtra("host", host)
                                 .putExtra("port", port).putExtra("nickname", nickname))
+                            result.success(null)
+                        }
+                    }
+                    "playGameDirectory" -> {
+                        val directory = call.argument<String>("gameDir")
+                        val x = call.argument<Number>("x")?.toDouble()
+                        val y = call.argument<Number>("y")?.toDouble()
+                        val z = call.argument<Number>("z")?.toDouble()
+                        val interior = call.argument<Int>("interior") ?: 0
+                        if (directory.isNullOrBlank() || x == null || y == null || z == null ||
+                            !x.isFinite() || !y.isFinite() || !z.isFinite() || interior !in 0..255) {
+                            result.error("GAMEPLAY_ASSETS", "Invalid game folder or spawn.", null)
+                        } else {
+                            startActivity(Intent(this, GameplayActivity::class.java)
+                                .putExtra("gameDir", directory)
+                                .putExtra("x", x).putExtra("y", y).putExtra("z", z)
+                                .putExtra("interior", interior))
                             result.success(null)
                         }
                     }

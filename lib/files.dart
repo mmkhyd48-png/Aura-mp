@@ -78,6 +78,7 @@ class DownloadService extends ChangeNotifier {
   ];
   late final Directory game;
   Set<String> found = {};
+  bool hasFlatNativeMap = false;
   Map<String, bool> mods = {};
   List<Package> packages = [];
   Map<String, String> installed = {};
@@ -114,6 +115,11 @@ class DownloadService extends ChangeNotifier {
 
   Future<void> scan() async {
     final entries = await game.list().toList();
+    final flatFiles = entries.whereType<File>()
+        .map((entry) => _basename(entry.path).toLowerCase()).toSet();
+    hasFlatNativeMap = ['.ide', '.ipl', '.img', '.col'].every(
+      (extension) => flatFiles.any((name) => name.endsWith(extension)),
+    );
     final names = entries
         .whereType<Directory>()
         .map((entry) => _basename(entry.path).toLowerCase())
@@ -237,6 +243,14 @@ class DownloadService extends ChangeNotifier {
 
   List<Package> get gamePackages =>
       packages.where((package) => package.gameResources).toList();
+
+  /// Import a split game pack in the selected order. Each archive is
+  /// independently transactional; earlier completed parts remain on failure.
+  Future<void> installLocalArchives(List<String> paths) async {
+    for (final path in paths) {
+      await install(path: path);
+    }
+  }
 
   Future<void> install({
     Package? package,

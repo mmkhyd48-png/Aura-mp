@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
         }
       case "playServer":
         self.openPreview(call.arguments, world: true, gameplay: true, multiplayer: true, result: result)
-      case "playWorld":
+      case "playWorld", "playGameDirectory":
         self.openPreview(call.arguments, world: true, gameplay: true, result: result)
       case "preview", "previewWorld":
         self.openPreview(call.arguments, world: call.method == "previewWorld", result: result)
@@ -83,6 +83,17 @@ import UniformTypeIdentifiers
       }
       ModelPreview.playServer(host: host, port: port, nickname: nickname,
                               directory: directory, completion: presentPreview)
+    } else if gameplay, let a = arguments as? [String: Any],
+      let directory = a["gameDir"] as? String {
+      guard !directory.isEmpty, let x = a["x"] as? Double,
+        let y = a["y"] as? Double, let z = a["z"] as? Double,
+        let interior = a["interior"] as? Int,
+        x.isFinite, y.isFinite, z.isFinite, (0...255).contains(interior) else {
+        result(FlutterError(code: "GAME_ASSETS", message: "Invalid game folder or spawn.", details: nil))
+        return
+      }
+      ModelPreview.play(gameDirectory: directory, x: x, y: y, z: z,
+                        interior: interior, completion: presentPreview)
     } else if gameplay {
       guard let a = arguments as? [String: Any], let ide = a["ide"] as? String,
         let ipl = a["ipl"] as? String, let img = a["img"] as? String,

@@ -55,6 +55,15 @@ class LaunchService {
     });
   }
 
+  Future<void> playImportedWorld(String directory) =>
+      _client.invokeMethod<void>('playGameDirectory', {
+        'gameDir': directory,
+        'x': 1910.64,
+        'y': -1395.5,
+        'z': 19.5457,
+        'interior': 0,
+      });
+
   Future<bool> offline() async => Platform.isAndroid && await _invoke('gta');
 
   Future<bool> _invoke(String method) async {
