@@ -25,7 +25,7 @@ endif()
 if(ANDROID)
     add_library(aura_gl_preview SHARED platform/android/mesh_preview_gl.cpp platform/android/mesh_preview_jni.cpp)
     target_include_directories(aura_gl_preview PUBLIC platform/android)
-    target_link_libraries(aura_gl_preview PUBLIC aura_resources aura_network GLESv3)
+    target_link_libraries(aura_gl_preview PUBLIC aura_resources aura_network GLESv3 log)
 endif()
 
 if(APPLE)

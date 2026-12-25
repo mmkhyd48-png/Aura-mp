@@ -4,6 +4,7 @@
 #include "aura/control_layout.hpp"
 
 #include <jni.h>
+#include <android/log.h>
 #include <algorithm>
 #include <memory>
 #include <stdexcept>
@@ -165,6 +166,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
         if (interior < 0 || interior > 255) throw std::runtime_error("Invalid gameplay interior");
         auto result = std::make_unique<Session>(asset_path(env, directory),
             std::array<double,3>{x,y,z}, static_cast<unsigned>(interior), multiplayer == JNI_TRUE);
+        // Record only a fixed capability label, never a user path or asset name.
+        const bool animated=result->game.diagnostic_log().find("original animated character loaded")!=std::string::npos;
+        __android_log_print(ANDROID_LOG_INFO,"AuraGameplay","Original animated character loaded: %s",animated?"yes":"no");
         return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
     } catch (const std::exception& e) { gameplay_error(env, e); return 0; }
 }

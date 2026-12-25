@@ -1,5 +1,9 @@
 # Test results
 
+## 2026-12-25 Android animation capability diagnostics
+
+- Both current Android ABI libraries built with NDK r28c/API24 including bounded distant LOD, offline/companion character discovery, and fixed animation capability label emitted to Logcat when a private game directory is opened. The label indicates whether the prepared original animation was accepted; no private asset path is logged. Latest diagnostic mobile runtime still pending.
+
 ## 2026-12-25 actual server teleport across all four regions
 
 - Real official open.mp local loopback fixture port 27780 spawned four independent native sessions and sent the original map positions for Los Santos, San Fierro, Las Venturas, and countryside. Each session reached Playing, accepted the server teleport, remained grounded after gameplay ticks, and generated actual private world previews (38,201 / 35,514 / 38,449 / 22,603 triangles, respectively).
