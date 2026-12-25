@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 real local multiplayer movement acceptance
+
+- Official open.mp disposable local server at port 27779, native host actual original private prepared Los Santos world and animated actor: CONNECT, SPAWN, SYNC, dialog response, and server-measured movement from 1910.64 to 1911.16 at original spawn, logged by actual server. Native session then remained connected while walking ticks ran for four seconds. This is a native host test, not Android touch proof.
+- Android earlier Java-fix APK connected and spawned on real local server and remained connected approximately 149 seconds. Actual screenshot showed game world behind System UI ANR. Latest terrain/animation APK Android retry is still pending.
+
 ## 2026-12-25 native Android HUD responsiveness and lighting
 
 - Render thread keeps mutable session work under its native lock; UI-side status and HUD reads now use atomic snapshots, touch input uses the existing MobileInput mutex directly, queued chat/dialog/textdraw polling returns without taking a busy simulation lock, and a busy audio read supplies silence instead of blocking. Native JNI source compiled with NDK r28c for both Android ARM64 and x86_64. Runtime acceptance pending on these latest builds.
