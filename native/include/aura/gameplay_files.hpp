@@ -173,6 +173,38 @@ public:
 
     void load_animated_dff(const std::string& dff,const std::string& txd,
         const std::string& ifp,const std::map<Locomotion,std::string>& names) {
+        auto asset=read_animated_asset(dff,txd,ifp,names);
+        world_->set_animated_character(std::move(asset.first),std::move(asset.second));
+    }
+    // Optional numeric stock-skin files are private imports, not downloaded assets.
+    bool load_stock_animated_character(const std::string& directory,std::uint32_t id) {
+        if (id==7 || id>311 || directory.empty()) return false;
+        if (world_->has_stock_character(id)) return true;
+        if (world_->stock_character_count()>=24) return false;
+        try {
+            namespace fs=std::filesystem;
+            const auto root=fs::canonical(directory);
+            const auto folder=root/"character";
+            const auto safe=[&](const fs::path& name,std::uintmax_t cap)->std::string {
+                const auto path=fs::canonical(folder/name);
+                const auto relative=path.lexically_relative(root);
+                if(relative.empty()||*relative.begin()==".."||!fs::is_regular_file(path)||fs::file_size(path)>cap)
+                    throw std::runtime_error("Invalid stock character asset path");
+                return path.string();
+            };
+            const auto stem=fs::path("stock")/std::to_string(id);
+            const auto bank=safe("locomotion.ifp",32*1024*1024);
+            if (safe("locomotion.ifp.locomotion",4096)!=bank+".locomotion") return false;
+            if (fs::exists(folder/"locomotion.ifp.actions") &&
+                safe("locomotion.ifp.actions",4096)!=bank+".actions") return false;
+            auto asset=read_animated_asset(safe(stem.string()+".dff",4*1024*1024),
+                safe(stem.string()+".txd",4*1024*1024),bank,{});
+            return world_->set_stock_animated_character(id,std::move(asset.first),std::move(asset.second));
+        } catch(const std::exception&) { return false; }
+    }
+    using AnimatedAsset=std::pair<AnimatedCharacter,std::vector<rw::Texture>>;
+    static AnimatedAsset read_animated_asset(const std::string& dff,const std::string& txd,
+        const std::string& ifp,const std::map<Locomotion,std::string>& names) {
         const auto data=read(dff,16*1024*1024);
         const rw::Bytes bytes{data.data(),data.size()};
         auto scene=rw::read_dff_scene(bytes);
@@ -180,10 +212,16 @@ public:
         auto mesh=std::move(scene.meshes.at(scene.atomics.front().mesh));
         auto skin=decode_skin_payload(rw::find_dff_skin(bytes,scene.atomics.front().mesh),
             mesh.vertices.size(),std::move(scene.skin_frames));
-        load_animated_character(std::move(mesh),std::move(scene.frames),std::move(skin),txd,ifp,names);
+        return make_animated_asset(std::move(mesh),std::move(scene.frames),std::move(skin),txd,ifp,names);
     }
     // Explicit bind-data entry point, also used by the DFF skin decoder.
     void load_animated_character(rw::Mesh mesh,std::vector<rw::Frame> frames,
+        SkinBinding skin,const std::string& txd,const std::string& ifp,
+        const std::map<Locomotion,std::string>& names) {
+        auto asset=make_animated_asset(std::move(mesh),std::move(frames),std::move(skin),txd,ifp,names);
+        world_->set_animated_character(std::move(asset.first),std::move(asset.second));
+    }
+    static AnimatedAsset make_animated_asset(rw::Mesh mesh,std::vector<rw::Frame> frames,
         SkinBinding skin,const std::string& txd,const std::string& ifp,
         const std::map<Locomotion,std::string>& names) {
         auto selected=names;
@@ -230,7 +268,7 @@ public:
         if(rooted_bone>=0)character.ground_on_foot_root(rooted_bone);
         std::ifstream actions(ifp + ".actions");
         if (actions) character.load_actions(actions, bytes);
-        world_->set_animated_character(std::move(character),rw::read_txd({dictionary.data(),dictionary.size()}));
+        return {std::move(character),rw::read_txd({dictionary.data(),dictionary.size()})};
     }
     void load_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {
         const auto geometry=read(dff,16*1024*1024);

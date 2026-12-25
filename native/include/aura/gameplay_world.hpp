@@ -446,6 +446,22 @@ public:
         animated_=std::move(character); character_.reset();
         character_textures_=std::move(textures); animation_time_=0;
     }
+    struct StockCharacter { AnimatedCharacter character; std::vector<rw::Texture> textures; };
+    bool has_stock_character(std::uint32_t id) const noexcept { return stock_characters_.count(id)!=0; }
+    std::size_t stock_character_count() const noexcept { return stock_characters_.size(); }
+    bool set_stock_animated_character(std::uint32_t id,AnimatedCharacter character,std::vector<rw::Texture> textures) {
+        if (id==7 || id>311 || (!has_stock_character(id)&&stock_character_count()>=24)) return false;
+        for(auto state:{Locomotion::idle,Locomotion::walk,Locomotion::sprint})
+            (void)pedestrian_preview(character.sample_state(state,0.2),textures,controller_.walker().feet,
+                controller_.heading(),controller_.camera());
+        stock_characters_.insert_or_assign(id,StockCharacter{std::move(character),std::move(textures)});
+        return true;
+    }
+    const StockCharacter* stock_character(std::uint32_t id,std::uint32_t custom) const noexcept {
+        if(custom) return nullptr;
+        const auto it=stock_characters_.find(id);
+        return it==stock_characters_.end()?nullptr:&it->second;
+    }
     void clear_character() { transition_from_.reset(); animated_.reset(); character_.reset(); character_textures_.clear(); animation_time_=0; }
     void apply_remote_player(std::uint16_t id, std::array<double,3> position, float yaw, std::uint32_t skin = 0, std::uint32_t custom_skin = 0) {
         if (!std::all_of(position.begin(), position.end(), [](double value){ return std::isfinite(value); }) ||
@@ -567,7 +583,8 @@ public:
                     agent.position, agent.heading, camera));
             }
         }
-        if (animated_ || character_) {
+        const auto* local_stock=stock_character(local_skin_,local_custom_skin_);
+        if (animated_ || character_ || local_stock) {
             auto position=controller_.walker().feet;
             double yaw=controller_.heading();
             const auto id=driving()?driver_vehicle():passenger_vehicle();
@@ -577,17 +594,22 @@ public:
                 yaw=v.yaw;
             }
             std::optional<rw::Mesh> pose;
-            if (animated_) {
+            const auto* local_animation=local_stock?&local_stock->character:(animated_?&*animated_:nullptr);
+            if (local_animation) {
                 const auto t=vehicles_.transition_time();
+                const auto locomotion_pose=[&]{
+                    return local_stock ? local_animation->sample_state(controller_.locomotion(),animation_time_) : animated_mesh();
+                };
                 if (id && vehicles_.transition()==VehiclePool::Transition::seated)
-                    pose=animated_->sample_action(driving()?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,t);
+                    pose=local_animation->sample_action(driving()?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,t);
                 else if (id || vehicles_.transition()==VehiclePool::Transition::exiting)
-                    pose=animated_->vehicle_pose(driving() || vehicles_.exiting_driver(),bool(id),t,animated_mesh());
-                else pose=animated_mesh();
+                    pose=local_animation->vehicle_pose(driving() || vehicles_.exiting_driver(),bool(id),t,locomotion_pose());
+                else pose=locomotion_pose();
             }
-            append_character_preview(result,pedestrian_preview(pose?*pose:*character_,character_textures_,position,yaw,camera));
+            append_character_preview(result,pedestrian_preview(pose?*pose:*character_,
+                local_stock?local_stock->textures:character_textures_,position,yaw,camera));
         }
-        std::map<Locomotion, rw::Mesh> remote_poses;
+        std::map<std::pair<std::uint32_t,Locomotion>, rw::Mesh> remote_poses;
         for(const auto& remote : remote_players_) {
             std::optional<rw::Mesh> seated;
             auto position = remote.position;
@@ -602,24 +624,27 @@ public:
             }
             if(std::hypot(position[0]-camera.eye[0],position[1]-camera.eye[1])>limits_.radius) continue;
             const rw::Mesh* mesh = character_ ? &*character_ : nullptr;
-            if (animated_ && remote.vehicle) {
+            const auto* stock=stock_character(remote.skin,remote.custom_skin);
+            const auto* animation=stock?&stock->character:(animated_?&*animated_:nullptr);
+            if (animation && remote.vehicle) {
                 const bool driver=remote.passenger_seat==0;
                 if (remote.pose_time<0.25)
-                    seated=animated_->vehicle_pose(driver,true,remote.pose_time,animated_->sample_state(remote.locomotion(),0));
-                else seated=animated_->sample_action(driver?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,remote.pose_time);
+                    seated=animation->vehicle_pose(driver,true,remote.pose_time,animation->sample_state(remote.locomotion(),0));
+                else seated=animation->sample_action(driver?AnimatedCharacter::Action::driver:AnimatedCharacter::Action::passenger,remote.pose_time);
                 mesh = &*seated;
-            } else if (animated_ && remote.exiting_driver && remote.pose_time<0.25) {
-                seated=animated_->vehicle_pose(*remote.exiting_driver,false,remote.pose_time,
-                    animated_->sample_state(remote.locomotion(),animation_time_));
+            } else if (animation && remote.exiting_driver && remote.pose_time<0.25) {
+                seated=animation->vehicle_pose(*remote.exiting_driver,false,remote.pose_time,
+                    animation->sample_state(remote.locomotion(),animation_time_));
                 mesh=&*seated;
-            } else if (animated_) {
+            } else if (animation) {
                 const auto state = remote.locomotion();
-                if (!remote_poses.count(state))
-                    remote_poses.emplace(state, animated_->sample_state(state, animation_time_));
-                mesh = &remote_poses.at(state);
+                const auto key=std::make_pair(stock?remote.skin:UINT32_MAX,state);
+                if (!remote_poses.count(key))
+                    remote_poses.emplace(key, animation->sample_state(state, animation_time_));
+                mesh = &remote_poses.at(key);
             }
             if (mesh) append_character_preview(result, pedestrian_preview(
-                *mesh, character_textures_, position, yaw, camera));
+                *mesh, stock?stock->textures:character_textures_, position, yaw, camera));
         }
         // Ambient pedestrians use the same skinned character path as remote
         // players.  This keeps population rendering license-safe and ensures
@@ -829,6 +854,7 @@ private:
     double transition_duration_=0.14;
     std::optional<rw::Mesh> transition_from_;
     std::vector<rw::Texture> character_textures_;
+    std::map<std::uint32_t,StockCharacter> stock_characters_;
     std::vector<RemotePlayer> remote_players_;
     std::optional<PathData> paths_;
     std::optional<PopCycle> population_;

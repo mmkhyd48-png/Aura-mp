@@ -65,6 +65,16 @@ and countryside regions. Build it with `-DAURA_WORLD_ASSET_TEST=ON`, then run
 It is intentionally not part of CTest or CI. The Android NDK build also supports the optional `-DAURA_ANDROID_ACCEPTANCE_TEST=ON` target, `android_native_movement`, for separately verifying the Android native engine against a local host/emulator-bridge server without claiming touchscreen or GPU acceptance. The same build provides `export_visual_bounds <private-import> <private-import>/visual_bounds.dat`, which measures actual converted model geometry for visibility selection. The optional root-level file remains private and falls back to collision spheres when model measurements are absent.
 
 
+For server-assigned stock pedestrian skins, the optional private importer
+`tool/import_mobile_stock_peds.py` reads the original `peds.ide` and user-owned
+mobile geometry/texture banks. Put its numeric DFF/TXD outputs under
+`character/stock/` alongside the already prepared `character/locomotion.ifp`
+and its mapping. The runtime loads at most 24 requested stock variants per
+session and falls back to the default character where an asset is unavailable
+or malformed. The optional local `samp_stock_skins_live` target checks two real
+loopback clients against the supplied stock-skin Pawn fixture. Assets are
+private; do not include them in the repository or an APK.
+
 For a private test of one original vehicle or static pedestrian, use
 `tool/import_mobile_actor.py` with the same model and texture archives,
 the separate DragonFF checkout, `--shared-textures-bin` for a local shared

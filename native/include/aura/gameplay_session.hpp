@@ -26,7 +26,7 @@ public:
     GameplaySession(const std::string& game_dir, std::array<double,3> spawn, unsigned interior,
                     bool multiplayer = false)
         : files_(discover_game_assets(game_dir), spawn, interior, {}, !multiplayer),
-          multiplayer_(multiplayer) { diagnostics_.add("engine initialized"); diagnostics_.add("game resources discovered");
+          multiplayer_(multiplayer), game_directory_(game_dir) { diagnostics_.add("engine initialized"); diagnostics_.add("game resources discovered");
         // Discovered packs use the same prepared original character for
         // offline gameplay, SA-MP and opt-in MTA companion views.
         if(files_.load_default_animated_character(game_dir))
@@ -286,9 +286,15 @@ public:
     std::vector<std::array<float,2>> minimap_roads(double radius = 180.0) const { return files_.world().minimap_roads(files_.world().walker().feet, radius); }
     std::vector<MinimapMarker> minimap_markers(double radius = 180.0) const { return files_.world().minimap_markers(files_.world().walker().feet, radius); }
     void apply_remote_player(const SampPlayerSpawn& spawn) {
+        ensure_stock_skin(spawn.skin,spawn.custom_skin);
         constexpr float radians_per_degree = 0.017453292519943295f;
         files_.world().apply_remote_player(spawn.player_id, spawn.position,
                                           spawn.yaw * radians_per_degree, spawn.skin, spawn.custom_skin);
+    }
+    bool has_stock_character(std::uint32_t id) const noexcept { return files_.world().has_stock_character(id); }
+    void ensure_stock_skin(std::uint32_t id,std::uint32_t custom) {
+        if(custom || id==7 || id>311 || game_directory_.empty() || !stock_skin_attempted_.insert(id).second) return;
+        if(files_.load_stock_animated_character(game_directory_,id)) diagnostics_.add("original stock skin loaded: "+std::to_string(id));
     }
     std::optional<GameplayWorld::RemotePlayer> remote_player_state(std::uint16_t id) const {
         return files_.world().remote_player_state(id);
@@ -413,6 +419,7 @@ public:
                     return event.kind;
                 }
                 files_.world().set_local_player_id(spawn->player_id);
+                ensure_stock_skin(spawn->skin,spawn->custom_skin);
                 files_.world().set_local_skin(spawn->skin, spawn->custom_skin);
                 local_health_ = 100; local_armour_ = 0; local_dead_ = false;
                 local_spawned_ = true;
@@ -520,6 +527,7 @@ public:
             }
             SampPlayerStateUpdate skin_update;
             if (decode_samp_player_skin(event.rpc, skin_update)) {
+                ensure_stock_skin(skin_update.skin,skin_update.custom?skin_update.custom_skin:0);
                 if (skin_update.player_id == files_.world().local_player_id())
                     files_.world().set_local_skin(skin_update.skin, skin_update.custom ? skin_update.custom_skin : 0);
                 else
@@ -880,6 +888,8 @@ private:
     std::optional<VehiclePool::Id> announced_vehicle_;
     std::map<VehiclePool::Id, float> vehicle_health_;
     bool multiplayer_ = false;
+    std::string game_directory_;
+    std::unordered_set<std::uint32_t> stock_skin_attempted_;
     DiagnosticLog diagnostics_;
     bool connecting_ = false;
     bool connection_error_ = false;
