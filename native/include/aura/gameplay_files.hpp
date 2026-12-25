@@ -309,6 +309,7 @@ public:
         auto state = world_->nearby_vehicle_spawn();
         apply_vehicle_handling(state, std::filesystem::path(dff).stem().string());
         apply_original_wheels(state,scene,nullptr);
+        apply_original_seats(state,scene);
         auto mesh = merge_vehicle(scene, textures);
         world_->spawn_vehicle(id, state, std::move(mesh), std::move(textures));
     }
@@ -359,6 +360,7 @@ public:
                         {{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
                     auto asset = read_world_asset(*streams_[i], *indexes_[i], object);
                     apply_original_wheels(state,asset.scene,def);
+                    apply_original_seats(state,asset.scene);
                     auto mesh = merge_vehicle(asset.scene, asset.textures);
                     apply_carcols(mesh, state.colour1, state.colour2);
                     if (replace) world_->replace_network_vehicle(id, state, std::move(mesh), std::move(asset.textures));
@@ -442,6 +444,28 @@ private:
             state.handling.open_sa_wheel_size=(def->wheelScaleFront+def->wheelScaleRear)*0.5f;
     }
 
+    static void apply_original_seats(VehicleState& state,const rw::Scene& scene) {
+        // Original car DFF dummies define seating, including low sports cars.
+        // The front anchor is normally the right passenger seat; driver is
+        // mirrored in VehiclePool. Never replace offsets from ambiguous frames.
+        const auto unique=[&](const char* name)->std::optional<std::array<double,3>>{
+            std::optional<std::array<double,3>> result;
+            for(const auto& frame:scene.frames)if(frame.name==name){
+                if(result)return {};
+                const auto& p=frame.world[3];
+                if(!std::all_of(p.begin(),p.end(),[](double v){return std::isfinite(v)&&std::abs(v)<10;}))return {};
+                result=p;
+            }
+            return result;
+        };
+        if(auto front=unique("ped_frontseat")){
+            (*front)[0]=std::abs((*front)[0]);state.set_seat(0,*front);
+        }
+        if(auto rear=unique("ped_backseat")){
+            (*rear)[0]=std::abs((*rear)[0]);state.set_seat(2,*rear);
+            (*rear)[0]=-(*rear)[0];state.set_seat(1,*rear);
+        }
+    }
     static rw::Mesh merge_vehicle(const rw::Scene& scene, const std::vector<rw::Texture>& textures) {
         rw::Mesh merged;
         merged.has_uv=true;merged.has_normals=true;
@@ -454,6 +478,19 @@ private:
                 f=frame.parent;
             }
         }
+        const auto is_wheel_dummy=[](const std::string& n){
+            return n=="wheel_lf_dummy"||n=="wheel_lb_dummy"||n=="wheel_rf_dummy"||
+                   n=="wheel_rb_dummy"||n=="wheel_lm_dummy"||n=="wheel_rm_dummy";
+        };
+        const rw::Atomic* wheel_template=nullptr;
+        bool ambiguous_wheel=false;
+        for(const auto& atomic:scene.atomics){
+            const auto& frame=scene.frames.at(atomic.frame);
+            if(frame.name!="wheel"||frame.parent<0||std::size_t(frame.parent)>=scene.frames.size()||
+               !is_wheel_dummy(scene.frames[frame.parent].name))continue;
+            if(wheel_template){ambiguous_wheel=true;break;}
+            wheel_template=&atomic;
+        }
         for(const auto& atomic:scene.atomics){
             bool damaged=false;
             auto f=static_cast<std::int32_t>(atomic.frame);
@@ -461,11 +498,36 @@ private:
                 const auto& frame=scene.frames[f];
                 const auto& n=frame.name;
                 if(n.size()>4&&n.compare(n.size()-4,4,"_dam")==0&&frame_names.count(n.substr(0,n.size()-4)+"_ok")){damaged=true;break;}
+                // GTA selects very-low geometry only at distance. Don't
+                // render a second coarse chassis through the detailed one.
+                if(n.size()>4&&n.compare(n.size()-4,4,"_vlo")==0&&frame_names.count(n.substr(0,n.size()-4))){damaged=true;break;}
                 f=frame.parent;
             }
             if(damaged)continue;
             const auto& mesh=scene.meshes.at(atomic.mesh);
-            const auto& transform=scene.frames.at(atomic.frame).world;
+            const auto& frame=scene.frames.at(atomic.frame);
+            std::vector<rw::Transform> transforms{frame.world};
+            if(!ambiguous_wheel&&wheel_template==&atomic){
+                const auto& source_dummy=scene.frames.at(frame.parent);
+                std::set<std::string> destinations;
+                for(const auto& target:scene.frames)if(is_wheel_dummy(target.name)&&
+                   target.name!=source_dummy.name&&!frame_names.count(target.name)){
+                    // Clone the original wheel atomic, not a generated shape.
+                    // Distinct dummies preserve the genuine car proportions.
+                    if(!destinations.insert(target.name).second)continue;
+                    const auto x=target.world[3][0],sx=source_dummy.world[3][0];
+                    auto local=frame.local;
+                    const auto& a=source_dummy.world[0];const auto& b=target.world[0];
+                    const auto alignment=a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+                    if(x*sx<0&&alignment>0.5)for(auto& c:local){c[0]=-c[0];c[1]=-c[1];}
+                    auto basis=target.world;basis[3]={};
+                    rw::Transform transform{};
+                    for(unsigned i=0;i<3;++i)transform[i]=rw::transform_point(basis,local[i]);
+                    transform[3]=rw::transform_point(target.world,local[3]);
+                    transforms.push_back(transform);
+                }
+            }
+            for(const auto& transform:transforms){
             if(merged.vertices.size()+mesh.vertices.size()>65536||
                merged.materials.size()+std::max<std::size_t>(1,mesh.materials.size())>65536||
                merged.triangles.size()+mesh.triangles.size()>1000000)
@@ -490,6 +552,7 @@ private:
                 merged.materials.push_back({textures.empty() ? "" : textures.front().name});
             } else {
                 merged.materials.insert(merged.materials.end(),mesh.materials.begin(),mesh.materials.end());
+            }
             }
         }
         if(merged.vertices.empty()||merged.triangles.empty())throw std::runtime_error("Empty vehicle");

@@ -18,9 +18,41 @@ Split APKs are written under `build/app/outputs/flutter-apk/` (for example, `app
 
 ## Launch and storage
 
-The SA-MP/open.mp Play Online action opens the native GLES/Metal runtime with the imported game directory and selected endpoint. Play offline opens the imported native world, with Android installed-GTA fallback when no suitable imported world is available. Selected controlled local open.mp server flows have passed native and Android join/spawn tests; ordinary public server compatibility, full GTA mission/AI simulation, complete interiors, anti-cheat-protected server admission and physical-device performance are not established. MTA:SA live queries and an authorized companion resource are supported, not stock MTA client admission. The official anti-cheat-preserving launcher requirement is not bypassed.
+The SA-MP/open.mp Play Online action opens the native GLES/Metal runtime with the imported game directory and selected endpoint. Play offline opens the imported native world, with Android installed-GTA fallback when no suitable imported world is available. Selected controlled local open.mp server flows have passed native and actual Android-emulator join/spawn, mapped on-foot and vehicle touch controls, and one-session five-stop movement in all three cities and countryside using a private full-map import; ordinary public server compatibility, full GTA mission/AI simulation, complete interiors, anti-cheat-protected server admission and physical-device performance are not established. MTA:SA live queries and an authorized companion resource are supported, not stock MTA client admission. The official anti-cheat-preserving launcher requirement is not bypassed.
 
 The app stores imported files in the `Aura MP/Game` folder inside its documents directory. On iOS that directory is available from Files. Use one or more authorized ZIPs (select the parts together), or choose the game folder. The importer validates and merges archives sequentially, stopping if a part fails. A flat converted native map can be detected without original folder names; actual native validation and loading still determine whether gameplay is possible. The Files Ready badge checks expected original folders. Disabled mods live in `Aura MP/Disabled Mods`. Import and install packages sourced from files you trust and have permission to use.
+
+## Android gameplay controls and world detail
+
+Gameplay opens in landscape, with a movement joystick, camera swipes, run,
+jump, crouch, contextual vehicle entry and the SA-MP action, fire and aim
+key states. Driving switches to accelerator, brake, handbrake and horn. The
+Controls menu offers analog steering, digital left/right arrows or a steering
+wheel, joystick dead zone and camera sensitivity. These are independently
+implemented mobile controls, not the original game's full widget engine.
+The current multiplayer fire/aim buttons send mapped network inputs; a
+complete native weapon and damage system is not implemented.
+
+If you have an authorized original mobile shared texture archive, recover
+compatible HUD/icon textures into your private import with:
+
+```sh
+python3 tool/import_mobile_controls.py \
+  --texture-bin /path/to/textures/txd.bin \
+  --output /path/to/private-game-folder
+```
+
+The output is an optional `controls/` directory with the original fist,
+lock-on, arrows and radar symbols when present. Missing art uses Aura-created
+vector fallbacks built for Aura; do not redistribute the imported textures.
+The Graphics menu selects Low, Balanced or High world detail with bounded
+streaming memory. High loads more scenery and requires more device
+resources; it does not recover missing world/interior assets or guarantee a
+particular frame rate. The runtime uses original seat/wheel dummies when
+available and reuses the supplied original wheel mesh for missing wheel
+instances, rather than drawing a coarse low-detail chassis over the full car.
+Seated animations are optional; absent compatible clips do not draw a
+standing pedestrian through a visible car.
 
 ## Package manifests
 

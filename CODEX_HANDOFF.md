@@ -778,3 +778,10 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
   runtime/device validation remain pending.
 - Use only authorized private imported assets, keep them out of source control
   and APKs, and do not claim unsupported server compatibility.
+
+## Android controls, world-detail and original vehicle geometry update
+
+- Full optimized Android release-mode split builds remain local test builds, not production signing. No original game assets are bundled or tracked. The private original map imports separately. Native Android emulator with official local open.mp has verified mapped on-foot buttons, vehicle gas/brake/handbrake/horn, and five-stop full original-map movement (not public-server or physical-phone verification).
+- Landscape control modes, real supplied icon import, bounded graphics presets, view-aware scenery selection and original-timecyc sky gradient are implemented. World completeness and high-detail physical-device performance are not established.
+- Original front/rear seat and wheel dummy placement is used when compatible original DFF frames exist. Genuine wheel template geometry can be reused for empty named wheel dummies and the very-low chassis skipped when the full geometry is present. Missing seated clips do not draw standing peds through visible vehicles. The exact stock steering/entry/exit animation set and component-level vehicle rendering remain incomplete.
+- Latest native source tests and existing local real open.mp/MTA companion fixtures are the acceptance path. Stock MTA admission, VAC and iOS device validation remain unimplemented/unverified; never substitute the authorized MTA companion for stock MTA gameplay.
