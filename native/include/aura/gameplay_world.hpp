@@ -90,8 +90,13 @@ public:
         std::optional<bool> exiting_driver;
         std::uint16_t animation_id = 0;
         std::uint16_t animation_flags = 0;
+        bool sprint_input = false;
         Locomotion locomotion() const {
-            if (animation_id == 0) return Locomotion::idle;
+            if (animation_id == 0) {
+                if (target_age > 0.5 || std::hypot(velocity[0],velocity[1]) < 0.15)
+                    return Locomotion::idle;
+                return sprint_input ? Locomotion::sprint : Locomotion::walk;
+            }
             if (animation_flags & 0x2) return Locomotion::swimming;
             if (animation_flags & 0x1) return Locomotion::airborne;
             return Locomotion::walk;
@@ -466,7 +471,23 @@ public:
         if (found != remote_players_.end()) {
             found->target = position;
             found->target_yaw = yaw;
+            found->target_age = 0;
         }
+    }
+    // Network movement carries a physical velocity separately from the position target.
+    void set_remote_motion(std::uint16_t id, std::array<double,3> velocity, bool sprint) {
+        auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
+                                  [id](const RemotePlayer& p) { return p.id == id; });
+        if (found == remote_players_.end() ||
+            !std::all_of(velocity.begin(),velocity.end(),[](double v){return std::isfinite(v);})) return;
+        found->velocity = velocity;
+        found->sprint_input = sprint;
+    }
+    std::optional<RemotePlayer> remote_player_state(std::uint16_t id) const {
+        auto found = std::find_if(remote_players_.begin(),remote_players_.end(),
+                                  [id](const RemotePlayer& p){return p.id == id;});
+        if (found == remote_players_.end()) return std::nullopt;
+        return *found;
     }
     void set_remote_animation(std::uint16_t id, std::uint16_t animation, std::uint16_t flags) {
         auto found = std::find_if(remote_players_.begin(), remote_players_.end(),
@@ -750,7 +771,7 @@ private:
             for (unsigned axis = 0; axis < 3; ++axis) {
                 remote.position[axis] += (remote.target[axis] - remote.position[axis]) * adaptive;
                 const double horizon = std::min(0.20, remote.target_age);
-                if (extrapolate) remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * horizon;
+                if (extrapolate && remote.target_age <= 0.25) remote.position[axis] += std::clamp(remote.velocity[axis], -30.0, 30.0) * seconds * horizon;
             }
             constexpr double tau = 6.283185307179586;
             const auto heading_delta = std::remainder(remote.target_yaw - remote.yaw, tau);

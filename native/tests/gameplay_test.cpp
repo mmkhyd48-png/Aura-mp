@@ -168,6 +168,12 @@ int main() {
     check(actual_vertices.size() == expected_vertices.size());
     for (std::size_t i = 0; i < actual_vertices.size(); ++i)
         check(std::abs(actual_vertices[i] - expected_vertices[i]) < 1e-6);
+    world.set_remote_motion(7,{3,0,0},false);
+    check(world.remote_player_state(7)->locomotion()==Locomotion::walk);
+    world.set_remote_motion(7,{6,0,0},true);
+    check(world.remote_player_state(7)->locomotion()==Locomotion::sprint);
+    world.set_remote_motion(7,{0,0,0},false);
+    check(world.remote_player_state(7)->locomotion()==Locomotion::idle);
     VehicleState car;
     car.position = {3,0,0};
     car.set_seat(1, {0.5,1,0.25});

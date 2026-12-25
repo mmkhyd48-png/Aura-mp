@@ -333,7 +333,9 @@ int main() {
             send_packet(aura::SampSessionCodec::encode_ack(client_sequence));
         };
         send_packet(aura::SampSessionCodec::encode_ack(0));
-        send_packet(server_codec.encode_reliable(1, {139, std::vector<std::uint8_t>(266)}));
+        std::vector<std::uint8_t> init(266);
+        init[13]=42; // RPC 139: local assigned player ID at byte 13.
+        send_packet(server_codec.encode_reliable(1, {139, init}));
         expect_rpc(1, 1, 128);
 
         std::vector<std::uint8_t> spawn_info{1, 0}; // selectable, team
@@ -398,7 +400,7 @@ int main() {
         check(connection.poll(1000).kind == Kind::ack);
         check(connection.poll(1000).kind == Kind::rpc && connection.play_state() == State::playing);
         const auto approved = connection.take_spawn();
-        check(approved && approved->position[0] == 10 && approved->position[2] == 52 && approved->yaw == 90);
+        check(approved && approved->player_id == 42 && approved->position[0] == 10 && approved->position[2] == 52 && approved->yaw == 90);
         check(!connection.take_spawn());
         check(connection.poll(1000).kind == Kind::ack);
         check(connection.poll(1000).kind == Kind::rpc);

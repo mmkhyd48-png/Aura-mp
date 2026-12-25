@@ -290,6 +290,10 @@ public:
         files_.world().apply_remote_player(spawn.player_id, spawn.position,
                                           spawn.yaw * radians_per_degree, spawn.skin, spawn.custom_skin);
     }
+    std::optional<GameplayWorld::RemotePlayer> remote_player_state(std::uint16_t id) const {
+        return files_.world().remote_player_state(id);
+    }
+    std::uint16_t local_player_id() const noexcept { return files_.world().local_player_id(); }
     void remove_remote_player(std::uint16_t id) { files_.world().remove_remote_player(id); }
     // Host-injected MTA adapter. No fallback to the SA-MP transport.
     bool start_mta(std::shared_ptr<MtaTransport> transport, std::shared_ptr<ResourceTransport> downloads,
@@ -567,6 +571,9 @@ public:
                                                 1 - 2 * (q[1] * q[1] + q[2] * q[2]));
                 files_.world().set_remote_vehicle(sync.player_id, std::nullopt);
                 files_.world().move_remote_player(sync.player_id, {p[0], p[1], p[2]}, heading);
+                // GTA sync velocities are in units per 1/50 second, matching the local encoder.
+                files_.world().set_remote_motion(sync.player_id,
+                    {sync.velocity[0]*50.0,sync.velocity[1]*50.0,sync.velocity[2]*50.0},(sync.keys & 8U)!=0);
                 files_.world().set_remote_animation(sync.player_id, sync.animation_id, sync.animation_flags);
             }
         }

@@ -522,6 +522,7 @@ void SampClientSession::disconnect_transport() noexcept {
     spawn_.reset();
     spawn_info_.reset();
     approved_spawn_.reset();
+    assigned_player_id_ = 0;
     send_sequence_ = 0;
     set_play_state(SampPlayState::disconnected);
 }
@@ -544,6 +545,10 @@ void SampClientSession::handle_spawn_rpc(const SampRpcMessage& rpc) {
     };
     if (rpc.id == 139 && play_state_ == SampPlayState::authenticating &&
         rpc.payload.size() >= 15) {
+        // open.mp PlayerInit RPC 139 places the little-endian player ID
+        // after 104 bits (8 flags, two floats and the 32-bit class count).
+        assigned_player_id_ = get_u16(rpc.payload,13);
+        if (assigned_player_id_ >= 1000) { fail(); return; }
         if (send_rpc({128, {0, 0}})) set_play_state(SampPlayState::selecting_class);
         else fail();
         return;
@@ -559,6 +564,7 @@ void SampClientSession::handle_spawn_rpc(const SampRpcMessage& rpc) {
         }
         if (class_reply && rpc.payload[0] == 0) { fail(); return; }
         SampPlayerSpawn spawn;
+        spawn.player_id = assigned_player_id_;
         spawn.team = rpc.payload[prefix];
         spawn.skin = get_u32(rpc.payload, prefix + 1);
         const bool custom = size == 50 + prefix;

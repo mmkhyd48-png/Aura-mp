@@ -225,6 +225,7 @@ private:
     std::uint32_t send_sequence_ = 0;
     std::optional<SampPlayerSpawn> spawn_;
     std::optional<SampPlayerSpawn> spawn_info_, approved_spawn_;
+    std::uint16_t assigned_player_id_ = 0;
     SampPlayState play_state_ = SampPlayState::disconnected;
     std::chrono::steady_clock::time_point last_packet_{}, stage_since_{};
     std::vector<Pending> pending_;
