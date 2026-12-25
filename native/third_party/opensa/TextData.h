@@ -72,6 +72,7 @@ public:
 	bool LoadFile(const std::string &path);
 	bool Load(std::istream &input);
 	const ObjectDef *Find(int id) const;
+	const AnimObjDef *FindAnimatedObject(int id) const;
 	const VehicleDef *FindVehicle(int id) const;
 	const VehicleDef *FindVehicleByModelName(const std::string &lowerName) const;
 	const PedDef *FindPed(int id) const;

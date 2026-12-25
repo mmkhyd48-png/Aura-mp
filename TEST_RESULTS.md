@@ -1,5 +1,12 @@
 # Test results
 
+## 2026-12-25 user-supplied mobile asset compatibility
+
+- Private asset tests against user-supplied mobile archives: original IMG v2 scanner accepted 13,557 directory records (12,964 DFF, 164 IPL, 216 COL, 149 IFP, 64 DAT). All 164 binary IPL files parsed (36,569 placements) and all 216 COL archives parsed (8,255 records). The separate multiplayer COL archive yielded 1,457 records. No game asset bytes are included in the repository.
+- Current DFF parser decoded only 4 of 12,964 directly. External DragonFF (GPLv3, used separately as a private test converter; not embedded in Aura) converted eight single-frame building samples to standard DFF; all eight passed native preview with placeholder textures. For a 101-triangle terrain sample, the original texture archive's two uncompressed BC1 records were repackaged as TXD and both decoded by Aura. No custom RSGD protection was bypassed.
+- From real collision IDs, matched 24,693 of 36,569 binary IPL placements. The subsequently supplied standard data backup matched 36,514 placements (99.85%) and supplied 9,315 text placements. Native host world test on a converted partial Los Santos batch: 58/58 models passed, 317 original placements, 51 collision placements; on-foot movement covered seven metres and stayed grounded. Temporary per-model dictionaries and draw distances supported the partial conversion; not a full world or mobile gameplay test.
+- Original text data exposed three parser issues: packed entity flags in the IPL interior field, legal single-field short draw distances, and animated IDE objects needed for static bind-pose placement. After the fixes, 52 of 53 original text IPLs parsed (9,268 placements); one file still references absent model ID 6013. Animated playback remains unimplemented for these objects. No original assets or converted textures are distributed.
+
 ## 2026-12-25 live SA-MP Android join (base a79f619)
 
 - Installed the same verified x86_64 debug APK on an official AOSP API 28 emulator using software CPU/GLES emulation. Hosted official open.mp 1.6.7.3218 under QEMU i386/Linux with the real legacy network on 127.0.0.1:27777, announcement disabled. Emulator used its documented 10.0.2.2 host address. No public server or third-party player was involved.

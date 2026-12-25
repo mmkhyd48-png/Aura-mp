@@ -81,7 +81,9 @@ static bool ParseObj(const std::vector<std::string> &t, bool timed, ObjectDef &o
 	o.timed = timed;
 	size_t next;
 	float d0 = CheckedFloat(t[3].c_str());
-	bool flat = d0 >= 4.0f && t.size() == (timed ? 7u : 5u);
+	// Five (or seven timed) fields unambiguously use the single-distance form.
+	// Mobile GTA data includes valid short draw distances below four units.
+	bool flat = t.size() == (timed ? 7u : 5u);
 	if (flat) {
 		o.meshCount = 1;
 		o.drawDist[0] = d0;
@@ -174,7 +176,7 @@ bool IdeDb::Load(std::istream &f) {
 				AnimObjDef a;
 				a.id = CheckedInt(t[0].c_str());
 				a.model = t[1]; a.txd = t[2]; a.animName = t[3];
-				a.drawDist = (float)atof(t[4].c_str());
+				a.drawDist = CheckedFloat(t[4].c_str());
 				a.flags = CheckedInt(t[5].c_str());
 				m_modelIds[a.id] = true;
 				NoteTxd(a.txd);
@@ -215,6 +217,11 @@ const PedDef *IdeDb::FindPed(int id) const {
 const ObjectDef *IdeDb::Find(int id) const {
 	auto it = m_objs.find(id);
 	return it == m_objs.end() ? nullptr : &it->second;
+}
+
+const AnimObjDef *IdeDb::FindAnimatedObject(int id) const {
+	auto it = m_animObjs.find(id);
+	return it == m_animObjs.end() ? nullptr : &it->second;
 }
 
 bool LoadIplText(const std::string &path, IplText &out, bool &isBinary) {

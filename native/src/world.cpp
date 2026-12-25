@@ -28,8 +28,12 @@ std::string asset_name(const std::string& name) {
 WorldObject object_for(const sa::IdeDb& definitions, int id, unsigned interior, int lod,
                        const float* pos, const float* rot) {
     const auto* def = definitions.Find(id);
-    if (!def) throw std::runtime_error("IPL references missing static IDE object " + std::to_string(id));
-    const auto distance = *std::max_element(def->drawDist, def->drawDist + def->meshCount);
+    // Animated map objects can be previewed in their bind pose until
+    // per-object animation playback is available.
+    const auto* anim = def ? nullptr : definitions.FindAnimatedObject(id);
+    if (!def && !anim) throw std::runtime_error("IPL references missing IDE object " + std::to_string(id));
+    const auto distance = def ? *std::max_element(def->drawDist, def->drawDist + def->meshCount)
+                              : anim->drawDist;
     if (!std::isfinite(distance) || distance <= 0 || lod < -1 || interior > 255) {
         throw std::runtime_error("Invalid IPL placement metadata");
     }
@@ -48,7 +52,7 @@ WorldObject object_for(const sa::IdeDb& definitions, int id, unsigned interior, 
         {2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y)},
         {pos[0],pos[1],pos[2]}
     }};
-    return {id, interior, lod, asset_name(def->model), asset_name(def->txd), distance, world};
+    return {id, interior, lod, asset_name(def ? def->model : anim->model), asset_name(def ? def->txd : anim->txd), distance, world};
 }
 
 std::vector<std::uint8_t> payload(std::istream& input, const ImgArchive& archive,
@@ -104,7 +108,11 @@ WorldDocument read_world_document(std::string_view ide, rw::Bytes ipl) {
         }
         result.reserve(text.insts.size());
         for (const auto& row : text.insts) {
-            result.push_back(object_for(definitions, row.id, row.interior, row.lod, row.pos, row.rot));
+            // Text IPL packs area/interior in the low byte and entity flags
+            // in the higher bits, just like the binary streaming format.
+            if (row.interior < 0) throw std::runtime_error("Invalid IPL placement flags");
+            result.push_back(object_for(definitions, row.id,
+                static_cast<unsigned>(row.interior) & 255u, row.lod, row.pos, row.rot));
         }
     }
     return document;

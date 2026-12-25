@@ -177,6 +177,16 @@ static void world_fixture() {
     }();
     const auto placements = aura::read_world_objects(ide, view(ipl));
     check(placements.size() == 2 && placements[0].world[3][2] == 30);
+    const auto short_draw = aura::read_world_objects("objs\n1, Test, Paint, 1, 0\nend\n", view(ipl));
+    check(short_draw.size() == 2 && short_draw[0].draw_distance == 1);
+    const auto animated = aura::read_world_objects("anim\n1, Test, Paint, TestAnim, 100, 0\nend\n", view(ipl));
+    check(animated.size() == 2 && animated[0].model == "Test" &&
+          animated[0].dictionary == "Paint" && animated[0].draw_distance == 100);
+    const std::string flagged_text = "inst\n1, Test, 6145, 10, 20, 30, 0, 0, 0, 1, -1\nend\n";
+    const auto flagged = aura::read_world_objects(ide, view(Buffer(flagged_text.begin(), flagged_text.end())));
+    check(flagged.size() == 1 && flagged[0].interior == 1);
+    const std::string negative_text = "inst\n1, Test, -1, 10, 20, 30, 0, 0, 0, 1, -1\nend\n";
+    rejects([&] { aura::read_world_objects(ide, view(Buffer(negative_text.begin(), negative_text.end()))); });
     check(aura::visible_world_objects(placements, {10,20,30}, 0, 50, 3) ==
         std::vector<std::size_t>{0});
     auto asset = aura::read_world_asset(stream, archive, placements[0]);
