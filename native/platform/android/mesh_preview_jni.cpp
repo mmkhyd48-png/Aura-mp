@@ -112,6 +112,19 @@ struct Session {
         try {game.install_resource_results(directory);}
         catch(const std::exception&){game.diagnostic_event("Android optional resource install failed");}
     }
+    // UI writes only an atomic preference. Simulation/render owner applies
+    // bounded stream limits; never wait for a large map cache while on UI.
+    void request_graphics(int quality) {
+        if(quality<0||quality>2)throw std::invalid_argument("Invalid graphics quality");
+        pending_graphics.store(quality);
+    }
+    void apply_pending_graphics() {
+        const auto quality=pending_graphics.exchange(-1);
+        if(quality<0)return;
+        aura::GraphicsSettings settings;
+        settings.quality=quality==0?aura::GraphicsQuality::low:quality==2?aura::GraphicsQuality::high:aura::GraphicsQuality::medium;
+        game.set_graphics_settings(settings);
+    }
     ~Session() {
         stopping.store(true);
         if (worker.joinable()) worker.join();
@@ -130,7 +143,7 @@ struct Session {
                         const auto now=std::chrono::steady_clock::now();
                         const auto elapsed=std::clamp(std::chrono::duration<double>(now-last).count(),0.0,0.1);
                         last=now;
-                        try { game.tick(elapsed); }
+                        try { apply_pending_graphics(); game.tick(elapsed); }
                         catch (const std::exception&) {
                             try {
                                 game.diagnostic_event("Android simulation service failed");
@@ -158,7 +171,7 @@ struct Session {
     std::string resource_install_path;
     bool resource_install_pending=false;
     std::atomic<bool> stopping{false},driving{false},simulated_on_worker{false};
-    std::atomic<int> health{100},armour{0};
+    std::atomic<int> health{100},armour{0},pending_graphics{-1};
     std::atomic<std::uint32_t> money{0};
     std::atomic<const char*> status{"Disconnected"};
     std::thread worker;
@@ -232,13 +245,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_control
         input.actions(fire==JNI_TRUE,aim==JNI_TRUE,action==JNI_TRUE,handbrake==JNI_TRUE,horn==JNI_TRUE);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
+extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_requestGraphics(
+    JNIEnv* env,jclass,jlong handle,jint quality) {
+    try { raw_session(handle).request_graphics(quality); }
+    catch(const std::exception& e){gameplay_error(env,e);}
+}
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
     JNIEnv* env,jclass,jlong handle,jdouble elapsed,jint width,jint height) {
     try {
         aura::PreviewScene frame;
         {
             auto game=session(handle);
-            if(!game.owner.simulated_on_worker.load()){game->tick(elapsed);game.owner.install_pending_resources();game.owner.refresh_radar();}
+            if(!game.owner.simulated_on_worker.load()){game.owner.apply_pending_graphics();game->tick(elapsed);game.owner.install_pending_resources();game.owner.refresh_radar();}
             game.owner.refresh_hud();
             frame=game->frame();
         }

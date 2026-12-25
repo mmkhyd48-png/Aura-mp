@@ -198,6 +198,7 @@ class GameplayActivity : Activity() {
                         val prefs = getSharedPreferences("gameplay_controls", MODE_PRIVATE)
                         game.setInputSettings(prefs.getFloat("deadzone", 0f).toDouble(),
                             prefs.getFloat("sensitivity", 1f).toDouble())
+                        game.setGraphicsQuality(prefs.getInt("graphics_quality", 1).coerceIn(0, 2))
                         val view = GameplayView(this, game)
                         view.loadOriginalControls(intent.getStringExtra("gameDir"))
                         view.setNetworkActionsEnabled(host != null)
@@ -280,6 +281,23 @@ class GameplayActivity : Activity() {
                                     }.show()
                         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
                             topMargin = dp(4); leftMargin = dp(4)
+                        })
+                        root.addView(hudButton("Graphics") {
+                            val labels = arrayOf("Low (less scenery)", "Balanced (standard)", "High (more scenery, more memory)")
+                            var quality = prefs.getInt("graphics_quality", 1).coerceIn(0, 2)
+                            AlertDialog.Builder(this@GameplayActivity).setTitle("World detail")
+                                .setSingleChoiceItems(labels, quality) { _, which -> quality = which }
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Apply") { _, _ ->
+                                    try {
+                                        game.setGraphicsQuality(quality)
+                                        prefs.edit().putInt("graphics_quality", quality).apply()
+                                    } catch (_: RuntimeException) {
+                                        android.widget.Toast.makeText(this@GameplayActivity, "Graphics setting unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }.show()
+                        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+                            topMargin = dp(4); leftMargin = dp(104)
                         })
                         if (host != null) {
                             val port = intent.getIntExtra("port", 7777)

@@ -178,11 +178,27 @@ std::map<std::string,ModelVisualBounds> read_model_visual_bounds(std::string_vie
 }
 
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
-    std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit, bool keep_lod_fallbacks) {
+    std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit, bool keep_lod_fallbacks,
+    std::array<double,2> view_forward) {
     if (!std::isfinite(radius) || radius <= 0 ||
         !std::all_of(eye.begin(), eye.end(), [](double v) { return std::isfinite(v); })) {
         throw std::runtime_error("Invalid world selection range");
     }
+    const auto view_length=std::hypot(view_forward[0],view_forward[1]);
+    const bool directional=std::isfinite(view_length)&&view_length>0.001;
+    if(directional){view_forward[0]/=view_length;view_forward[1]/=view_length;}
+    // Retain all nearby scenery. Beyond the local ring, favor assets
+    // intersecting the view direction rather than spending most of the
+    // fixed object budget behind the player. This is a soft ranking, not
+    // a hard cull; large bounding spheres also retain their original reach.
+    auto score=[&](double distance,const std::array<double,3>& p,double bounds) {
+        if(!directional||distance<35)return distance;
+        const auto dx=p[0]-eye[0],dy=p[1]-eye[1],horizontal=std::hypot(dx,dy);
+        if(horizontal<=0.001)return distance;
+        const auto dot=(dx*view_forward[0]+dy*view_forward[1])/horizontal;
+        const auto angular_extent=std::clamp(bounds/horizontal,0.0,1.0);
+        return distance + radius*0.75*std::max(0.0,0.45-dot-angular_extent);
+    };
     std::vector<std::pair<double, std::size_t>> candidates, far_lods;
     std::vector<unsigned> linked(objects.size()), detailed(objects.size());
     for(std::size_t i=0;i<objects.size();++i) {
@@ -203,11 +219,11 @@ std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& o
             // Original linked LOD models give the far view inexpensive
             // coverage without pulling distant high-detail meshes into RAM.
             if(keep_lod_fallbacks&&linked[i]&&distance<=std::min({radius*3.0,1000.0,item.draw_distance}))
-                far_lods.emplace_back(distance,i);
+                far_lods.emplace_back(score(distance,p,bounded?item.visual_radius:0),i);
             continue;
         }
         if (link) ++detailed[item.lod];
-        candidates.emplace_back(distance, i);
+        candidates.emplace_back(score(distance,p,bounded?item.visual_radius:0), i);
     }
     if(!keep_lod_fallbacks)candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto& entry) {
         const auto i = entry.second;
@@ -296,11 +312,12 @@ std::size_t resident_size(const WorldAsset& asset) {
 
 void WorldWindow::update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
                          unsigned interior, double radius, std::size_t object_limit,
-                         std::size_t load_limit, std::size_t decoded_byte_budget) {
+                         std::size_t load_limit, std::size_t decoded_byte_budget,
+                         std::array<double,2> view_forward) {
     // Keep a small hysteresis ring around the visible radius so camera jitter does
     // not repeatedly load/unload assets at the boundary. Residents are still
     // capped by object_limit; the ring only warms the bounded cache.
-    const auto wanted = visible_world_objects(objects, eye, interior, radius * 1.15, object_limit, true);
+    const auto wanted = visible_world_objects(objects, eye, interior, radius * 1.15, object_limit, true, view_forward);
     std::map<Key, Cached> next;
     std::set<Key> over_budget;
     std::vector<WorldResident> visible;

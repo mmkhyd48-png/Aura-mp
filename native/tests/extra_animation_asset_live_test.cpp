@@ -9,6 +9,7 @@ int main(int argc,char**argv){
  if(argc!=2)return 2;
  const std::string folder=argv[1];
  auto asset=aura::GameplayFiles::read_animated_asset(folder+"/male01.dff",folder+"/male01.txd",folder+"/locomotion.ifp",{});
+ if(!asset.first.has_seated_action(true)||!asset.first.has_seated_action(false))return 5;
  const auto idle=asset.first.sample_state(aura::Locomotion::idle,.2);
  const auto seated=asset.first.sample_action(aura::AnimatedCharacter::Action::driver,.2);
  const auto swim=asset.first.sample_state(aura::Locomotion::swimming,.2);

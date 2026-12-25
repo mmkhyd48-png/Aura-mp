@@ -8,7 +8,7 @@
 #include <fstream>
 
 using namespace aura;
-static void check(bool ok) { if (!ok) throw std::runtime_error("Gameplay regression"); }
+#define check(...) do { if (!(__VA_ARGS__)) throw std::runtime_error("Gameplay regression at line "+std::to_string(__LINE__)); } while(false)
 static bool near(double a, double b) { return std::abs(a-b)<1e-8; }
 int main() {
     MobileInput input;

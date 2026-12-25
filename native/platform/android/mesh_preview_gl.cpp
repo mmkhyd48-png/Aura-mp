@@ -25,6 +25,7 @@ GLuint shader(GLenum kind, const char* source) {
 struct Pipeline {
     GLuint program=0, vertex=0, fragment=0, vao=0, buffer=0;
     GLuint waterProgram=0, waterVertex=0, waterFragment=0;
+    GLuint skyProgram=0, skyVertex=0, skyFragment=0;
 };
 thread_local Pipeline cached;
 struct CachedTexture { rw::Texture source; GLuint id; };
@@ -72,6 +73,7 @@ struct FrameResources : Pipeline {
         if (ownsPipeline) {
         glDeleteProgram(program);
             glDeleteProgram(waterProgram); glDeleteShader(waterVertex); glDeleteShader(waterFragment);
+            glDeleteProgram(skyProgram); glDeleteShader(skyVertex); glDeleteShader(skyFragment);
         glDeleteShader(vertex);
         glDeleteShader(fragment);
         glDeleteVertexArrays(1, &vao);
@@ -144,6 +146,31 @@ void main() {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, preview_vertex_floats * sizeof(float),
                           reinterpret_cast<const void*>(4 * sizeof(float)));
 
+    // A real timecyc top/bottom gradient instead of a single debug clear
+    // colour. The full-screen triangle has no world geometry or textures.
+    resources.skyVertex=shader(GL_VERTEX_SHADER,R"(#version 300 es
+out mediump float skyHeight;
+void main(){
+    vec2 p=vec2(float((gl_VertexID << 1) & 2),float(gl_VertexID & 2));
+    skyHeight=p.y;
+    gl_Position=vec4(p*2.0-1.0,1.0,1.0);
+}
+)");
+    resources.skyFragment=shader(GL_FRAGMENT_SHADER,R"(#version 300 es
+precision mediump float;
+in mediump float skyHeight;
+uniform vec3 skyTop;
+uniform vec3 skyBottom;
+out vec4 color;
+void main(){
+    color=vec4(mix(skyBottom,skyTop,smoothstep(0.35,1.0,skyHeight)),1.0);
+}
+)");
+    resources.skyProgram=glCreateProgram();
+    glAttachShader(resources.skyProgram,resources.skyVertex);glAttachShader(resources.skyProgram,resources.skyFragment);
+    glLinkProgram(resources.skyProgram);
+    glGetProgramiv(resources.skyProgram,GL_LINK_STATUS,&ok);
+    if(!ok)throw std::runtime_error("Sky shader link failed");
     if (persistent) { cached=static_cast<Pipeline&>(resources); resources.ownsPipeline=false; }
     }
     glBindVertexArray(resources.vao);
@@ -170,6 +197,17 @@ void main() {
                  top[2] * (1.0f - horizon) + bottom[2] * horizon, 1);
     glClearDepthf(1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glUseProgram(resources.skyProgram);
+    glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
+    glUniform3fv(glGetUniformLocation(resources.skyProgram,"skyTop"),1,top.data());
+    glUniform3fv(glGetUniformLocation(resources.skyProgram,"skyBottom"),1,bottom.data());
+    glDrawArrays(GL_TRIANGLES,0,3);
+    glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glUseProgram(resources.program);
     const double aspect=double(width)/height;
     vertexScratch.clear();
     std::size_t total=0;

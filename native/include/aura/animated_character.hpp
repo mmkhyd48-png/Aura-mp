@@ -62,6 +62,10 @@ public:
             catch (const std::runtime_error&) { /* Optional clip absent or incompatible. */ }
         }
     }
+    bool has_seated_action(bool driver) const noexcept {
+        return action_clips_.count(driver?Action::driver:Action::passenger)!=0||
+               action_clips_.count(Action::seated)!=0;
+    }
     rw::Mesh sample_action(Action action, double seconds) const {
         auto found=action_clips_.find(action);
         const bool loop=action==Action::driver || action==Action::passenger || action==Action::seated;

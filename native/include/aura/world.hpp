@@ -46,7 +46,7 @@ std::vector<WorldObject> assemble_world_sections(std::vector<WorldObject> parent
     std::vector<std::vector<WorldObject>> streamed);
 std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& objects,
     std::array<double, 3> eye, unsigned interior, double radius, std::size_t limit,
-    bool keep_lod_fallbacks = false);
+    bool keep_lod_fallbacks = false, std::array<double,2> view_forward = {});
 WorldAsset read_world_asset(std::istream& img, const ImgArchive& archive, const WorldObject& object);
 struct WorldArchiveSource {
     std::reference_wrapper<std::istream> stream;
@@ -67,7 +67,8 @@ public:
     void set_lighting(PreviewLighting lighting) { lighting_ = lighting; }
     void update(const std::vector<WorldObject>& objects, std::array<double, 3> eye,
                 unsigned interior, double radius, std::size_t object_limit,
-                std::size_t load_limit, std::size_t decoded_byte_budget);
+                std::size_t load_limit, std::size_t decoded_byte_budget,
+                std::array<double,2> view_forward = {});
     PreviewScene prepare_preview(const std::vector<WorldObject>& objects,
                                  const PreviewCamera* camera = nullptr) const;
     const std::vector<WorldResident>& residents() const { return residents_; }

@@ -205,6 +205,18 @@ static void world_fixture() {
     check(aura::visible_world_objects({wide},{10,20,30},0,50,1)==std::vector<std::size_t>{0});
     wide.visual_radius=0;
     check(aura::visible_world_objects({wide},{10,20,30},0,50,1).empty());
+    // Camera-aware soft stream ranking keeps close scenery but gives a
+    // farther visible model priority over a slightly nearer one behind.
+    auto front=placements.front(), behind=placements.front(), near_back=placements.front();
+    front.lod=behind.lod=near_back.lod=-1;
+    front.interior=behind.interior=near_back.interior=0;
+    front.visual_radius=behind.visual_radius=near_back.visual_radius=0;
+    front.draw_distance=behind.draw_distance=near_back.draw_distance=300;
+    front.world[3]={80,0,0};behind.world[3]={-70,0,0};near_back.world[3]={-12,0,0};
+    check(aura::visible_world_objects({behind,front},{0,0,0},0,150,1,true,{1,0})==std::vector<std::size_t>{1});
+    check(aura::visible_world_objects({behind,front},{0,0,0},0,150,1,true,{-1,0})==std::vector<std::size_t>{0});
+    check(aura::visible_world_objects({behind,front,near_back},{0,0,0},0,150,2,true,{1,0})==std::vector<std::size_t>({2,1}));
+
     auto asset = aura::read_world_asset(stream, archive, placements[0]);
     check(asset.scene.meshes.size() == 1 && asset.textures.size() == 1);
     check(asset.scene.frames[0].world[3] == std::array<double, 3>{10,20,30});
@@ -433,10 +445,12 @@ static void animation_fixture() {
     skin.vertices[0].weights[0]=1;
     aura::AnimatedCharacter actor(model,rig.frames,skin,clip);
     using Action=aura::AnimatedCharacter::Action;
+    check(!actor.has_seated_action(true)&&!actor.has_seated_action(false));
     auto alternate=bank;
     alternate[alternate.size()-5]=16; // synthetic translation of four units
     std::istringstream roles("driver=A\npassenger=missing\nenter=A\nexit=A\n");
     actor.load_actions(roles,alternate);
+    check(actor.has_seated_action(true)&&!actor.has_seated_action(false));
     const auto idle=actor.sample(0.5);
     check(actor.sample_action(Action::passenger,0.5).vertices[0].position==idle.vertices[0].position);
     check(actor.sample_action(Action::driver,1.5).vertices[0].position!=idle.vertices[0].position);
@@ -446,6 +460,9 @@ static void animation_fixture() {
         check(actor.vehicle_pose(true,entering,entering?0:0.25,idle).vertices[0].position==idle.vertices[0].position);
     }
     aura::AnimatedCharacter grounded(model,rig.frames,skin,clip);
+    std::istringstream seated_roles("seated=A\n");
+    grounded.load_actions(seated_roles,alternate);
+    check(grounded.has_seated_action(true)&&grounded.has_seated_action(false));
     grounded.ground_on_foot_root(5);
     check(grounded.sample(0).vertices[0].position==grounded.sample(0.5).vertices[0].position);
     check(grounded.sample(0).vertices[0].position[2]==0);

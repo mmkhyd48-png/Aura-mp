@@ -32,6 +32,21 @@ struct GraphicsSettings {
     unsigned target_fps = 60;
 };
 
+// Graphics quality changes streaming limits, not authoritative collision or
+// the network simulation. Keep the original balanced limits as the default;
+// higher detail is opt-in because it needs more physical device memory.
+inline GameplayWorldLimits graphics_streaming_limits(GraphicsQuality quality, double distance,
+                                                    GameplayWorldLimits previous) {
+    previous.radius = distance;
+    switch (quality) {
+        case GraphicsQuality::low: previous.objects=48; previous.loads=6; previous.bytes=64u*1024u*1024u;break;
+        case GraphicsQuality::medium: previous.objects=64; previous.loads=8; previous.bytes=96u*1024u*1024u;break;
+        case GraphicsQuality::high: previous.objects=256; previous.loads=16; previous.bytes=256u*1024u*1024u;break;
+        case GraphicsQuality::custom:break;
+    }
+    return previous;
+}
+
 // Owns the placement list and collision snapshot. Archive streams and indexes
 // must outlive the session. Call from a single host/render thread.
 class GameplayWorld {
@@ -45,7 +60,7 @@ public:
             settings.render_scale = scale;
             settings.draw_distance = settings.quality == GraphicsQuality::low ? 90 : settings.quality == GraphicsQuality::medium ? 150 : 300;
         }
-        graphics_ = settings; limits_.radius = settings.draw_distance;
+        graphics_ = settings; limits_ = graphics_streaming_limits(settings.quality, settings.draw_distance, limits_);
     }
     void set_environment_state(std::uint8_t time, std::uint8_t weather) noexcept { world_time_ = time; weather_ = weather; }
     std::uint8_t world_time() const noexcept { return world_time_; }
@@ -269,7 +284,7 @@ public:
             if(std::isfinite(input.yaw_delta))vehicle_camera_yaw_=std::remainder(vehicle_camera_yaw_+input.yaw_delta,6.283185307179586);
             if(std::isfinite(input.pitch_delta))vehicle_camera_pitch_=std::clamp(vehicle_camera_pitch_+input.pitch_delta,-.25,.65);
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
-            window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
+            refresh_position(v.position,seconds,false);
             return;
         }
         vehicle_camera_yaw_=vehicle_camera_pitch_=0;
@@ -453,11 +468,17 @@ public:
     }
     PreviewCamera camera() const {
         if (camera_override_.active) return camera_override_.current;
-        if(!driving())return controller_.camera();
-        const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
-        const auto& p=v.position;
-        const auto yaw=v.yaw+vehicle_camera_yaw_;
-        return {{p[0]-7*std::cos(yaw),p[1]-7*std::sin(yaw),p[2]+3.5+7*std::tan(vehicle_camera_pitch_)},{p[0],p[1],p[2]+1}};
+        auto result=controller_.camera();
+        if(driving()){
+            const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
+            const auto& p=v.position;
+            const auto yaw=v.yaw+vehicle_camera_yaw_;
+            result={{p[0]-7*std::cos(yaw),p[1]-7*std::sin(yaw),p[2]+3.5+7*std::tan(vehicle_camera_pitch_)},{p[0],p[1],p[2]+1}};
+        }
+        // Match the deliberately bounded far-LOD streaming range; preserve
+        // server-authoritative override cameras above.
+        result.far_plane=std::clamp(limits_.radius*3.45,500.0,1000.0);
+        return result;
     }
     void set_camera_override(PreviewCamera camera, bool interpolate=true) { if (!std::isfinite(camera.fov_degrees) || camera.fov_degrees <= 1 || camera.fov_degrees >= 179) throw std::invalid_argument("Invalid camera"); if (!camera_override_.active || !interpolate) camera_override_.current = camera; camera_override_.target = camera; camera_override_.active = true; }
     void clear_camera_override() noexcept { camera_override_.active = false; }
@@ -647,7 +668,14 @@ public:
             }
             std::optional<rw::Mesh> pose;
             const auto* local_animation=local_custom?nullptr:(local_stock?&local_stock->character:(animated_?&*animated_:nullptr));
-            if (local_animation) {
+            // A standing fallback at a seat anchor makes the ped protrude
+            // through the roof. Only show a seated actor if there is a real
+            // compatible seated clip. Otherwise the car remains visible and
+            // occupant rendering resumes normally after exit.
+            const auto vehicle_model=id?vehicle_models_.find(*id):vehicle_models_.end();
+            const bool visible_vehicle=vehicle_model!=vehicle_models_.end()&&!vehicle_model->second.mesh.triangles.empty();
+            const bool draw_occupant=!id||!visible_vehicle||(local_animation&&local_animation->has_seated_action(driving()));
+            if (local_animation && draw_occupant) {
                 const auto t=vehicles_.transition_time();
                 const auto locomotion_pose=[&]{
                     return local_stock ? local_animation->sample_state(visual_locomotion(),animation_time_) : animated_mesh();
@@ -658,9 +686,11 @@ public:
                     pose=local_animation->vehicle_pose(driving() || vehicles_.exiting_driver(),bool(id),t,locomotion_pose());
                 else pose=locomotion_pose();
             }
-            const auto& mesh=local_custom?local_custom->mesh:(pose?*pose:*character_);
-            append_character_preview(result,pedestrian_preview(mesh,
-                local_custom?local_custom->textures:(local_stock?local_stock->textures:character_textures_),position,yaw,camera));
+            if(draw_occupant){
+                const auto& mesh=local_custom?local_custom->mesh:(pose?*pose:*character_);
+                append_character_preview(result,pedestrian_preview(mesh,
+                    local_custom?local_custom->textures:(local_stock?local_stock->textures:character_textures_),position,yaw,camera));
+            }
         }
         std::map<std::pair<std::uint32_t,Locomotion>, rw::Mesh> remote_poses;
         for(const auto& remote : remote_players_) {
@@ -680,6 +710,11 @@ public:
             const rw::Mesh* mesh = custom?&custom->mesh:(character_?&*character_:nullptr);
             const auto* stock=stock_character(remote.skin,remote.custom_skin);
             const auto* animation=custom?nullptr:(stock?&stock->character:(animated_?&*animated_:nullptr));
+            if(remote.vehicle){
+                const auto model=vehicle_models_.find(*remote.vehicle);
+                if(model!=vehicle_models_.end()&&!model->second.mesh.triangles.empty()&&
+                   (!animation||!animation->has_seated_action(remote.passenger_seat==0)))continue;
+            }
             if (animation && remote.vehicle) {
                 const bool driver=remote.passenger_seat==0;
                 if (remote.pose_time<0.25)
@@ -893,18 +928,28 @@ private:
         collision_interior_=interior_;
     }
     void refresh(const GameplayController& controller,double seconds=0,bool force=true) {
-        const auto& p=controller.walker().feet;
+        refresh_position(controller.walker().feet,seconds,force);
+    }
+    void refresh_position(const std::array<double,3>& p,double seconds,bool force) {
         refresh_elapsed_+=seconds;
+        std::array<double,2> direction{};
+        if(!camera_override_.active){
+            const auto view=camera();
+            direction={view.target[0]-view.eye[0],view.target[1]-view.eye[1]};
+            const auto len=std::hypot(direction[0],direction[1]);
+            if(len>0.001){direction[0]/=len;direction[1]/=len;}
+        }
         // Streaming selection is independent of per-tick movement. Avoid
         // scanning tens of thousands of static placements on every 60 Hz
         // simulation update, but immediately refresh on a teleport, area or
         // graphics-distance change. The bounded cache warms at 10 Hz.
         if(!force && last_refresh_interior_==interior_ && last_refresh_radius_==limits_.radius &&
            std::hypot(p[0]-last_refresh_pos_[0],p[1]-last_refresh_pos_[1])<3.0 &&
-           std::abs(p[2]-last_refresh_pos_[2])<3.0 && refresh_elapsed_<0.1) return;
+           std::abs(p[2]-last_refresh_pos_[2])<3.0 &&
+           std::hypot(direction[0]-last_refresh_direction_[0],direction[1]-last_refresh_direction_[1])<0.2 && refresh_elapsed_<0.1) return;
         window_.update(objects_,p,interior_,limits_.radius,
-                       limits_.objects,limits_.loads,limits_.bytes);
-        last_refresh_pos_=p;last_refresh_interior_=interior_;last_refresh_radius_=limits_.radius;
+                       limits_.objects,limits_.loads,limits_.bytes,direction);
+        last_refresh_direction_=direction;last_refresh_pos_=p;last_refresh_interior_=interior_;last_refresh_radius_=limits_.radius;
         refresh_elapsed_=0;
     }
     struct VehicleModel {rw::Mesh mesh;std::vector<rw::Texture> textures;bool network;};
@@ -941,6 +986,7 @@ private:
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
     std::optional<Locomotion> companion_locomotion_;
+    std::array<double,2> last_refresh_direction_{};
     std::array<double,3> last_refresh_pos_{};
     unsigned last_refresh_interior_=0;
     double last_refresh_radius_=0,refresh_elapsed_=0;

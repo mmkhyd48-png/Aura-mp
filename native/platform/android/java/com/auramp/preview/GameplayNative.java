@@ -102,6 +102,8 @@ public final class GameplayNative implements AutoCloseable {
     private static native long createDiscovered(String directory, double x, double y, double z, int interior, boolean multiplayer);
     public void toggleVehicle() { run(GameplayNative::enterExit); }
     private static native void enterExit(long handle);
+    public void setGraphicsQuality(int quality) { run(h -> requestGraphics(h, quality)); }
+    private static native void requestGraphics(long handle, int quality);
     public void setInputSettings(double deadzone, double sensitivity) {
         run(h -> configureInput(h, deadzone, sensitivity));
     }
