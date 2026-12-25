@@ -183,19 +183,29 @@ std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& o
         !std::all_of(eye.begin(), eye.end(), [](double v) { return std::isfinite(v); })) {
         throw std::runtime_error("Invalid world selection range");
     }
-    std::vector<std::pair<double, std::size_t>> candidates;
+    std::vector<std::pair<double, std::size_t>> candidates, far_lods;
     std::vector<unsigned> linked(objects.size()), detailed(objects.size());
+    for(std::size_t i=0;i<objects.size();++i) {
+        const auto& item=objects[i];
+        if(item.interior==interior&&item.lod>=0&&std::size_t(item.lod)<objects.size()&&
+           std::size_t(item.lod)!=i&&objects[item.lod].interior==interior)++linked[item.lod];
+    }
     for (std::size_t i = 0; i < objects.size(); ++i) {
         const auto& item = objects[i];
         if (item.interior != interior) continue;
         const bool link = item.lod >= 0 && std::size_t(item.lod) < objects.size() &&
             std::size_t(item.lod) != i && objects[item.lod].interior == interior;
-        if (link) ++linked[item.lod];
         const bool bounded=std::isfinite(item.visual_radius)&&item.visual_radius>0&&
             std::all_of(item.visual_center.begin(),item.visual_center.end(),[](double v){return std::isfinite(v);});
         const auto& p = bounded?item.visual_center:item.world[3];
         const auto distance = std::max(0.0,std::hypot(p[0]-eye[0], p[1]-eye[1], p[2]-eye[2])-(bounded?item.visual_radius:0));
-        if (distance > std::min(radius, item.draw_distance)) continue;
+        if (distance > std::min(radius, item.draw_distance)) {
+            // Original linked LOD models give the far view inexpensive
+            // coverage without pulling distant high-detail meshes into RAM.
+            if(keep_lod_fallbacks&&linked[i]&&distance<=std::min({radius*3.0,1000.0,item.draw_distance}))
+                far_lods.emplace_back(distance,i);
+            continue;
+        }
         if (link) ++detailed[item.lod];
         candidates.emplace_back(distance, i);
     }
@@ -203,10 +213,14 @@ std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& o
         const auto i = entry.second;
         return linked[i] && linked[i] == detailed[i];
     }), candidates.end());
-    limit = std::min(candidates.size(), limit);
-    std::partial_sort(candidates.begin(), candidates.begin() + limit, candidates.end());
-    std::vector<std::size_t> visible;
-    for (std::size_t i = 0; i < limit; ++i) visible.push_back(candidates[i].second);
+    const auto far_reserved=std::min(far_lods.size(),limit/4);
+    const auto near_count=std::min(candidates.size(),limit-far_reserved);
+    const auto far_count=std::min(far_lods.size(),limit-near_count);
+    std::partial_sort(candidates.begin(),candidates.begin()+near_count,candidates.end());
+    std::partial_sort(far_lods.begin(),far_lods.begin()+far_count,far_lods.end());
+    std::vector<std::size_t> visible;visible.reserve(near_count+far_count);
+    for(std::size_t i=0;i<near_count;++i)visible.push_back(candidates[i].second);
+    for(std::size_t i=0;i<far_count;++i)visible.push_back(far_lods[i].second);
     return visible;
 }
 

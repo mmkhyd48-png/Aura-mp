@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 bounded distant LOD coverage
+
+- Original linked LOD objects can now fill a bounded distant ring with at most a quarter of the object slots reserved. Host GLES rendered real private Los Santos world at default budget (40,417 triangles) and 256-object budget (114,765 triangles), both with original actor and environment. Some map gaps remain, including missing collision in a checked street direction; no inferred terrain added.
+- 20/20 CTests passed including a linked original-style LOD outside the near radius. Latest Android HUD test is separate and was still in progress.
+
 ## 2026-12-25 real local multiplayer movement acceptance
 
 - Official open.mp disposable local server at port 27779, native host actual original private prepared Los Santos world and animated actor: CONNECT, SPAWN, SYNC, dialog response, and server-measured movement from 1910.64 to 1911.16 at original spawn, logged by actual server. Native session then remained connected while walking ticks ran for four seconds. This is a native host test, not Android touch proof.

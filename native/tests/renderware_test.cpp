@@ -338,6 +338,12 @@ static void world_fixture() {
     check(fallback.residents().size()==1&&fallback.residents()[0].object==1);
     check(aura::visible_world_objects(assembled, {30,20,30}, 0, 100, 3) ==
         std::vector<std::size_t>{0});
+    auto far_parent=low, far_child=high;
+    far_parent.world[3]={100,20,30};far_parent.draw_distance=200;
+    far_child.world[3]={100,20,30};
+    auto far_group=aura::assemble_world_sections({far_parent},{{far_child}});
+    check(aura::visible_world_objects(far_group,{10,20,30},0,40,4).empty());
+    check(aura::visible_world_objects(far_group,{10,20,30},0,40,4,true)==std::vector<std::size_t>{0});
     rejects([&] { aura::assemble_world_sections({high}, {}); });
     high.lod = 2;
     rejects([&] { aura::assemble_world_sections({low}, {{high}}); });
