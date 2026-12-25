@@ -96,6 +96,94 @@ bool GroundCollision::append(rw::Bytes col, const WorldObject& object) {
     index_dirty_=true;
     return true;
 }
+void GroundCollision::replace_static(GroundCollision&& replacement) {
+    if (!replacement.dynamic_faces_.empty())
+        throw std::runtime_error("Expected static collision window");
+    faces_ = std::move(replacement.faces_);
+    static_sealed_ = !dynamic_faces_.empty();
+    if (static_sealed_) static_faces_ = faces_;
+    else static_faces_.clear();
+    cells_.clear(); broad_.clear(); index_dirty_ = true;
+}
+
+void CollisionLibrary::add(rw::Bytes col) {
+    constexpr std::size_t max_bytes = 128 * 1024 * 1024;
+    if (!col.data || !col.size || col.size > 32 * 1024 * 1024 ||
+        col.size > max_bytes - bytes_)
+        throw std::runtime_error("Invalid collision archive size");
+    std::map<std::string,std::vector<Record>> parsed;
+    std::size_t offset = 0;
+    while (offset < col.size) {
+        const auto* record = col.data + offset;
+        const auto remaining = col.size - offset;
+        // Loose exports from IMG archives may have zero sector padding.
+        if (remaining <= 2047 &&
+            std::all_of(record, record + remaining, [](std::uint8_t b){ return b == 0; })) break;
+        if (remaining < 72) throw std::runtime_error("Truncated COL record");
+        std::uint32_t size = 0;
+        for (unsigned i = 0; i < 4; ++i) size |= std::uint32_t(record[4+i]) << (8*i);
+        if (size < 64 || size > remaining - 8) throw std::runtime_error("Invalid COL record length");
+        const auto length = std::size_t(size) + 8;
+        std::unordered_map<std::string,sa::ColBound> bounds;
+        if (sa::ParseColBounds(record,length,bounds) != 1 || bounds.size() != 1)
+            throw std::runtime_error("Malformed COL bounds");
+        const auto& entry = *bounds.begin();
+        Record cached;
+        cached.bytes.assign(record, record+length);
+        cached.center = {entry.second.center[0],entry.second.center[1],entry.second.center[2]};
+        cached.radius = entry.second.radius;
+        cached.model_id = std::uint16_t(record[30]) | (std::uint16_t(record[31]) << 8);
+        if (entry.first.empty() || !std::isfinite(cached.radius) || cached.radius < 0 ||
+            !std::all_of(cached.center.begin(),cached.center.end(),[](double v){return std::isfinite(v);}))
+            throw std::runtime_error("Invalid collision bounds");
+        parsed[entry.first].push_back(std::move(cached));
+        offset += length;
+    }
+    for (auto& entry : parsed) {
+        auto& existing = records_[entry.first];
+        for (auto& record : entry.second) {
+            if (std::any_of(existing.begin(),existing.end(),[&](const Record& old){return old.bytes==record.bytes;})) continue;
+            existing.push_back(std::move(record)); ++count_;
+        }
+    }
+    bytes_ += col.size;
+}
+const std::vector<CollisionLibrary::Record>* CollisionLibrary::find(std::string model) const {
+    for (auto& c : model) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    const auto it = records_.find(model);
+    return it == records_.end() ? nullptr : &it->second;
+}
+const CollisionLibrary::Record* CollisionLibrary::find_for(const WorldObject& object) const {
+    const auto* records = find(object.model);
+    if (!records || records->empty()) return nullptr;
+    if (records->size()==1) return &records->front();
+    // Repacked archives can contain several records with the same name.
+    // Choose an unambiguous exact ID; never stack conflicting geometry.
+    const Record* match=nullptr;
+    for (const auto& record : *records) if (record.model_id==object.id) {
+        if (match) return nullptr;
+        match=&record;
+    }
+    return match;
+}
+GroundCollision CollisionLibrary::build_window(const std::vector<WorldObject>& objects,
+    std::array<double,3> center, unsigned interior, double radius) const {
+    if (!std::isfinite(radius) || radius <= 0 || interior > 255 ||
+        !std::all_of(center.begin(),center.end(),[](double v){return std::isfinite(v);}))
+        throw std::runtime_error("Invalid collision window");
+    GroundCollision result;
+    for (const auto& object : objects) {
+        if (object.interior != interior) continue;
+        const auto* record = find_for(object);
+        if (!record) continue;
+        const auto world_center = rw::transform_point(object.world,record->center);
+        // Use the COL bounding sphere rather than the placement origin:
+        // terrain and bridges can span several hundred metres.
+        if (std::hypot(world_center[0]-center[0],world_center[1]-center[1]) <= radius+record->radius)
+            result.append({record->bytes.data(),record->bytes.size()},object);
+    }
+    return result;
+}
 bool GroundCollision::append_dynamic(std::uint16_t id, rw::Bytes col, const WorldObject& object) {
     if (id == 0 || dynamic_faces_.size() >= 512) return false;
     if (!static_sealed_) { static_faces_ = faces_; static_sealed_ = true; }

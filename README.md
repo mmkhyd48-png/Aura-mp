@@ -44,7 +44,7 @@ Set a manifest URL in Settings and tap Refresh. The bundled manifest offers an o
 
 ### Offline mobile world sample import
 
-For a private, legally obtained mobile cache and original GTA SA data directory, the experimental tool imports a **partial Los Santos sample**:
+For a private, legally obtained mobile cache and original GTA SA data directory, the experimental tool imports a **partial outdoor world sample** (Los Santos by default, or all districts with `--region all`):
 
 ```bash
 python3 tool/import_mobile_world_sample.py \
@@ -52,7 +52,14 @@ python3 tool/import_mobile_world_sample.py \
   --textures-bin /path/to/textures/game.bin \
   --data-dir /path/to/original/data \
   --dragonff-dir /path/to/separate/DragonFF-checkout \
+  --region all \
   --output /path/to/new-empty-folder
 ```
 
 DragonFF is a separate GPLv3 dependency used only for offline conversion; it is not included or linked into Aura. The tool accepts validated raw or run-length encoded BC1/BC3 blocks, explicit texture affiliates, and compatible static model samples, checks binary placement IDs against collision headers, and reports omissions. Do not distribute generated IMG, COL, IPL, IDE or texture content unless you have permission. This is a test import, not a complete world or release asset package.
+
+The optional local acceptance harness can test the resulting private world at
+road/ground samples in the original data's Los Santos, San Fierro, Las Venturas
+and countryside regions. Build it with `-DAURA_WORLD_ASSET_TEST=ON`, then run
+`world_asset_live_test /path/to/private-import /path/to/original/data/map.zon`.
+It is intentionally not part of CTest or CI.

@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-25 expanded outdoor world and collision streaming
+
+- User-supplied archive import with `--region all`: 7,677 distinct original-model files, 7,720 native model IDs, 30,483 outdoor placements, and 3,606 retained LOD relations. 41 model conversions were skipped (missing textures, unsupported/incomplete mesh bindings or bounded decoder timeout). The full native per-model preview pass verified all 7,720 imported IDs. A one-atomic model with a unique named root and explicitly named Omni light-helper child frames can be converted in a static bind pose; incomplete multi-mesh atomics are still excluded.
+- Indexed COL files once and bounded initial/static collision to a local window, rebuilding on movement, spawn, teleport and interior changes while preserving dynamic collision. Compared the user-supplied original map.zon regions: 9,251 Los Santos, 4,869 San Fierro, 7,603 Las Venturas and 8,760 countryside/desert placements. The native GameplayFiles acceptance harness opened the private converted world, spawned and walked 3.5 metres grounded in each of the four regions; original-textured preview produced 19,470–36,344 triangles in the city samples and 35,953 in the countryside sample. No physical device or actual Android performance claim.
+- Stable texture qualification and byte-identical texture deduplication prevent repeated copies/unstable GPU-cache names. All 20 native Release CTest suites passed after updating synthetic empty-COL fixtures to use valid headers; native regressions cover collision-window replacement, dynamic collision preservation, teleport/reload, filename parentheses and texture deduplication. No game content is present in the source tree.
+
 ## 2026-12-25 RSC1 run-length texture decoding
 
 - Identified an escape-marker block-run layout in the unencrypted user-supplied texture archive. Decoder requires valid bounds, exact BC1/BC3 base or full mip-chain size, rejects ambiguous layouts, and follows only explicit affiliate names while rejecting cycles and conflicting duplicates. 3,318 raw and 6,696 run-length records validated; 2,269 affiliate names resolved, giving 12,272 unique texture names. 146 unsupported record layouts remained. Visually inspected representative decoded material images; no asset content added to Git.

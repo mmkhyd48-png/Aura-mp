@@ -179,6 +179,9 @@ static void world_fixture() {
     check(placements.size() == 2 && placements[0].world[3][2] == 30);
     const auto short_draw = aura::read_world_objects("objs\n1, Test, Paint, 1, 0\nend\n", view(ipl));
     check(short_draw.size() == 2 && short_draw[0].draw_distance == 1);
+    const auto parenthesized = aura::read_world_objects("objs\n1, test_(f), Paint, 100, 0\nend\n", view(ipl));
+    check(parenthesized[0].model == "test_(f)");
+    rejects([&] { aura::read_world_objects("objs\n1, ../../test, Paint, 100, 0\nend\n", view(ipl)); });
     const auto animated = aura::read_world_objects("anim\n1, Test, Paint, TestAnim, 100, 0\nend\n", view(ipl));
     check(animated.size() == 2 && animated[0].model == "Test" &&
           animated[0].dictionary == "Paint" && animated[0].draw_distance == 100);
@@ -219,6 +222,35 @@ static void world_fixture() {
     check(!ground.trace(14.75,20.25,40,25));
     check(ground.index_rebuilds()==rebuilds);
     check(!ground.trace(10.25,20.25,29,25));
+    // Collision records are indexed once; rebuilding the static window must
+    // preserve server-created dynamic geometry and drop distant static faces.
+    aura::CollisionLibrary library;
+    library.add(view(collision));
+    check(library.records() == 1 && library.find("TEST"));
+    auto far = placements[0]; far.world[3][0] += 1000;
+    auto near_window = library.build_window({placements[0],far},{10,20,30},0,100);
+    check(near_window.trace(10.25,20.25,40,25).has_value());
+    check(!near_window.trace(1010.25,20.25,40,25));
+    check(near_window.append_dynamic(9,view(collision),placements[0]));
+    near_window.replace_static(library.build_window({placements[0],far},{1010,20,30},0,100));
+    check(near_window.trace(1010.25,20.25,40,25).has_value());
+    check(near_window.trace(10.25,20.25,40,25).has_value());
+    near_window.remove_dynamic(9);
+    check(!near_window.trace(10.25,20.25,40,25));
+    auto malformed_collision=collision;malformed_collision.pop_back();
+    rejects([&] { library.add(view(malformed_collision)); });
+    aura::GameplayWorld streamed({placements[0],far},{{stream,archive}},{},
+        library.build_window({placements[0],far},{10,20,30},0,100),{{10.25,20.25,30},0,true},0);
+    unsigned collision_reloads=0;
+    streamed.set_collision_loader([&](const std::vector<aura::WorldObject>& objects,
+        std::array<double,3> center,unsigned interior) {
+        ++collision_reloads;return library.build_window(objects,center,interior,100);
+    },{10.25,20.25,30});
+    check(streamed.spawn_local_player({1010.25,20.25,33},0));
+    check(collision_reloads==1 && streamed.walker().grounded);
+    check(!streamed.spawn_local_player({3000,20,33},0));
+    check(collision_reloads==3);
+    check(streamed.spawn_local_player({1010.25,20.25,33},0));
     aura::GameplayWorld gameplay(placements, {{stream, archive}}, {}, ground,
                                  {{0, 0, 0}, 0, false}, 0);
     gameplay.spawn_vehicle(12,aura::VehicleState{{10,20,30}},{},{},true);
@@ -251,6 +283,19 @@ static void world_fixture() {
     const auto frame = window.prepare_preview(nearby);
     check(frame.batches.size() == 1 &&
         frame.batches[0].vertices.size() == 6 * aura::preview_vertex_floats);
+    // Different model dictionaries can share exactly the same texture pixels.
+    auto alternate_img=img;
+    const std::string alternate_name="other.dff";
+    std::fill(alternate_img.begin()+16,alternate_img.begin()+40,0);
+    std::copy(alternate_name.begin(),alternate_name.end(),alternate_img.begin()+16);
+    std::istringstream alternate_stream(std::string(alternate_img.begin(),alternate_img.end()));
+    const auto alternate_archive=aura::ImgArchive::parse(alternate_stream);
+    auto mixed_objects=nearby;mixed_objects[1].model="other";
+    aura::WorldWindow mixed_window({{stream,archive},{alternate_stream,alternate_archive}});
+    mixed_window.update(mixed_objects,{10,20,30},0,50,3,2,1000000);
+    const auto mixed_frame=mixed_window.prepare_preview(mixed_objects);
+    check(mixed_frame.batches.size()==1 && mixed_frame.textures.size()==2);
+    check(mixed_frame.textures[0].content_hash!=0);
     const aura::PreviewCamera camera{{10,20,36}, {10,20,30}, {0,1,0}};
     const auto camera_frame = window.prepare_preview(nearby, &camera);
     check(camera_frame.batches[0].vertices[3] == 6);

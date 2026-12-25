@@ -120,14 +120,23 @@ public:
             throw std::runtime_error("Invalid gameplay world");
         refresh(controller_);
     }
+    using CollisionLoader = std::function<GroundCollision(const std::vector<WorldObject>&,
+        std::array<double,3>,unsigned)>;
+    void set_collision_loader(CollisionLoader loader, std::array<double,3> initial_center) {
+        collision_loader_ = std::move(loader);
+        collision_center_ = initial_center;
+        collision_interior_ = interior_;
+    }
     void set_interior(unsigned interior) {
         if (interior > 255) throw std::invalid_argument("Invalid interior");
         if (interior_ == interior) return;
         interior_ = interior;
         transition_world();
+        ensure_collision(controller_.walker().feet);
     }
     void teleport_local(std::array<double,3> position, bool find_ground = false) {
         if (!std::all_of(position.begin(), position.end(), [](double v){ return std::isfinite(v); })) return;
+        ensure_collision(position);
         if (find_ground) if (const auto hit = ground_.trace(position[0], position[1], position[2] + 20, position[2] - 200)) position[2] = hit->height;
         controller_ = GameplayController({position, 0, true}, controller_.heading());
         vehicles_.reset_occupancy(); transition_from_.reset(); animation_time_ = 0;
@@ -233,6 +242,10 @@ public:
             camera_override_.current.fov_degrees += (camera_override_.target.fov_degrees-camera_override_.current.fov_degrees)*camera_blend;
         }
         advance_remote_players(seconds, true);
+        // Collision follows the local walker or driven vehicle; remote poses
+        // remain authoritative and do not require distant static faces.
+        ensure_collision(vehicles_.driver() ? vehicles_.vehicles().at(*vehicles_.driver()).position
+                                            : controller_.walker().feet);
         // Remote targets advance even when the local observer is walking.
         vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
         if(vehicles_.driver()) {
@@ -280,8 +293,12 @@ public:
     }
 
     bool spawn_local_player(std::array<double, 3> position, double heading) {
+        ensure_collision(position);
         const auto hit = ground_.trace(position[0], position[1], position[2] + 1, position[2] - 10);
-        if (!hit || hit->normal[2] < 0.65) return false;
+        if (!hit || hit->normal[2] < 0.65) {
+            ensure_collision(controller_.walker().feet);
+            return false;
+        }
         position[2] = hit->height;
         GameplayController next({position, 0, true}, heading);
         refresh(next);
@@ -712,6 +729,16 @@ private:
             remote.yaw = static_cast<float>(std::remainder(remote.yaw + heading_delta * blend, tau));
         }
     }
+    void ensure_collision(std::array<double,3> center) {
+        if (!collision_loader_) return;
+        if (collision_interior_ == interior_ &&
+            std::hypot(center[0]-collision_center_[0],center[1]-collision_center_[1]) < 100)
+            return;
+        auto replacement=collision_loader_(objects_,center,interior_);
+        ground_.replace_static(std::move(replacement));
+        collision_center_=center;
+        collision_interior_=interior_;
+    }
     void refresh(const GameplayController& controller) {
         window_.update(objects_, controller.walker().feet, interior_, limits_.radius,
                        limits_.objects, limits_.loads, limits_.bytes);
@@ -723,6 +750,9 @@ private:
     std::map<std::int32_t, NetworkObjectModel> network_models_;
     std::vector<WorldObject> objects_;
     GroundCollision ground_;
+    CollisionLoader collision_loader_;
+    std::array<double,3> collision_center_{};
+    unsigned collision_interior_=0;
     GameplayController controller_;
     WorldWindow window_;
     unsigned interior_;

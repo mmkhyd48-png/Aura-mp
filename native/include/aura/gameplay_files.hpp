@@ -55,7 +55,10 @@ public:
         if (cols.empty() || cols.size()>32 || interior>255 ||
             !std::all_of(spawn.begin(),spawn.end(),[](double v){return std::isfinite(v);}))
             throw std::runtime_error("Invalid gameplay spawn or collision inputs");
-        collision_paths_ = cols;
+        for (const auto& path : cols) {
+            const auto bytes=read(path,32*1024*1024);
+            collision_library_.add({bytes.data(),bytes.size()});
+        }
         if (!handling.empty() && !handling_cfg_.load(handling))
             throw std::runtime_error("Malformed handling.cfg");
         const auto definitions=read(ide,16*1024*1024);
@@ -69,15 +72,9 @@ public:
         } else {
             doc.objects=assemble_world_sections(std::move(doc.objects),{});
         }
-        GroundCollision ground;
-        // Load collision for the selected section, independent of visual LOD.
-        for(const auto& path:cols) {
-            const auto bytes=read(path,32*1024*1024);
-            for(const auto& object:doc.objects) {
-                if(object.interior==interior)
-                    ground.append({bytes.data(),bytes.size()},object);
-            }
-        }
+        // Load bounded static collision independently of visual LOD. The
+        // window is rebuilt after the local actor moves or teleports.
+        auto ground=collision_library_.build_window(doc.objects,spawn,interior,400);
         const auto hit=ground.trace(spawn[0],spawn[1],spawn[2]+2,spawn[2]-10);
         const bool grounded = hit && hit->normal[2] >= 0.65;
         if (require_ground && !grounded)
@@ -94,6 +91,10 @@ public:
             std::move(doc.texture_parents),std::move(ground),
             WalkerState{spawn,0,grounded},interior,limits,lighting,
             build_water_surface(environment_.water_polygons()));
+        world_->set_collision_loader([this](const std::vector<WorldObject>& objects,
+                                     std::array<double,3> center,unsigned area) {
+            return collision_library_.build_window(objects,center,area,400);
+        },spawn);
     }
     GameplayFiles(const GameplayFiles&)=delete;
     GameplayFiles& operator=(const GameplayFiles&)=delete;
@@ -244,7 +245,8 @@ public:
         const auto names = standard_object_model(model_id); if (!names) return false;
         WorldObject object{model_id, 0, -1, names->first, names->second, 0, {{{1,0,0},{0,1,0},{0,0,1},{position[0],position[1],position[2]}}}};
         const auto yaw = rotation[2]*GameplayWorld::radians_per_degree; object.world[0] = {std::cos(yaw), std::sin(yaw), 0}; object.world[1] = {-std::sin(yaw), std::cos(yaw), 0};
-        for (const auto& path : collision_paths_) { auto bytes=read(path,32*1024*1024); if (world_->append_dynamic_collision(object_id,{bytes.data(),bytes.size()},object)) return true; }
+        if (const auto* record=collision_library_.find_for(object))
+            return world_->append_dynamic_collision(object_id,{record->bytes.data(),record->bytes.size()},object);
         return false;
     }
     void remove_dynamic_collision(std::uint16_t id) { world_->remove_dynamic_collision(id); }
@@ -341,7 +343,7 @@ private:
     HandlingCfg handling_cfg_;
     sa::IdeDb vehicle_definitions_;
     Carcols carcols_;
-    std::vector<std::string> collision_paths_;
+    CollisionLibrary collision_library_;
     std::unique_ptr<GameplayWorld> world_;
     EnvironmentData environment_;
 };

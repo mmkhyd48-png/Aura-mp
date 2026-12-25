@@ -42,7 +42,7 @@ void uploadTexture(const rw::Texture& texture, GLuint id) {
 void bindCachedTexture(const rw::Texture& texture) {
     for(auto it=textureCache.begin();it!=textureCache.end();++it) {
         const auto& old=it->source;
-        if(old.name==texture.name && old.width==texture.width && old.height==texture.height && old.rgba==texture.rgba) {
+        if((old.name==texture.name || (old.content_hash && old.content_hash==texture.content_hash)) && old.width==texture.width && old.height==texture.height && old.rgba==texture.rgba) {
             glBindTexture(GL_TEXTURE_2D,it->id);
             textureCache.splice(textureCache.begin(),textureCache,it);
             return;

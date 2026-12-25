@@ -56,6 +56,8 @@ struct Texture {
     std::uint16_t height = 0;
     // Unpremultiplied RGBA8, tightly packed in source row order.
     std::vector<std::uint8_t> rgba;
+    // Cached decoded-pixel fingerprint; zero for caller-created textures.
+    std::uint64_t content_hash = 0;
 };
 
 // Column-major 3x4 affine transform. Columns are right, up, forward, position.

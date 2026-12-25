@@ -1,11 +1,10 @@
-"""Offline, partial Los Santos test import from user-supplied mobile game data.
+"""Offline, partial outdoor GTA SA test import from user-supplied mobile game data.
 
 Requires a separately installed DragonFF checkout (GPLv3); no game data or
-DragonFF code is bundled. Supports raw and run-length encoded BC1/BC3 records and single-frame
-single-mesh DFF conversions. Never upload the generated asset files.
+DragonFF code is bundled. Supports raw and run-length encoded BC1/BC3 records and static DFF conversions with verified mesh/frame references. Never upload the generated asset files.
 """
 from pathlib import Path
-import argparse,struct,collections,re,math,json,sys
+import argparse,struct,collections,re,math,json,sys,signal
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--models-img", type=Path, required=True)
@@ -13,6 +12,7 @@ parser.add_argument("--textures-bin", type=Path, required=True)
 parser.add_argument("--data-dir", type=Path, required=True, help="extracted original GTA SA data folder")
 parser.add_argument("--dragonff-dir", type=Path, required=True, help="separate DragonFF source checkout")
 parser.add_argument("--output", type=Path, required=True, help="new empty output directory")
+parser.add_argument("--region", choices=("los-santos","all"), default="los-santos", help="outdoor region selection")
 args=parser.parse_args()
 q,t,backup,out=(p.resolve() for p in (args.models_img,args.textures_bin,args.data_dir,args.output))
 if out.exists() and (not out.is_dir() or any(out.iterdir())):
@@ -42,7 +42,7 @@ from mobile_texture_records import load_texture_index, read_base_pixels
 tex, texture_stats=load_texture_index(t)
 print("texture index",dict(texture_stats),"original static ID definitions",len(defs))
 rows=[]
-for p in sorted((backup/'maps'/'LA').glob('*')):
+for p in sorted((backup/'maps').rglob('*') if args.region=='all' else (backup/'maps'/'LA').glob('*')):
  if p.suffix.lower()!='.ipl':continue
  mode='';idx=0
  for raw in p.read_text(encoding='latin1').splitlines():
@@ -62,7 +62,7 @@ with q.open('rb') as f:
  def get(n):
   o,s,a=entries[n];f.seek(o*2048);return f.read((a or s)*2048)
  for name in entries:
-  if name.startswith(('lae','law','las','lan','lawn','lahills')) and name.endswith('.ipl'):
+  if (args.region=='all' or name.startswith(('lae','law','las','lan','lawn','lahills'))) and name.endswith('.ipl'):
    d=get(name)
    if d[:4]!=b'bnry':continue
    n=struct.unpack_from('<I',d,4)[0];off=struct.unpack_from('<I',d,28)[0]
@@ -99,7 +99,7 @@ with q.open('rb') as f:
   newdefs[mid]=d
   verified_rows.append((src,idx,row))
  defs=newdefs;rows=verified_rows
- print('original outdoor LA placements with verified names',len(rows))
+ print('original outdoor placements with verified names',len(rows))
  candidates={}
  checked=set()
  def walk(b,names,depth=0):
@@ -122,9 +122,9 @@ with q.open('rb') as f:
   model,_,_=defs[mid]
   if model+'.dff' not in entries:continue
   d=get(model+'.dff')
-  if d[:4]!=b'\x10\0\0\0' or len(d)<28 or struct.unpack_from('<I',d,24)[0]!=1:continue
+  if d[:4]!=b'\x10\0\0\0' or len(d)<28 or not 0<struct.unpack_from('<I',d,24)[0]<=256:continue
   ns=set();walk(d,ns)
-  if ns and ns<=tex.keys():candidates[mid]=(model,ns)
+  if ns<=tex.keys():candidates[mid]=(model,ns)
  matches=[(n,i,r,candidates[r[7]]) for n,i,r in rows if r[7] in candidates]
  print('texture-compatible matches',len(candidates),'placements',len(matches))
 
@@ -136,24 +136,48 @@ if not picked: raise RuntimeError("no verified, raw-texture-compatible placement
 out.mkdir(parents=True,exist_ok=True)
 def chunk(t,p):return struct.pack('<III',t,len(p),0x1803ffff)+p
 files={}; actual=[]; failures={}; attempted=set()
+def conversion_timeout(signum, frame):
+ raise TimeoutError("model decoder exceeded time limit")
+if hasattr(signal,'SIGALRM'):signal.signal(signal.SIGALRM,conversion_timeout)
 with q.open('rb') as f,t.open('rb') as textures:
  for source,idx,row,model,ns in picked:
   if model in attempted: continue
   attempted.add(model)
+  if len(attempted)%500==0:print('converted scan',len(attempted),'of',len(wanted),flush=True)
   try:
+    if hasattr(signal,'alarm'):signal.alarm(3)
     o,s,a=entries[model+'.dff'];f.seek(o*2048);raw=f.read((a or s)*2048);_,l,_=struct.unpack_from('<III',raw)
-    obj=dff();obj.load_memory(raw[:l+12]);assert len(obj.clumps)==1
-    c=obj.clumps[0];assert len(c.geometry_list)==1 and len(c.frame_list)==1
-    g=c.geometry_list[0]
-    ns={x.name.lower() for material in g.materials for x in material.textures if x.name}
-    assert ns and ns<=tex.keys()
-    if not g.triangles:g.triangles=list(g.extensions['mat_split'])
-    assert g.triangles and all(0<=i<len(g.vertices) for t in g.triangles for i in (t.a,t.b,t.c))
-    g.export_flags['exclude_geo_faces']=False;g.export_flags['export_normals']=bool(g.normals)
-    for k in ('mat_split','breakable_model'):g.extensions.pop(k,None)
-    if not c.atomic_list and struct.unpack_from('<I',raw,24)[0]==1:
-     a=Atomic();a.flags=5;c.atomic_list.append(a)
-    assert len(c.atomic_list)==1
+    obj=dff();obj.load_memory(raw[:l+12])
+    if len(obj.clumps)!=1:raise ValueError("unsupported clump count")
+    c=obj.clumps[0]
+    if not c.geometry_list or not c.frame_list:raise ValueError("missing geometry or frames")
+    declared=struct.unpack_from('<I',raw,24)[0]
+    # Some converted mobile files omit the atomic after the native geometry.
+    # A single root mesh with explicitly named Omni light helpers has an
+    # unambiguous static binding. Never infer multi-mesh atomic links.
+    if not c.atomic_list and declared==1 and len(c.geometry_list)==1:
+     roots=[i for i,fr in enumerate(c.frame_list) if fr.parent==-1]
+     if len(roots)!=1:raise ValueError("ambiguous root frame")
+     rootidx=roots[0];root=c.frame_list[rootidx]
+     if len(c.frame_list)>1:
+      if root.name.lower() not in (model,model+'_l0') or not all(
+          i==rootidx or (fr.parent==rootidx and fr.name.lower().startswith('omni'))
+          for i,fr in enumerate(c.frame_list)):
+       raise ValueError("unresolved atomic binding")
+     a=Atomic();a.flags=5;a.frame=rootidx;c.atomic_list.append(a)
+    if len(c.atomic_list)!=declared or any(not 0<=a.frame<len(c.frame_list) or not 0<=a.geometry<len(c.geometry_list) for a in c.atomic_list):
+     raise ValueError("incomplete atomic references")
+    ns=set()
+    for g in c.geometry_list:
+     ns.update(x.name.lower() for material in g.materials for x in material.textures if x.name)
+     if not g.triangles:g.triangles=list(g.extensions.get('mat_split',[]))
+     if not g.vertices or not g.triangles or not all(0<=i<len(g.vertices) for tri in g.triangles for i in (tri.a,tri.b,tri.c)):
+      raise ValueError("invalid mesh triangle data")
+     if not all(math.isfinite(v) for point in g.vertices for v in point):
+      raise ValueError("nonfinite vertex")
+     g.export_flags['exclude_geo_faces']=False;g.export_flags['export_normals']=bool(g.normals)
+     for k in ('mat_split','breakable_model'):g.extensions.pop(k,None)
+    if not ns<=tex.keys():raise ValueError("missing original material textures")
     files[model+'.dff']=obj.write_memory(0x36003)
     records=[]
     for name in sorted(ns):
@@ -165,6 +189,8 @@ with q.open('rb') as f,t.open('rb') as textures:
     files[model+'.txd']=chunk(0x16,chunk(1,struct.pack('<HH',len(records),0))+b''.join(records)+chunk(3,b''))
   except Exception as e:
    failures[model]=str(e);files.pop(model+'.dff',None);files.pop(model+'.txd',None)
+  finally:
+   if hasattr(signal,'alarm'):signal.alarm(0)
  actual=[(source,idx,row,model) for source,idx,row,model,ns in picked if model+'.dff' in files and model+'.txd' in files]
  col=bytearray()
  for name,(o,s,a) in entries.items():
@@ -188,13 +214,16 @@ def lod_for(src,r):
  return placement_idx.get((parent,r[9]),-1)
 (out/'section.ipl').write_text('inst\n'+''.join(f'{r[7]}, {m}, {r[8]&255}, '+', '.join(str(x) for x in r[:7])+f', {lod_for(src,r)}\n' for src,idx,r,m in actual)+'end\n')
 print('retained LOD relations',sum(lod_for(src,r)>=0 for src,idx,r,m in actual))
-sector=2048;offset=math.ceil((8+32*len(files))/sector);directory=bytearray(b'VER2'+struct.pack('<I',len(files)));payload=bytearray()
+sector=2048;offset=math.ceil((8+32*len(files))/sector);directory=bytearray(b'VER2'+struct.pack('<I',len(files)))
 for name,d in files.items():
  size=math.ceil(len(d)/sector)
  directory.extend(struct.pack('<IHH24s',offset,size,0,name.encode()))
- payload.extend(d+b'\0'*(size*sector-len(d)));offset+=size
+ offset+=size
 directory.extend(b'\0'*((-len(directory))%sector))
-(out/'section.img').write_bytes(directory+payload)
-summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'texture_stats':dict(texture_stats)}
+with (out/'section.img').open('wb') as output:
+ output.write(directory)
+ for data in files.values():
+  output.write(data);output.write(b'\0'*((-len(data))%sector))
+summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'region':args.region,'texture_stats':dict(texture_stats)}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

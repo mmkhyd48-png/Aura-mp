@@ -227,6 +227,11 @@ Texture texture(Bytes bytes, std::size_t& remaining_budget) {
         h = h > 1 ? h / 2 : 1;
     }
     require_end(reader);
+    // Compute once during decode, not on every world submission. Consumers
+    // still compare the actual pixels when a fingerprint matches.
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const auto byte : result.rgba) { hash ^= byte; hash *= 1099511628211ull; }
+    result.content_hash = hash ? hash : 1;
     return result;
 }
 }  // namespace

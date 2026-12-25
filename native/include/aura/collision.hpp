@@ -26,6 +26,8 @@ public:
     void move_dynamic(std::uint16_t id,const std::array<float,3>& from,
                       const std::array<float,3>& to,double yaw_delta);
     void clear_dynamic();
+    // Replace only streamed static faces, preserving dynamic network collision.
+    void replace_static(GroundCollision&& replacement);
     // Finds the highest triangle under the query, within the given vertical interval.
     std::optional<GroundHit> trace(double x, double y, double top, double bottom) const;
     // Resolve a bounded horizontal capsule against steep COL faces. The
@@ -43,6 +45,26 @@ private:
     bool static_sealed_=false;
     mutable std::size_t index_rebuilds_=0;
     void rebuild_index() const;
+};
+// Index COLL/COL2/3/4 files once, then instantiate only nearby placement
+// meshes. Source bytes are owned by the index and never re-read per object.
+class CollisionLibrary {
+public:
+    struct Record {
+        std::vector<std::uint8_t> bytes;
+        std::array<double,3> center{};
+        double radius = 0;
+        std::uint16_t model_id = 0;
+    };
+    void add(rw::Bytes col);
+    const std::vector<Record>* find(std::string model) const;
+    const Record* find_for(const WorldObject& object) const;
+    GroundCollision build_window(const std::vector<WorldObject>& objects,
+        std::array<double,3> center, unsigned interior, double radius) const;
+    std::size_t records() const noexcept { return count_; }
+private:
+    std::map<std::string,std::vector<Record>> records_;
+    std::size_t bytes_=0, count_=0;
 };
 struct WalkerState {
     std::array<double, 3> feet;

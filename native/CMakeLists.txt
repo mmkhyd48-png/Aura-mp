@@ -82,6 +82,14 @@ if(TARGET renderware_test)
     target_link_libraries(renderware_test PRIVATE aura_world)
 endif()
 
+# Optional local-only acceptance harness: no game files are bundled and this
+# is not registered with CTest because it requires authorized private assets.
+option(AURA_WORLD_ASSET_TEST "Build private world asset acceptance harness" OFF)
+if(AURA_WORLD_ASSET_TEST AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(world_asset_live_test tests/world_asset_live_test.cpp)
+    target_link_libraries(world_asset_live_test PRIVATE aura_world Threads::Threads)
+endif()
+
 if(ANDROID)
     target_link_libraries(aura_gl_preview PRIVATE aura_world aura_network aura_opensa_audio)
 endif()

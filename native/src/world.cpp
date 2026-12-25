@@ -10,6 +10,8 @@
 #include <limits>
 #include <sstream>
 #include <set>
+#include <optional>
+#include <unordered_map>
 #include <stdexcept>
 
 namespace aura {
@@ -19,7 +21,7 @@ constexpr std::size_t max_document = 16 * 1024 * 1024;
 
 std::string asset_name(const std::string& name) {
     if (name.empty() || name.size() > 20 || name.find_first_not_of(
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos) {
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-()") != std::string::npos) {
         throw std::runtime_error("Invalid IDE asset name");
     }
     return name;
@@ -324,6 +326,7 @@ PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& object
     rw::Scene scene;
     std::vector<rw::Texture> textures;
     std::map<const WorldAsset*, std::uint32_t> mesh_bases;
+    std::unordered_map<std::uint64_t,std::vector<std::size_t>> shared_textures;
     constexpr std::size_t max_preview_atomics = 65536;
     // Reserve the submission containers once per frame from the already-bounded
     // resident set.  This avoids repeated growth/copy cycles for streamed
@@ -340,20 +343,43 @@ PreviewScene WorldWindow::prepare_preview(const std::vector<WorldObject>& object
         }
         const auto [base, inserted] = mesh_bases.emplace(resident.asset, scene.meshes.size());
         if (inserted) {
-            // TXD names are dictionary-local. Qualify them before combining.
-            const auto prefix = std::to_string(mesh_bases.size()) + ":";
-            for (auto texture : asset.textures) {
-                texture.name = prefix + folded_asset(texture.name);
-                textures.push_back(std::move(texture));
+            // Qualify dictionary-local names with stable model/dictionary
+            // keys, not the changing distance-sorted resident index. Reuse
+            // byte-identical textures across different model dictionaries.
+            const auto& object = objects.at(resident.object);
+            const auto prefix = folded_asset(object.model) + ":" + folded_asset(object.dictionary) + ":";
+            std::map<std::string,std::string> remap;
+            for (const auto& texture : asset.textures) {
+                const auto local = folded_asset(texture.name);
+                std::optional<std::size_t> match;
+                if (texture.content_hash) {
+                    for (const auto index : shared_textures[texture.content_hash]) {
+                        const auto& old = textures[index];
+                        if (old.width == texture.width && old.height == texture.height &&
+                            old.rgba == texture.rgba) { match = index; break; }
+                    }
+                }
+                if (!match) {
+                    match = textures.size();
+                    auto copy = texture; copy.name = prefix + local;
+                    textures.push_back(std::move(copy));
+                    if (texture.content_hash) shared_textures[texture.content_hash].push_back(*match);
+                }
+                remap.emplace(local,textures[*match].name);
             }
+            const auto qualify = [&](const std::string& name) {
+                const auto local=folded_asset(name);
+                const auto it=remap.find(local);
+                return it==remap.end() ? prefix+local : it->second;
+            };
             for (auto mesh : asset.scene.meshes) {
                 if (mesh.materials.empty()) {
                     mesh.materials.push_back({asset.textures.empty() ? "" :
-                        prefix + folded_asset(asset.textures.front().name)});
+                        qualify(asset.textures.front().name)});
                     for (auto& triangle : mesh.triangles) triangle.material = 0;
                 } else {
                     for (auto& material : mesh.materials) {
-                        if (!material.texture.empty()) material.texture = prefix + folded_asset(material.texture);
+                        if (!material.texture.empty()) material.texture = qualify(material.texture);
                     }
                 }
                 scene.meshes.push_back(std::move(mesh));

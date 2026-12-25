@@ -250,7 +250,9 @@ int main() {
     std::ofstream(root / "map.ide") << "objs\n1, Test, Paint, 100, 0\nend\n";
     std::ofstream(root / "map.ipl") << "inst\n1, Test, 1, 1000, 0, 0, 0, 0, 0, 1, -1\nend\n";
     std::ofstream(root / "map.img", std::ios::binary).write("VER2\0\0\0\0", 8);
-    std::ofstream(root / "map.col", std::ios::binary).put('\n');
+    // A valid empty collision record; initial interior needs no triangles.
+        const char empty_col[72]={'C','O','L','2',64,0,0,0,'f','i','x','t','u','r','e'};
+        std::ofstream(root / "map.col", std::ios::binary).write(empty_col,sizeof(empty_col));
     GameplaySession session(root.string(), {0, 0, 0}, 0, true);
     // Minimal real 3D label with the oracle-encoded one-byte text "A".
     std::vector<std::uint8_t> label(27,0);

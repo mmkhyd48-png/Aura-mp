@@ -195,7 +195,7 @@ static void previewError(NSError** error, NSString* message) {
         bool reused=false;
         for(size_t i=0;i<_textureSnapshot.size();++i) {
             const auto& old=_textureSnapshot[i];
-            if(!used[i] && old.name==texture.name && old.width==texture.width && old.height==texture.height && old.rgba==texture.rgba) {
+            if(!used[i] && (old.name==texture.name || (old.content_hash && old.content_hash==texture.content_hash)) && old.width==texture.width && old.height==texture.height && old.rgba==texture.rgba) {
                 [textures addObject:_textures[i]]; used[i]=true; reused=true; break;
             }
         }
