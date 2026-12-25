@@ -1,4 +1,5 @@
 #include "aura/environment.hpp"
+#include "aura/water_geometry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -43,17 +44,20 @@ float EnvironmentData::water_height(float x, float y) const {
     float result = -std::numeric_limits<float>::infinity();
     for (const auto& poly : water_) {
         if (poly.n < 3 || poly.n > 4) continue;
-        for (int i = 1; i + 1 < poly.n; ++i) {
-            const auto ax = poly.x[0], ay = poly.y[0];
-            const auto bx = poly.x[i], by = poly.y[i];
-            const auto cx = poly.x[i + 1], cy = poly.y[i + 1];
+        const auto indices=water_triangle_indices(poly);
+        for (int i = 0; i < 6; i+=3) {
+            const int ia=indices[i],ib=indices[i+1],ic=indices[i+2];
+            if(ia<0||ib<0||ic<0)continue;
+            const auto ax = poly.x[ia], ay = poly.y[ia];
+            const auto bx = poly.x[ib], by = poly.y[ib];
+            const auto cx = poly.x[ic], cy = poly.y[ic];
             const auto denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
             if (std::abs(denominator) < 1e-8f) continue;
             const auto u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / denominator;
             const auto v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / denominator;
             const auto w = 1.0f - u - v;
             if (u >= -1e-5f && v >= -1e-5f && w >= -1e-5f)
-                result = std::max(result, u * poly.z[0] + v * poly.z[i] + w * poly.z[i + 1]);
+                result = std::max(result, u * poly.z[ia] + v * poly.z[ib] + w * poly.z[ic]);
         }
     }
     return std::isfinite(result) ? result : std::numeric_limits<float>::quiet_NaN();

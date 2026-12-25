@@ -268,6 +268,31 @@ public:
         if(rooted_bone>=0)character.ground_on_foot_root(rooted_bone);
         std::ifstream actions(ifp + ".actions");
         if (actions) character.load_actions(actions, bytes);
+        // Optional separate original banks supplied alongside the private
+        // locomotion bank. Never follow an auxiliary symlink or fail the
+        // primary character load just because an optional bank is absent.
+        namespace fs=std::filesystem;
+        const auto folder=fs::path(ifp).parent_path();
+        const auto optional_file=[](const fs::path& path,std::uintmax_t cap) {
+            std::error_code ec;
+            return fs::is_regular_file(path,ec)&&!fs::is_symlink(path,ec)&&!ec&&fs::file_size(path,ec)<=cap&&!ec;
+        };
+        try {
+            const auto bank=folder/"vehicle.ifp",meta=folder/"vehicle.ifp.actions";
+            if(optional_file(bank,16*1024*1024)&&optional_file(meta,4096)) {
+                std::ifstream mappings(meta);
+                character.load_actions(mappings,read(bank.string(),16*1024*1024));
+            }
+        } catch(const std::exception&) {}
+        try {
+            const auto bank=folder/"swimming.ifp",meta=folder/"swimming.ifp.clip";
+            if(optional_file(bank,16*1024*1024)&&optional_file(meta,128)){
+                std::ifstream mapping(meta);std::string name;
+                if(std::getline(mapping,name)&&!name.empty()&&name.size()<=24&&
+                   name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_ -")==name.npos)
+                    character.set_clip(Locomotion::swimming,AnimationClip::from_ifp(read(bank.string(),16*1024*1024),name));
+            }
+        } catch(const std::exception&) {}
         return {std::move(character),rw::read_txd({dictionary.data(),dictionary.size()})};
     }
     void load_vehicle(VehiclePool::Id id,const std::string& dff,const std::string& txd) {

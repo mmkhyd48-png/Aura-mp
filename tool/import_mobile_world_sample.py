@@ -17,12 +17,19 @@ parser.add_argument("--output", type=Path, required=True, help="new empty output
 parser.add_argument("--region", choices=("los-santos","all"), default="los-santos", help="outdoor region selection")
 parser.add_argument("--include-backup-only", action="store_true", help="include original-backup IDs with no independent COL ID; report these separately")
 parser.add_argument("--include-environment", action="store_true", help="copy original private timecyc.dat, water.dat, handling.cfg and carcols.dat when available")
+areas=parser.add_mutually_exclusive_group()
+areas.add_argument("--include-interiors",action="store_true",help="also include verified original nonzero interior placements")
+areas.add_argument("--interiors-only",action="store_true",help="only import original nonzero interior placements")
 args=parser.parse_args()
 q,t,backup,out=(p.resolve() for p in (args.models_img,args.textures_bin,args.data_dir,args.output))
 if out.exists() and (not out.is_dir() or any(out.iterdir())):
     parser.error("output must be a new or empty directory")
 if not q.is_file() or not t.is_file() or not (backup/"maps"/"LA").is_dir() or not (args.dragonff_dir/"gtaLib"/"dff.py").is_file():
     parser.error("missing source IMG, texture archive, original data folder or DragonFF checkout")
+
+def include_area(value):
+    interior=value&255
+    return interior!=0 if args.interiors_only else interior==0 or args.include_interiors
 
 defs=collections.defaultdict(set)
 for p in sorted(backup.rglob('*')):
@@ -66,7 +73,7 @@ for p in sorted((backup/'maps').rglob('*') if args.region=='all' else (backup/'m
   a=[x.strip() for x in line.split(',')]
   try:
    mid=int(a[0]);r=tuple(float(x) for x in a[3:10])+(mid,int(a[2]),int(a[10]) if len(a)>10 else -1)
-   if defs.get(mid,('',))[0]==a[1].lower() and r[8]&255==0:rows.append((p.name.lower(),idx,r))
+   if defs.get(mid,('',))[0]==a[1].lower() and include_area(r[8]):rows.append((p.name.lower(),idx,r))
   except (ValueError,IndexError):pass
   idx+=1
 with q.open('rb') as f:
@@ -82,7 +89,7 @@ with q.open('rb') as f:
    for i in range(n):
     if off+(i+1)*40>len(d):break
     row=struct.unpack_from('<7fiIi',d,off+i*40)
-    if row[8]&255==0:rows.append((name,i,row))
+    if include_area(row[8]):rows.append((name,i,row))
  # Validate streaming IPL IDs against exact collision header IDs, and prioritize
  # the supplied archive's naming where the older data backup disagrees.
  by_name={v[0]:v for v in defs.values()}
@@ -118,7 +125,7 @@ with q.open('rb') as f:
   newdefs[mid]=d
   verified_rows.append((src,idx,row))
  defs=newdefs;rows=verified_rows
- print('original outdoor placement candidates',len(rows),'backup-only streaming IDs',len(backup_only))
+ print('original placement candidates',len(rows),'backup-only streaming IDs',len(backup_only))
  candidates={}
  checked=set()
  def walk(b,names,depth=0):
@@ -268,6 +275,6 @@ if args.include_environment:
   for name in ("timecyc.dat","water.dat"):
    (out/name).unlink(missing_ok=True)
    if name in environment_files:environment_files.remove(name)
-summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'repaired_original_containers':len(repaired-set(failures)),'source':'local user-supplied files','partial':True,'region':args.region,'backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats),'shared_only_texture_names':shared_added}
+summary={'environment_files':environment_files,'models':len(files)//2,'placements':len(actual),'failures':failures,'repaired_original_containers':len(repaired-set(failures)),'source':'local user-supplied files','partial':True,'region':args.region,'area_selection':'interiors-only' if args.interiors_only else 'all-areas' if args.include_interiors else 'outdoor','backup_only_streaming_placements':sum((src,idx) in backup_only for src,idx,r,m in actual),'texture_stats':dict(texture_stats),'shared_only_texture_names':shared_added}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

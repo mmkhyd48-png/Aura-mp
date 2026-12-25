@@ -563,7 +563,7 @@ int main() {
     rejects([] { read_txd(view(txd(0x31545844))); });
     std::vector<sa::WaterPoly> water(1);
     water[0].n = 4;
-    water[0].x[1] = 4; water[0].y[2] = 4; water[0].x[2] = 4; water[0].x[3] = 0;
+    water[0].x[1] = 4; water[0].y[2] = 4; water[0].x[2] = 4; water[0].x[3] = 0; water[0].y[3] = 4;
     water[0].z[0] = water[0].z[1] = water[0].z[2] = water[0].z[3] = 2;
     water[0].flowX[0] = 1; water[0].flowY[0] = -1;
     const auto waterMesh = aura::build_water_surface(water);
@@ -575,6 +575,10 @@ int main() {
     auto displaced=aura::project_water_surface(waterMesh,moved);
     check(std::abs(waterPreview[0]-displaced[0])>0.1);
     rejects([&]{aura::project_water_surface({1,2,3},wc);});
+    // Row-strip ordering from original processed water.dat must cover both halves.
+    water[0].x[2]=0;water[0].x[3]=4;
+    const auto strip=aura::build_water_surface(water);
+    check(strip.size()==30 && strip[15]==4 && strip[20]==4 && strip[21]==4);
     water[0].flowX[0] = std::numeric_limits<float>::quiet_NaN();
     check(aura::build_water_surface(water).empty());
 }

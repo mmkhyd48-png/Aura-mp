@@ -39,4 +39,12 @@ int main() {
         std::abs(sloped_environment.water_height(1, 1) - 2.0f) > 1e-4f ||
         std::isfinite(sloped_environment.water_height(6, 6)))
         throw std::runtime_error("Sloped water interpolation failed");
+    {
+        std::ofstream out(sloped);
+        // Original row-strip quad: (0,0),(4,0),(0,4),(4,4).
+        out << "0 0 2 0 0 0 0 4 0 2 0 0 0 0 0 4 2 0 0 0 0 4 4 2 0 0 0 0 1\n";
+    }
+    aura::EnvironmentData strip;
+    if(!strip.load(timecyc,sloped)||std::abs(strip.water_height(3.5f,3.0f)-2.0f)>1e-4f)
+        throw std::runtime_error("Processed water quad lost half its original coverage");
 }

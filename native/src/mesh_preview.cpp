@@ -1,4 +1,5 @@
 #include "aura/mesh_preview.hpp"
+#include "aura/water_geometry.hpp"
 #include "../third_party/opensa/WaterDat.h"
 
 #include <algorithm>
@@ -26,8 +27,8 @@ std::vector<float> build_water_surface(const std::vector<sa::WaterPoly>& polygon
             out.push_back(poly.x[i]); out.push_back(poly.y[i]); out.push_back(poly.z[i]);
             out.push_back(poly.flowX[i]); out.push_back(poly.flowY[i]);
         };
-        emit(0); emit(1); emit(2);
-        if (poly.n == 4) { emit(0); emit(2); emit(3); }
+        const auto indices=water_triangle_indices(poly);
+        for(int index:indices) if(index>=0) emit(index);
     }
     return out;
 }

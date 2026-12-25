@@ -5,13 +5,15 @@
 #include <iostream>
 #include <thread>
 int main(int argc,char**argv) {
-    if (argc!=3) return 2;
+    if (argc!=3&&argc!=4) return 2;
+    const std::string host=argc==4?argv[3]:"127.0.0.1";
+    if(host!="127.0.0.1"&&host!="10.0.2.2") return 2;
     aura::GameplaySession a(argv[1],{1910.64,-1395.5,19.5457},0,true);
     aura::GameplaySession b(argv[1],{1910.64,-1395.5,19.5457},0,true);
     a.enable_background_samp(); b.enable_background_samp();
     auto port=static_cast<uint16_t>(std::stoi(argv[2]));
-    if (!a.start_samp({"127.0.0.1",port},"AuraWalker") ||
-        !b.start_samp({"127.0.0.1",port},"AuraObserver")) return 3;
+    if (!a.start_samp({host,port},"AuraWalker") ||
+        !b.start_samp({host,port},"AuraObserver")) return 3;
     auto step=[&]{
         if (auto d=a.take_samp_dialog()) a.send_samp_dialog_response({d->id,1,-1,""});
         if (auto d=b.take_samp_dialog()) b.send_samp_dialog_response({d->id,1,-1,""});
