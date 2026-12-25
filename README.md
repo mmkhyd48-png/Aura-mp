@@ -1,24 +1,26 @@
 # Aura MP
 
-Aura MP 1.0.0 is a Flutter launcher for Android and iOS. It queries SA-MP/open.mp and MTA:SA servers, connects to participating MTA servers through the [Aura server resource](mta/README.md), hands SA-MP connections to compatible installed clients, and manages game files and mods in app storage.
+Aura MP 1.0.0 is a Flutter launcher and experimental native GTA SA asset runtime for Android and iOS. It queries SA-MP/open.mp and MTA:SA servers, opens native SA-MP gameplay with compatible imported game assets, supports an opt-in MTA companion through the [Aura server resource](mta/README.md), and manages private game files and mods in app storage. It is not a finished replacement for GTA: San Andreas or an ordinary MTA multiplayer client.
 
 ## Build
 
-Use Flutter 3.50.3, a Java 17 JDK, and the Android SDK for the local Android build. The Android build uses SDK platforms 35 and 36, NDK 28.2.13676358, and CMake 3.22.1.
+Use Flutter 3.50.3, a full Java 21 JDK (including javac), and the Android SDK for the local Android build. Java source/target compatibility remains 17. The Android build uses SDK platforms 35 and 36, NDK 28.2.13676358, and CMake 3.22.1.
 
 ```sh
 flutter pub get
 flutter analyze
-flutter build apk --debug
+flutter build apk --debug --target-platform android-arm64,android-x64 --split-per-abi
+# Optional optimized test build:
+flutter build apk --release --target-platform android-arm64,android-x64 --split-per-abi
 ```
 
-The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. The GitHub Actions workflow also builds a release-mode Android artifact and an unsigned iOS IPA. The Android release-mode build uses the debug key by default. To sign it with your distribution key, set `AURA_KEYSTORE_PATH`, `AURA_KEYSTORE_PASSWORD`, `AURA_KEY_ALIAS`, and `AURA_KEY_PASSWORD` in the build environment. The unsigned IPA requires signing before iOS can install it.
+Split APKs are written under `build/app/outputs/flutter-apk/` (for example, `app-arm64-v8a-debug.apk`). Local build and test do not require GitHub Actions. An iOS build requires a compatible Xcode/macOS environment and signing. The Android release-mode build uses the debug key by default. To sign it with your distribution key, set `AURA_KEYSTORE_PATH`, `AURA_KEYSTORE_PASSWORD`, `AURA_KEY_ALIAS`, and `AURA_KEY_PASSWORD` in the build environment. The unsigned IPA requires signing before iOS can install it.
 
 ## Launch and storage
 
-The SA-MP handoff sends a `samp://host:port?nickname=...` URL. Android can also open the UniSAMP package and launch the original GTA: San Andreas Android package for offline play. MTA:SA supports live browser queries and authenticated server data when the operator installs `aura_link`. Native MTA gameplay remains unavailable. The installed game client manages game execution, protocol compatibility, and its own storage.
+The SA-MP/open.mp Play Online action opens the native GLES/Metal runtime with the imported game directory and selected endpoint. Play offline opens the imported native world, with Android installed-GTA fallback when no suitable imported world is available. Selected controlled local open.mp server flows have passed native and Android join/spawn tests; ordinary public server compatibility, full GTA mission/AI simulation, complete interiors, anti-cheat-protected server admission and physical-device performance are not established. MTA:SA live queries and an authorized companion resource are supported, not stock MTA client admission. The official anti-cheat-preserving launcher requirement is not bypassed.
 
-The app stores imported files in the `Aura MP/Game` folder inside its documents directory. On iOS that directory is available from Files. Use an archive with game folders at the root or select the folder containing them. The Files Ready badge checks for the expected folder names. Disabled mods live in `Aura MP/Disabled Mods`. Import and install packages sourced from files you trust and have permission to use.
+The app stores imported files in the `Aura MP/Game` folder inside its documents directory. On iOS that directory is available from Files. Use one or more authorized ZIPs (select the parts together), or choose the game folder. The importer validates and merges archives sequentially, stopping if a part fails. A flat converted native map can be detected without original folder names; actual native validation and loading still determine whether gameplay is possible. The Files Ready badge checks expected original folders. Disabled mods live in `Aura MP/Disabled Mods`. Import and install packages sourced from files you trust and have permission to use.
 
 ## Package manifests
 
@@ -98,3 +100,22 @@ texture banks and original user-provided vehicles.ide to build a separate
 complete original geometry/atomic tables and corrects stale compressed
 container lengths without guessing missing bindings. Place both files beside
 the private converted world for standard vehicle streaming.
+
+
+### Optional original navigation data
+
+When authorized original mobile IMG and data backup files are available, recover
+navigation and population files for the private game directory:
+
+```sh
+python3 tool/import_mobile_paths.py \
+  --models-img /path/to/models/game.img \
+  --data-zip /path/to/original/data-backup.zip \
+  --output /path/to/empty/private-path-folder
+```
+
+Import the resulting files at the same game root. When present, the native
+runtime discovers all 64 path regions and bounded population configuration.
+Offline traffic follows validated original links; multiplayer does not create
+local actors on behalf of the server. Android radar uses the original road
+links and current actor markers. No game files are included in the launcher.

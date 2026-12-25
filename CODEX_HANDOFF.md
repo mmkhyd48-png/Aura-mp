@@ -750,3 +750,31 @@ This is an interim handoff, not a release or claim of multiplayer compatibility.
 - Corrected server packet 207/200/211 dispatch so a local player or local driver is not inserted into the remote-player registry. Remote animation, vehicle and passenger state remains independent while local health/armour is consumed from authoritative broadcasts.
 - Completed the existing connected-session codec path for packet 200 and 211 incoming frames and added bounded vehicle/passenger frame encoding for non-legacy sessions. Legacy SA-MP framing remains unchanged.
 - Added synthetic regressions for death/respawn cleanup, packet 200/211 codec dispatch and modern sync frame bounds; local-vs-remote movement ownership is guarded by the assigned spawn ID in the session path. Nineteen host native executables passed in this workspace, including gameplay, SA-MP connection, MTA fixture, resource transport and stress tests. No live server, iOS/Android device or Flutter SDK was available for runtime verification.
+
+
+## Local Android and original asset milestone
+
+- Local full Flutter Android ARM64/x86_64 builds succeeded. Split private imports
+  merge transactionally, native gameplay can open the imported directory
+  directly, original offline starter vehicles are optional, and the Android
+  radar uses recovered original navigation links. Native acceptance exercised
+  all three cities and the countryside, original stock character/vehicle
+  geometry, offline driving/swimming and a single controlled open.mp connection
+  visiting all five route stops. Missing original files are not reconstructed.
+- Actual Android debug tests established local SA-MP/open.mp join, spawn,
+  synchronization and earlier touchscreen walking. The later navigation
+  build established join/spawn/position synchronization and original animated
+  character load on the software emulator, but the System UI stalled during
+  movement and the capture was black. This must not be treated as complete
+  multi-city Android touchscreen or physical-device verification.
+- Subsequent source moves radar snapshot and optional 0.3DL resource
+  installation off the UI input path, clears controls on lost focus, and
+  avoids silent audio playback initialization when private audio assets are
+  missing. AOT release-mode local Android split APK build succeeded for both ARM64 and x86_64; both APK signature and 16 KiB alignment checks passed. ARM64 is 21.5 MB, x86_64 is 22.8 MB. Latest Flutter suite passed 32 tests and native CTest passed all 21. Release-mode emulator gameplay retest remains pending.
+- Stock MTA admission remains unsupported; the opt-in authenticated Aura
+  resource has separate genuine local server acceptance, most recently
+  rechecked with two authorized accounts, movement, roster, chat and
+  input denial/replay/cleanup plus native companion snapshot decoding. iOS compilation and
+  runtime/device validation remain pending.
+- Use only authorized private imported assets, keep them out of source control
+  and APKs, and do not claim unsupported server compatibility.
