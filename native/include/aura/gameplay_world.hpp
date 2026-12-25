@@ -107,11 +107,7 @@ public:
           controller_(spawn), window_(std::move(archives), std::move(parents)),
           interior_(interior), limits_(limits), water_surface_(std::move(water_surface)) {
         window_.set_lighting(lighting);
-        if (water_surface_.size() >= 5) {
-            double level = water_surface_[2];
-            for (std::size_t i=2;i<water_surface_.size();i+=5) level = std::max(level, double(water_surface_[i]));
-            controller_.set_water_level(level);
-        }
+        controller_.set_water_level(water_height_for(spawn.feet));
         if (objects_.empty() || !limits_.objects || !limits_.loads || !limits_.bytes ||
             !std::isfinite(limits_.radius) || limits_.radius <= 0 ||
             !std::isfinite(spawn.vertical_speed) ||
@@ -267,6 +263,7 @@ public:
             }
         }
         auto next = controller_;
+        next.set_water_level(water_height_for(next.walker().feet));
         next.update(ground_, input, seconds);
         const bool changed=next.locomotion()!=controller_.locomotion();
         std::optional<rw::Mesh> outgoing;
@@ -301,6 +298,7 @@ public:
         }
         position[2] = hit->height;
         GameplayController next({position, 0, true}, heading);
+        next.set_water_level(water_height_for(position));
         refresh(next);
         vehicles_.reset_occupancy();
         inside_.fill(false);
@@ -421,12 +419,12 @@ public:
     void spectate_vehicle(std::uint16_t id) { camera_attachment_=CameraAttachment::vehicle; camera_attachment_id_=id; camera_override_.active=true; }
     void clear_camera_attachment() noexcept { camera_attachment_=CameraAttachment::none; camera_override_.active=false; }
     void set_character(rw::Mesh mesh,std::vector<rw::Texture> textures) {
-        (void)character_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
+        (void)pedestrian_preview(mesh,textures,controller_.walker().feet,controller_.heading(),controller_.camera());
         animated_.reset(); transition_from_.reset();
         character_=std::move(mesh); character_textures_=std::move(textures);
     }
     void set_animated_character(AnimatedCharacter character,std::vector<rw::Texture> textures) {
-        (void)character_preview(character.sample_state(controller_.locomotion(),0),textures,controller_.walker().feet,controller_.heading(),controller_.camera());
+        (void)pedestrian_preview(character.sample_state(controller_.locomotion(),0),textures,controller_.walker().feet,controller_.heading(),controller_.camera());
         transition_from_.reset();
         animated_=std::move(character); character_.reset();
         character_textures_=std::move(textures); animation_time_=0;
@@ -500,7 +498,7 @@ public:
         const auto camera = this->camera();
         auto result=window_.residents().empty() ? PreviewScene{} :
             window_.prepare_preview(objects_, &camera);
-        result.water_vertices = water_surface_;
+        result.water_vertices = project_water_surface(water_surface_, camera, result.lighting);
         if (!network_objects_.empty()) {
             if (result.textures.empty()) result.textures.push_back(rw::Texture{"__network_object",1,1,{255,255,255,255}});
             const auto texture = result.textures.size()-1;
@@ -554,7 +552,7 @@ public:
                     pose=animated_->vehicle_pose(driving() || vehicles_.exiting_driver(),bool(id),t,animated_mesh());
                 else pose=animated_mesh();
             }
-            append_character_preview(result,character_preview(pose?*pose:*character_,character_textures_,position,yaw,camera));
+            append_character_preview(result,pedestrian_preview(pose?*pose:*character_,character_textures_,position,yaw,camera));
         }
         std::map<Locomotion, rw::Mesh> remote_poses;
         for(const auto& remote : remote_players_) {
@@ -587,7 +585,7 @@ public:
                     remote_poses.emplace(state, animated_->sample_state(state, animation_time_));
                 mesh = &remote_poses.at(state);
             }
-            if (mesh) append_character_preview(result, character_preview(
+            if (mesh) append_character_preview(result, pedestrian_preview(
                 *mesh, character_textures_, position, yaw, camera));
         }
         // Ambient pedestrians use the same skinned character path as remote
@@ -598,8 +596,8 @@ public:
             for (const auto& agent : traffic_.agents()) {
                 if (agent.vehicle) continue;
                 if (std::hypot(agent.position[0]-camera.eye[0], agent.position[1]-camera.eye[1]) > limits_.radius) continue;
-                append_character_preview(result, character_preview(
-                    ambient_mesh, character_textures_, agent.position, 0.0, camera));
+                append_character_preview(result, pedestrian_preview(
+                    ambient_mesh, character_textures_, agent.position, agent.heading, camera));
             }
         }
         // Checkpoints and pickups use a bounded, renderer-neutral marker mesh;
@@ -708,6 +706,24 @@ public:
         return out;
     }
 private:
+    std::optional<double> water_height_for(const std::array<double,3>& position) const {
+        std::optional<double> height;
+        for(std::size_t i=0;i+14<water_surface_.size();i+=15) {
+            const double ax=water_surface_[i], ay=water_surface_[i+1];
+            const double bx=water_surface_[i+5], by=water_surface_[i+6];
+            const double cx=water_surface_[i+10], cy=water_surface_[i+11];
+            const auto denominator=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
+            if(std::abs(denominator)<1e-8)continue;
+            const auto u=((by-cy)*(position[0]-cx)+(cx-bx)*(position[1]-cy))/denominator;
+            const auto v=((cy-ay)*(position[0]-cx)+(ax-cx)*(position[1]-cy))/denominator;
+            const auto w=1-u-v;
+            if(u>=-1e-5&&v>=-1e-5&&w>=-1e-5) {
+                const auto z=u*water_surface_[i+2]+v*water_surface_[i+7]+w*water_surface_[i+12];
+                if(std::isfinite(z)&&(!height||z>*height))height=z;
+            }
+        }
+        return height;
+    }
     rw::Mesh animated_mesh() const {
         auto mesh=animated_->sample_state(controller_.locomotion(),animation_time_);
         if(transition_from_)return AnimatedCharacter::blend(*transition_from_,std::move(mesh),animation_time_/transition_duration_);

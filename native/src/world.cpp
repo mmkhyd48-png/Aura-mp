@@ -171,8 +171,10 @@ std::vector<std::size_t> visible_world_objects(const std::vector<WorldObject>& o
         const bool link = item.lod >= 0 && std::size_t(item.lod) < objects.size() &&
             std::size_t(item.lod) != i && objects[item.lod].interior == interior;
         if (link) ++linked[item.lod];
-        const auto& p = item.world[3];
-        const auto distance = std::hypot(p[0]-eye[0], p[1]-eye[1], p[2]-eye[2]);
+        const bool bounded=std::isfinite(item.visual_radius)&&item.visual_radius>0&&
+            std::all_of(item.visual_center.begin(),item.visual_center.end(),[](double v){return std::isfinite(v);});
+        const auto& p = bounded?item.visual_center:item.world[3];
+        const auto distance = std::max(0.0,std::hypot(p[0]-eye[0], p[1]-eye[1], p[2]-eye[2])-(bounded?item.visual_radius:0));
         if (distance > std::min(radius, item.draw_distance)) continue;
         if (link) ++detailed[item.lod];
         candidates.emplace_back(distance, i);

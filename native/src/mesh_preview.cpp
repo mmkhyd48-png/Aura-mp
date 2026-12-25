@@ -229,6 +229,28 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
     return preview;
 }
 
+std::vector<float> project_water_surface(const std::vector<float>& water, const PreviewCamera& camera, PreviewLighting lighting) {
+    if (water.empty()) return {};
+    if (water.size()%15 || water.size()>512*6*5) throw std::runtime_error("Invalid water triangle stream");
+    const auto basis=camera_basis(camera);
+    std::vector<float> result;
+    result.reserve(water.size()/5*preview_vertex_floats);
+    for(std::size_t i=0;i<water.size();i+=5) {
+        Vec point{water[i],water[i+1],water[i+2]};
+        // The flow data affects only a small local wave, not map position.
+        point[2]+=0.08*std::sin(lighting.water_phase+point[0]*0.035*water[i+3]+point[1]*0.035*water[i+4]);
+        const auto relative=subtract(point,camera.eye);
+        const auto depth=dot(relative,basis.forward);
+        const auto z=((basis.far+basis.near)*depth-2*basis.far*basis.near)/(basis.far-basis.near);
+        for(auto value:{dot(relative,basis.right)*basis.focal,dot(relative,basis.up)*basis.focal,z,depth}) {
+            if(!(std::abs(value)<=std::numeric_limits<float>::max()))throw std::runtime_error("Invalid water projection");
+            result.push_back(static_cast<float>(value));
+        }
+        result.insert(result.end(),{0,0,1,0});
+    }
+    return result;
+}
+
 std::vector<float> fit_preview_batch(const PreviewBatch& batch, double aspect) {
     if (!std::isfinite(aspect) || aspect <= 0) throw std::runtime_error("Invalid preview viewport");
     auto result = batch.vertices;

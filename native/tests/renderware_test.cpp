@@ -194,6 +194,10 @@ static void world_fixture() {
     rejects([&] { aura::read_world_objects(ide, view(Buffer(negative_text.begin(), negative_text.end()))); });
     check(aura::visible_world_objects(placements, {10,20,30}, 0, 50, 3) ==
         std::vector<std::size_t>{0});
+    auto wide=placements[0];wide.world[3]={300,20,30};wide.visual_center={300,20,30};wide.visual_radius=270;
+    check(aura::visible_world_objects({wide},{10,20,30},0,50,1)==std::vector<std::size_t>{0});
+    wide.visual_radius=0;
+    check(aura::visible_world_objects({wide},{10,20,30},0,50,1).empty());
     auto asset = aura::read_world_asset(stream, archive, placements[0]);
     check(asset.scene.meshes.size() == 1 && asset.textures.size() == 1);
     check(asset.scene.frames[0].world[3] == std::array<double, 3>{10,20,30});
@@ -523,6 +527,13 @@ int main() {
     water[0].flowX[0] = 1; water[0].flowY[0] = -1;
     const auto waterMesh = aura::build_water_surface(water);
     check(waterMesh.size() == 30 && waterMesh[2] == 2 && waterMesh[15] == 0);
+    const aura::PreviewCamera wc{{0,-5,4},{0,0,2},{0,0,1},60,0.1,100};
+    auto waterPreview=aura::project_water_surface(waterMesh,wc);
+    check(waterPreview.size()==6*aura::preview_vertex_floats && waterPreview[3]>0);
+    auto moved=wc; moved.eye[0]+=2; moved.target[0]+=2;
+    auto displaced=aura::project_water_surface(waterMesh,moved);
+    check(std::abs(waterPreview[0]-displaced[0])>0.1);
+    rejects([&]{aura::project_water_surface({1,2,3},wc);});
     water[0].flowX[0] = std::numeric_limits<float>::quiet_NaN();
     check(aura::build_water_surface(water).empty());
 }

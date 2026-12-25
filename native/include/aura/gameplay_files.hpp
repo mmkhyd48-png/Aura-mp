@@ -72,6 +72,12 @@ public:
         } else {
             doc.objects=assemble_world_sections(std::move(doc.objects),{});
         }
+        for(auto& object:doc.objects) {
+            if(const auto* bounds=collision_library_.find_for(object)) {
+                object.visual_center=rw::transform_point(object.world,bounds->center);
+                object.visual_radius=bounds->radius;
+            }
+        }
         // Load bounded static collision independently of visual LOD. The
         // window is rebuilt after the local actor moves or teleports.
         auto ground=collision_library_.build_window(doc.objects,spawn,interior,400);

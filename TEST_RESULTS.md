@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-25 real world GLES and terrain coverage corrections
+
+- Software Mesa GLES pbuffer rendered actual private GTA SA geometry, textures, animated character and original water. Warm 64-resident Los Santos sample rendered 50,634 triangles across 110 batches and 608 water triangles; warm GLES draws took about 17–21 ms on the cloud Linux host. Not an Android performance result; missing visual world coverage remains visible.
+- GLES now uploads world vertex data once per frame, reuses the water shader, resets nonpersistent VBO bookkeeping, projects real water coordinates through the same camera, and adjusts pedestrian yaw to original +Y forward. Water collision uses only the local triangle, never the global maximum water height. Original collision bounds now extend visual selection for large terrain objects.
+- 20/20 native regression suites passed, including camera-relative water, local water level, pedestrian heading and distant-origin terrain bounds. Android Java-fix emulator retry was still in progress when this change was recorded; no claim that this renderer change is installed on that APK.
+
 ## 2026-12-25 Android admission and original animation fixes
 
 - Actual open.mp local server, Android emulator x86_64 API28: prior network-fixed APK installed and logged player CONNECT (12:41:51 IST) and SPAWN (12:41:52 IST); GameplayActivity resumed and displayed Playing plus server confirmation. Screenshot also showed Quickstep ANR and blank world, so smooth 3D rendering remains unverified. No public server or stock MTA admission.

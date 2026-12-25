@@ -17,6 +17,12 @@ inline PreviewScene character_preview(rw::Mesh mesh, std::vector<rw::Texture> te
     scene.atomics.push_back({0,0,0});
     return make_preview_scene(scene,std::move(textures),&camera);
 }
+// Original pedestrian locomotion is +Y forward; controller heading zero
+// means +X. Keep this correction separate from generic object/vehicle meshes.
+inline PreviewScene pedestrian_preview(rw::Mesh mesh,std::vector<rw::Texture> textures,
+    const std::array<double,3>& feet,double heading,const PreviewCamera& camera) {
+    return character_preview(std::move(mesh),std::move(textures),feet,heading-1.5707963267948966,camera);
+}
 inline void append_character_preview(PreviewScene& world,PreviewScene character) {
     const auto offset=world.textures.size();
     for(const auto& batch:character.batches)

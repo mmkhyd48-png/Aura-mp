@@ -23,7 +23,7 @@ struct PreviewScene {
     std::vector<rw::Texture> textures;
     std::vector<PreviewBatch> batches;
     PreviewLighting lighting{};
-    // Interleaved XYZ and flow data for bounded WaterDat surfaces.
+    // Water triangles in the same clip-space vertex layout as world batches.
     std::vector<float> water_vertices;
 };
 std::vector<float> build_water_surface(const std::vector<sa::WaterPoly>& polygons,
@@ -36,6 +36,7 @@ struct PreviewCamera {
     double near_plane = 0.1;
     double far_plane = 500;
 };
+std::vector<float> project_water_surface(const std::vector<float>& water, const PreviewCamera& camera, PreviewLighting lighting = {});
 // Without a camera, frame the model from its two largest axes.
 PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture> textures,
                                 const PreviewCamera* camera = nullptr,

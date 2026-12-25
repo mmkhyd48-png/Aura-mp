@@ -79,6 +79,13 @@ int main() {
     distant.interior=1;
     GameplayWorld world({distant},{},{},ground,{{0,0,0},0,false},0);
     check(world.resident_count()==0);
+    // High water somewhere else must never pull a dry player upwards.
+    const std::vector<float> lake{100,100,10,0,0, 110,100,10,0,0, 100,110,10,0,0};
+    GameplayWorld dry({distant},{},{},ground,{{0,0,0},0,false},0,{}, {},lake);
+    dry.update({},0.05);check(dry.walker().feet[2]<1);
+    GameplayWorld wet({distant},{},{},ground,{{101,101,0},0,false},0,{}, {},lake);
+    wet.update({},0.05);check(wet.walker().feet[2]>9);
+
     check(world.frame().batches.empty());
     world.set_interior(1); check(world.interior() == 1);
     world.set_virtual_world(42); check(world.virtual_world() == 42);
@@ -135,6 +142,9 @@ int main() {
     triangle.vertices[1].position = {0, 0.5f, 0};
     triangle.vertices[2].position = {0, 0, 0.5f};
     triangle.triangles.push_back({{0, 1, 2}, 0});
+    const auto forward_ped=pedestrian_preview(triangle,{}, {0,0,0},0,world.camera());
+    const auto expected_forward=character_preview(triangle,{}, {0,0,0},-1.5707963267948966,world.camera());
+    check(forward_ped.batches.at(0).vertices==expected_forward.batches.at(0).vertices);
     world.set_character(triangle, {});
     world.apply_remote_player(7, {2, 0, 0}, 3.1f, 23, 30001);
     world.apply_remote_player(8, {2, 1, 0}, 1.1f, 24, 30002);
@@ -147,7 +157,7 @@ int main() {
     const auto expected_yaw = std::remainder(
         3.1f + std::remainder(-3.1f - 3.1f, 6.283185307179586) * 0.6,
         6.283185307179586);
-    const auto expected_remote = character_preview(triangle, {}, {3.2, 0, 0},
+    const auto expected_remote = pedestrian_preview(triangle, {}, {3.2, 0, 0},
                                                    expected_yaw, world.camera());
     const auto& actual_vertices = frame.batches[1].vertices;
     const auto& expected_vertices = expected_remote.batches[0].vertices;
@@ -162,7 +172,7 @@ int main() {
     world.remote_entering(7,42);
     auto check_rider = [&] {
         const auto& v = world.vehicle(42);
-        const auto expected = character_preview(triangle, {},
+        const auto expected = pedestrian_preview(triangle, {},
             {v.position[0]+std::cos(v.yaw)-0.5*std::sin(v.yaw),
              v.position[1]+std::sin(v.yaw)+0.5*std::cos(v.yaw),0.25},v.yaw,world.camera());
         const auto scene = world.frame();
@@ -183,7 +193,7 @@ int main() {
     world.set_remote_vehicle(8,42,2);
     world.clear_network_vehicles();
     world.spawn_vehicle(42,car,{},{},true);
-    const auto detached=character_preview(triangle, {}, {2,1,0},1.1f,world.camera());
+    const auto detached=pedestrian_preview(triangle, {}, {2,1,0},1.1f,world.camera());
     check(world.frame().batches.at(2).vertices==detached.batches.at(0).vertices);
     world.remote_entering(7,42);
     check(world.frame().batches.size()==2);

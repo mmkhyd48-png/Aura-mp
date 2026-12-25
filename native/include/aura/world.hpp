@@ -17,6 +17,10 @@ struct WorldObject {
     std::string dictionary;
     double draw_distance;
     rw::Transform world;
+    // Optional original collision sphere in world coordinates. Large terrain
+    // pieces may overlap the camera while their placement origin is distant.
+    std::array<double,3> visual_center{};
+    double visual_radius=0;
 };
 
 using TextureParents = std::map<std::string, std::string>;
