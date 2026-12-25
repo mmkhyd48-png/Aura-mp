@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 actual server teleport across all four regions
+
+- Real official open.mp local loopback fixture port 27780 spawned four independent native sessions and sent the original map positions for Los Santos, San Fierro, Las Venturas, and countryside. Each session reached Playing, accepted the server teleport, remained grounded after gameplay ticks, and generated actual private world previews (38,201 / 35,514 / 38,449 / 22,603 triangles, respectively).
+- Tested with the private expanded 41,870-placement world, original environment and original animated character. This is actual server-native all-city acceptance, not Android device or full map fidelity. The fixture and optional acceptance harness contain no game assets and do not run in CI.
+
 ## 2026-12-25 bounded distant LOD coverage
 
 - Original linked LOD objects can now fill a bounded distant ring with at most a quarter of the object slots reserved. Host GLES rendered real private Los Santos world at default budget (40,417 triangles) and 256-object budget (114,765 triangles), both with original actor and environment. Some map gaps remain, including missing collision in a checked street direction; no inferred terrain added.
