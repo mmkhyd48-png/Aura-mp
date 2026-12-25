@@ -106,6 +106,11 @@ endif()
 
 if(ANDROID)
     target_link_libraries(aura_gl_preview PRIVATE aura_world aura_network aura_opensa_audio)
+    option(AURA_ANDROID_ACCEPTANCE_TEST "Build a local Android native movement acceptance executable" OFF)
+    if(AURA_ANDROID_ACCEPTANCE_TEST)
+        add_executable(android_native_movement tests/samp_world_movement_live.cpp)
+        target_link_libraries(android_native_movement PRIVATE aura_world aura_network aura_opensa_audio Threads::Threads)
+    endif()
 endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
