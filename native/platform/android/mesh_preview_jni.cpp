@@ -74,7 +74,7 @@ namespace {
 // preview frame, without racing the mutable gameplay session.
 struct Session {
     template<class... Args>
-    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { game.enable_background_samp();refresh_hud(); }
+    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { game.enable_background_samp();game.input().retain_unconsumed_motion(true);refresh_hud(); }
     void refresh_hud() {
         health.store(game.local_health()); armour.store(game.local_armour());
         money.store(game.local_money()); driving.store(game.driving());
@@ -84,30 +84,41 @@ struct Session {
         stopping.store(true);
         if (worker.joinable()) worker.join();
     }
-    void start_network_worker() {
+    void start_simulation_worker() {
         if (worker.joinable()) return;
         stopping.store(false);
-        worker = std::thread([this] {
-            while (!stopping.load()) {
-                {
-                    std::lock_guard<std::mutex> lock(mutex);
-                    if (stopping.load()) break;
-                    try { game.service_samp_network(); }
-                    catch (const std::exception&) {
-                        try {
-                            game.diagnostic_event("Android network service failed");
-                            game.disconnect_samp();
-                        } catch (...) {}
+        simulated_on_worker.store(true);
+        try {
+            worker = std::thread([this] {
+                auto last=std::chrono::steady_clock::now();
+                while (!stopping.load()) {
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        if (stopping.load()) break;
+                        const auto now=std::chrono::steady_clock::now();
+                        const auto elapsed=std::clamp(std::chrono::duration<double>(now-last).count(),0.0,0.1);
+                        last=now;
+                        try { game.tick(elapsed); }
+                        catch (const std::exception&) {
+                            try {
+                                game.diagnostic_event("Android simulation service failed");
+                                game.disconnect_samp();
+                            } catch (...) {}
+                        }
+                        refresh_hud();
                     }
-                    refresh_hud();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(16));
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(16));
-            }
-        });
+                simulated_on_worker.store(false);
+            });
+        } catch(...) {
+            simulated_on_worker.store(false);
+            throw;
+        }
     }
     aura::GameplaySession game;
     std::mutex mutex;
-    std::atomic<bool> stopping{false},driving{false};
+    std::atomic<bool> stopping{false},driving{false},simulated_on_worker{false};
     std::atomic<int> health{100},armour{0};
     std::atomic<std::uint32_t> money{0};
     std::atomic<const char*> status{"Disconnected"};
@@ -187,7 +198,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
         aura::PreviewScene frame;
         {
             auto game=session(handle);
-            game->tick(elapsed);
+            if(!game.owner.simulated_on_worker.load())game->tick(elapsed);
             game.owner.refresh_hud();
             frame=game->frame();
         }
@@ -256,7 +267,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_gam
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_startCompanion(
     JNIEnv* env, jclass, jlong handle) {
-    try { return session(handle)->start_mta_companion() ? JNI_TRUE : JNI_FALSE; }
+    try {
+        auto locked=session(handle);
+        if(!locked->start_mta_companion())return JNI_FALSE;
+        locked.owner.start_simulation_worker();return JNI_TRUE;
+    }
     catch (const std::exception& e) { gameplay_error(env,e); return JNI_FALSE; }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_applyCompanion(
@@ -291,7 +306,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_con
         if (!locked->start_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
             asset_path(env, nickname), static_cast<std::uint32_t>(challenge))) return JNI_FALSE;
         locked.owner.refresh_hud();
-        locked.owner.start_network_worker();
+        locked.owner.start_simulation_worker();
         return JNI_TRUE;
     } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
 }

@@ -12,6 +12,15 @@ static void check(bool ok) { if (!ok) throw std::runtime_error("Gameplay regress
 static bool near(double a, double b) { return std::abs(a-b)<1e-8; }
 int main() {
     MobileInput input;
+    MobileInput delayed;
+    delayed.retain_unconsumed_motion(true);
+    delayed.movement(0,1);delayed.movement(0,0);
+    check(delayed.consume().forward>0.9);
+    check(delayed.consume().forward==0);
+    delayed.movement(0,1);check(delayed.consume().forward>0.9);
+    delayed.movement(0,.8);delayed.movement(0,0);check(delayed.consume().forward==0);
+    delayed.movement(0,1);delayed.reset();check(delayed.consume().forward==0);
+
     input.movement(1,1);
     input.look(0.5);
     input.jump(true);

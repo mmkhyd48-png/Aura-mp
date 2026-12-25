@@ -273,7 +273,7 @@ public:
         const bool changed=next.locomotion()!=controller_.locomotion();
         std::optional<rw::Mesh> outgoing;
         if(changed&&animated_)outgoing=animated_mesh();
-        refresh(next);
+        refresh(next,seconds,false);
         if(changed){
             transition_from_=std::move(outgoing);
             animation_time_=0;
@@ -315,7 +315,7 @@ public:
             companion_locomotion_=Locomotion::idle;animation_time_=0;
         }
         animation_time_ += step;
-        refresh(controller_);
+        refresh(controller_,step,false);
     }
 
     bool spawn_local_player(std::array<double, 3> position, double heading) {
@@ -860,9 +860,20 @@ private:
         collision_center_=center;
         collision_interior_=interior_;
     }
-    void refresh(const GameplayController& controller) {
-        window_.update(objects_, controller.walker().feet, interior_, limits_.radius,
-                       limits_.objects, limits_.loads, limits_.bytes);
+    void refresh(const GameplayController& controller,double seconds=0,bool force=true) {
+        const auto& p=controller.walker().feet;
+        refresh_elapsed_+=seconds;
+        // Streaming selection is independent of per-tick movement. Avoid
+        // scanning tens of thousands of static placements on every 60 Hz
+        // simulation update, but immediately refresh on a teleport, area or
+        // graphics-distance change. The bounded cache warms at 10 Hz.
+        if(!force && last_refresh_interior_==interior_ && last_refresh_radius_==limits_.radius &&
+           std::hypot(p[0]-last_refresh_pos_[0],p[1]-last_refresh_pos_[1])<3.0 &&
+           std::abs(p[2]-last_refresh_pos_[2])<3.0 && refresh_elapsed_<0.1) return;
+        window_.update(objects_,p,interior_,limits_.radius,
+                       limits_.objects,limits_.loads,limits_.bytes);
+        last_refresh_pos_=p;last_refresh_interior_=interior_;last_refresh_radius_=limits_.radius;
+        refresh_elapsed_=0;
     }
     struct VehicleModel {rw::Mesh mesh;std::vector<rw::Texture> textures;bool network;};
     VehiclePool vehicles_;
@@ -898,6 +909,9 @@ private:
     std::optional<rw::Mesh> character_;
     std::optional<AnimatedCharacter> animated_;
     std::optional<Locomotion> companion_locomotion_;
+    std::array<double,3> last_refresh_pos_{};
+    unsigned last_refresh_interior_=0;
+    double last_refresh_radius_=0,refresh_elapsed_=0;
     double companion_pose_age_=0;
     double animation_time_=0;
     double transition_duration_=0.14;
