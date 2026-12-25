@@ -71,7 +71,12 @@ public final class GameplayNative implements AutoCloseable {
     public void resetInput() { ifOpen(GameplayNative::resetControls); }
     private static native void resetControls(long handle);
     public void submit(double strafe, double forward, double yaw, boolean jump, boolean sprint, boolean crouch) {
-        run(h -> controls(h, strafe, forward, yaw, jump, sprint, crouch));
+        submit(strafe, forward, yaw, 0, jump, sprint, crouch, false, false, false, false, false);
+    }
+    public void submit(double strafe,double forward,double yaw,double pitch,
+                       boolean jump,boolean sprint,boolean crouch,boolean fire,
+                       boolean aim,boolean action,boolean handbrake,boolean horn) {
+        run(h -> controls(h,strafe,forward,yaw,pitch,jump,sprint,crouch,fire,aim,action,handbrake,horn));
     }
     // Must be invoked on the GL thread with a current context.
     public void render(double elapsed, int width, int height) {
@@ -155,7 +160,6 @@ public final class GameplayNative implements AutoCloseable {
     private static native short[] readRadioFrames(long handle, int frames);
     private static native short[] readMixedFrames(long handle, int frames);
     private static native void destroy(long handle);
-    private static native void controls(long handle, double strafe, double forward,
-                                        double yaw, boolean jump, boolean sprint, boolean crouch);
+    private static native void controls(long handle,double strafe,double forward,double yaw,double pitch,boolean jump,boolean sprint,boolean crouch,boolean fire,boolean aim,boolean action,boolean handbrake,boolean horn);
     private static native void draw(long handle, double elapsed, int width, int height);
 }

@@ -223,12 +223,13 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
     } catch (const std::exception& e) { gameplay_error(env, e); return 0; }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_controls(
-    JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump,jboolean sprint,jboolean crouch) {
+    JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jdouble pitch,jboolean jump,jboolean sprint,jboolean crouch,jboolean fire,jboolean aim,jboolean action,jboolean handbrake,jboolean horn) {
     try {
         // MobileInput owns its own short mutex and remains valid for the
         // leased Session lifetime. It does not require the simulation lock.
         auto& input=raw_session(handle).game.input();
-        input.movement(strafe,forward);input.look(yaw);input.jump(jump==JNI_TRUE);input.stance(sprint==JNI_TRUE,crouch==JNI_TRUE);
+        input.movement(strafe,forward);input.look(yaw,pitch);input.jump(jump==JNI_TRUE);input.stance(sprint==JNI_TRUE,crouch==JNI_TRUE);
+        input.actions(fire==JNI_TRUE,aim==JNI_TRUE,action==JNI_TRUE,handbrake==JNI_TRUE,horn==JNI_TRUE);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
@@ -247,14 +248,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_onFootLayout(JNIEnv* env,jclass) {
     const auto layout=aura::default_controls(aura::ControlContext::on_foot);
-    jfloat values[12]={};
+    jfloat values[24]={};
     for(unsigned i=0;i<layout.count;++i) {
         const auto& s=layout.slots[i];
-        int offset=s.action==aura::ControlAction::movement?0:s.action==aura::ControlAction::jump?3:s.action==aura::ControlAction::sprint?6:s.action==aura::ControlAction::crouch?9:-1;
+        int offset=s.action==aura::ControlAction::movement?0:s.action==aura::ControlAction::jump?3:s.action==aura::ControlAction::sprint?6:s.action==aura::ControlAction::crouch?9:s.action==aura::ControlAction::enter_exit?12:s.action==aura::ControlAction::fire?15:s.action==aura::ControlAction::aim?18:s.action==aura::ControlAction::interact?21:-1;
         if(offset>=0){values[offset]=s.x;values[offset+1]=s.y;values[offset+2]=s.radius;}
     }
-    auto result=env->NewFloatArray(12);
-    if(result)env->SetFloatArrayRegion(result,0,12,values);
+    auto result=env->NewFloatArray(24);
+    if(result)env->SetFloatArrayRegion(result,0,24,values);
     return result;
 }
 
@@ -286,14 +287,14 @@ extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localAr
 extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).money.load(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_drivingLayout(JNIEnv* env,jclass) {
     const auto layout=aura::default_controls(aura::ControlContext::driving);
-    jfloat values[12]={};
+    jfloat values[24]={};
     for(unsigned i=0;i<layout.count;++i){
         const auto& s=layout.slots[i];
-        int offset=s.action==aura::ControlAction::steer?0:s.action==aura::ControlAction::accelerate?6:s.action==aura::ControlAction::brake?9:-1;
+        int offset=s.action==aura::ControlAction::steer?0:s.action==aura::ControlAction::accelerate?6:s.action==aura::ControlAction::brake?9:s.action==aura::ControlAction::enter_exit?12:s.action==aura::ControlAction::handbrake?15:s.action==aura::ControlAction::horn?18:-1;
         if(offset>=0){values[offset]=s.x;values[offset+1]=s.y;values[offset+2]=s.radius;}
     }
-    auto result=env->NewFloatArray(12);
-    if(result)env->SetFloatArrayRegion(result,0,12,values);
+    auto result=env->NewFloatArray(24);
+    if(result)env->SetFloatArrayRegion(result,0,24,values);
     return result;
 }
 

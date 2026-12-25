@@ -223,6 +223,6 @@ endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(control_layout_test tests/control_layout_test.cpp)
-    target_link_libraries(control_layout_test PRIVATE aura_resources)
+    target_link_libraries(control_layout_test PRIVATE aura_world)
     add_test(NAME control_layout COMMAND control_layout_test)
 endif()

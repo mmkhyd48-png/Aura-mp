@@ -137,6 +137,7 @@ public:
         local_health_ = value;
         if (!died) return;
         local_dead_ = true;
+        pending_samp_keys_=0;
         input_.reset();
         files_.world().reset_local_occupancy();
         announced_vehicle_.reset();
@@ -206,7 +207,8 @@ public:
         for (auto& entry : network_objects_) advance_object(entry.second,step);
         for (const auto& [id, object] : network_objects_) { if (standard_model_attempted_.insert(object.model).second) (void)files_.load_standard_object_model(object.model); world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
         service_samp_network();
-        const auto input = input_.consume();
+        auto input = input_.consume();
+        if(!world.controllable()){input={};pending_samp_keys_=0;}
         if (multiplayer_ && (network_->play_state() != SampPlayState::playing || !local_spawned_)) return;
         if (local_dead_) {
             // Keep a dead actor stationary and stop advertising movement until
@@ -230,6 +232,7 @@ public:
         if (network_->state() != SampConnectionState::connected) return;
         const auto driver = world.driver_vehicle();
         if (driver != announced_vehicle_) {
+            pending_samp_keys_=0;
             if (announced_vehicle_ && !network_->notify_vehicle(*announced_vehicle_, false)) return;
             announced_vehicle_.reset();
             if (driver && !network_->notify_vehicle(*driver, true)) return;
@@ -246,14 +249,15 @@ public:
         snapshot.rotation[2] = static_cast<float>(std::sin(half_heading));
         snapshot.rotation[3] = static_cast<float>(std::cos(half_heading));
         snapshot.left_right = static_cast<std::uint16_t>(std::lround(input.strafe * 128));
-        snapshot.up_down = static_cast<std::uint16_t>(std::lround((driver ? (input.crouch ? 1 : input.sprint ? -1 : 0) : -input.forward) * 128));
-        constexpr std::uint16_t crouch_key = 2, sprint_key = 8, jump_key = 32;
-        if (input.crouch) snapshot.keys |= crouch_key;
-        if (input.sprint) snapshot.keys |= sprint_key;
-        if (input.jump || input.jump_edge) snapshot.keys |= jump_key;
+        snapshot.up_down = static_cast<std::uint16_t>(std::lround((driver ? ((input.crouch||input.handbrake) ? 1 : input.sprint ? -1 : 0) : -input.forward) * 128));
+        snapshot.keys=samp_mobile_keys(input,driver.has_value());
+        // Keep a short button tap until the next 33ms network sync. This
+        // preserves GTA-style context keys even when input ticks are faster.
+        pending_samp_keys_|=snapshot.keys;
 
         const auto now = std::chrono::steady_clock::now();
         if (now >= next_foot_sync_) {
+            snapshot.keys|=pending_samp_keys_;pending_samp_keys_=0;
             if (driver) {
                 SampVehicleSync vehicle;
                 vehicle.vehicle_id = static_cast<std::uint16_t>(*driver);
@@ -466,6 +470,7 @@ public:
                 files_.world().set_local_velocity({0, 0, 0});
                 announced_vehicle_.reset();
                 next_foot_sync_ = {};
+                pending_samp_keys_=0;
                 input_.reset();
                 diagnostics_.add("local player spawned");
             }
@@ -815,6 +820,7 @@ private:
         files_.world().clear_custom_characters();
         model_file_mask_.clear();
         next_foot_sync_ = {};
+        pending_samp_keys_=0;
         local_health_ = 100;
         local_armour_ = 0;
         local_dead_ = false;
@@ -939,6 +945,7 @@ private:
     bool connection_error_ = false;
     bool spawn_error_ = false;
     std::chrono::steady_clock::time_point next_foot_sync_{};
+    std::uint16_t pending_samp_keys_=0;
     AudioPlayback audio_;
     bool suspended_ = false;
 };

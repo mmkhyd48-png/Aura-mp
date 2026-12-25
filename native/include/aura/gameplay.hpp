@@ -4,6 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <optional>
+#include <cstdint>
 
 namespace aura {
 struct GameplayInput {
@@ -12,7 +13,30 @@ struct GameplayInput {
     bool sprint = false, crouch = false;
     bool jump_edge = false;
     bool enter_exit = false;
+    double pitch_delta = 0;
+    bool fire = false, aim = false, action = false;
+    bool handbrake = false, horn = false;
 };
+
+// GTA SA mapped function keys, not raw keyboard codes. On-foot and vehicle
+// uses differ: horn is crouch (2), brake is jump (32), aim/handbrake is 128.
+inline std::uint16_t samp_mobile_keys(const GameplayInput& input,bool driving) noexcept {
+    std::uint16_t keys=0;
+    if(input.action)keys|=1;
+    if(input.fire)keys|=4;
+    if(input.sprint)keys|=8;
+    if(input.enter_exit)keys|=16;
+    if(driving){
+        if(input.horn)keys|=2;
+        if(input.crouch)keys|=32;
+        if(input.handbrake)keys|=128;
+    }else{
+        if(input.crouch)keys|=2;
+        if(input.jump||input.jump_edge)keys|=32;
+        if(input.aim)keys|=128;
+    }
+    return keys;
+}
 
 enum class Locomotion { idle, walk, sprint, crouch_idle, crouch_walk, airborne, swimming };
 
@@ -27,7 +51,7 @@ public:
     double gravity() const noexcept { return gravity_; }
     void update(const GroundCollision& ground, GameplayInput input, double seconds) {
         if (!std::isfinite(input.strafe) || !std::isfinite(input.forward) ||
-            !std::isfinite(input.yaw_delta) || !std::isfinite(seconds) ||
+            !std::isfinite(input.yaw_delta) || !std::isfinite(input.pitch_delta) || !std::isfinite(seconds) ||
             seconds < 0 || seconds > 0.1 ||
             std::abs(input.strafe) > 1 || std::abs(input.forward) > 1)
             throw std::runtime_error("Invalid gameplay input");
@@ -50,6 +74,7 @@ public:
                     input.crouch ? 1.5 : input.sprint ? 6.0 : 3.5, gravity_);
         walker_ = next;
         yaw_ = yaw;
+        pitch_=std::clamp(pitch_+input.pitch_delta,-0.25,0.65);
         const bool moving=std::hypot(x,y)>0.05;
         if(moving) {
             const auto delta=std::remainder(std::atan2(y,x)-heading_,tau);
@@ -66,12 +91,12 @@ public:
     Locomotion locomotion() const { return locomotion_; }
     PreviewCamera camera() const {
         const auto& p = walker_.feet;
-        return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+(crouched_?1.9:2.5)},
+        return {{p[0]-4*std::cos(yaw_), p[1]-4*std::sin(yaw_), p[2]+(crouched_?1.9:2.5)+4*std::tan(pitch_)},
                 {p[0], p[1], p[2]+(crouched_?0.7:1.2)}};
     }
 private:
     WalkerState walker_;
-    double yaw_ = 0, heading_ = 0;
+    double yaw_ = 0, heading_ = 0, pitch_ = 0;
     Locomotion locomotion_=Locomotion::idle;
     bool jump_held_ = false, crouched_ = false;
     std::optional<double> water_level_;

@@ -1,4 +1,5 @@
 #include "aura/control_layout.hpp"
+#include "aura/mobile_input.hpp"
 #include <limits>
 int main(){
     using namespace aura;
@@ -15,5 +16,30 @@ int main(){
             for(unsigned j=0;j<i;++j)if(l.slots[j].action==s.action)return 7;
         }
     }
+    GameplayInput input;
+    input.fire=true;input.aim=true;input.action=true;input.crouch=true;
+    input.sprint=true;input.jump=true;input.enter_exit=true;
+    if(samp_mobile_keys(input,false)!=(1|2|4|8|16|32|128))return 8;
+    input={};input.sprint=true;input.crouch=true;input.handbrake=true;
+    if(samp_mobile_keys(input,true)!=(8|32|128))return 9;
+    input={};input.horn=true;
+    if(samp_mobile_keys(input,true)!=2||samp_mobile_keys(input,false)!=0)return 10;
+    MobileInput mobile;
+    mobile.actions(true,true,true,false,true);
+    mobile.actions(false,false,false,false,false);
+    auto tap=mobile.consume();
+    if(!tap.fire||!tap.action||!tap.horn||tap.aim)return 11;
+    auto released=mobile.consume();
+    if(released.fire||released.action||released.horn)return 12;
+    mobile.look(.10,.30);
+    auto look=mobile.consume();
+    if(std::abs(look.yaw_delta-.10)>1e-6||std::abs(look.pitch_delta-.30)>1e-6)return 13;
+    if(mobile.consume().pitch_delta!=0)return 14;
+    GroundCollision empty;
+    GameplayController controller({{0,0,5},0,false});
+    auto initial=controller.camera();
+    controller.update(empty,look,.05);
+    auto tilted=controller.camera();
+    if(tilted.eye[2]<=initial.eye[2]+.5)return 15;
     return 0;
 }

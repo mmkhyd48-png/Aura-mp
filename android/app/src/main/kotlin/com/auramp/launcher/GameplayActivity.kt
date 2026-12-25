@@ -6,6 +6,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -14,9 +15,17 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.ProgressBar
 import android.graphics.Canvas
+import android.graphics.Bitmap
+import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.graphics.drawable.GradientDrawable
+import android.widget.RadioGroup
+import android.widget.RadioButton
 import java.util.Calendar
 import android.widget.ArrayAdapter
 import android.widget.ListView
@@ -127,8 +136,43 @@ class GameplayActivity : Activity() {
         }
         builder.show()
     }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun immersiveGame() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        actionBar?.hide()
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.hide(WindowInsets.Type.systemBars())
+            window.insetsController?.systemBarsBehavior =
+                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersiveGame()
+    }
+    private fun hudButton(label: String, action: () -> Unit): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(android.graphics.Color.WHITE)
+        background = GradientDrawable().apply {
+            setColor(0x9919232d.toInt()); cornerRadius = dp(8).toFloat()
+            setStroke(dp(1),0x66ffffff)
+        }
+        minWidth = 0; minHeight = 0
+        minimumWidth = 0; minimumHeight = dp(32)
+        setPadding(dp(10),dp(5),dp(10),dp(5))
+        setOnClickListener { action() }
+    }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        immersiveGame()
         val host = intent.getStringExtra("host")
         val root = FrameLayout(this)
         val status = TextView(this).apply { text = "Loading gameplay assets…" }
@@ -155,6 +199,11 @@ class GameplayActivity : Activity() {
                         game.setInputSettings(prefs.getFloat("deadzone", 0f).toDouble(),
                             prefs.getFloat("sensitivity", 1f).toDouble())
                         val view = GameplayView(this, game)
+                        view.loadOriginalControls(intent.getStringExtra("gameDir"))
+                        view.setNetworkActionsEnabled(host != null)
+                        view.setVehicleControlEnabled(host != null ||
+                            intent.getStringExtra("vehicleDff") != null || game.starterVehicleAvailable())
+                        view.setSteeringMode(prefs.getInt("steering_mode", GameplayView.STEERING_ANALOG))
                         gameView = view
                         this.game = game
                         startRadioAudio(game, intent.getStringExtra("gameDir"))
@@ -167,15 +216,15 @@ class GameplayActivity : Activity() {
                             setPadding(12, 8, 12, 8); text = "HP 100   ARM 0\n$0   00:00"
                         }
                         playerHud = hud
-                        root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                        root.addView(hud, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40); rightMargin = dp(6) })
                         healthBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = game.localHealth() }
                         armourBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = game.localArmour() }
-                        root.addView(healthBar, FrameLayout.LayoutParams(220, 14, Gravity.TOP or Gravity.END).apply { topMargin = 72; rightMargin = 12 })
-                        root.addView(armourBar, FrameLayout.LayoutParams(220, 14, Gravity.TOP or Gravity.END).apply { topMargin = 90; rightMargin = 12 })
+                        root.addView(healthBar, FrameLayout.LayoutParams(dp(132), dp(8), Gravity.TOP or Gravity.END).apply { topMargin = dp(76); rightMargin = dp(6) })
+                        root.addView(armourBar, FrameLayout.LayoutParams(dp(132), dp(8), Gravity.TOP or Gravity.END).apply { topMargin = dp(88); rightMargin = dp(6) })
                         // Keep the status radar away from run/brake/jump touch targets.
                         // Size in dp so it does not dominate high-density screens.
                         val density = resources.displayMetrics.density
-                        val map = MinimapView(this).also { radar = it }
+                        val map = MinimapView(this, view.originalControlIcon("arrow_hud"), view.originalControlIcon("radar_north")).also { radar = it }
                         root.addView(map, FrameLayout.LayoutParams(
                             (100 * density).toInt(), (100 * density).toInt(),
                             Gravity.TOP or Gravity.START
@@ -183,13 +232,9 @@ class GameplayActivity : Activity() {
                             topMargin = (56 * density).toInt()
                             leftMargin = (6 * density).toInt()
                         })
-                        root.addView(Button(this).apply {
-                            text = "Exit"
-                            setOnClickListener { finish() }
-                        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
-                        root.addView(Button(this).apply {
-                            text = "Controls"
-                            setOnClickListener {
+                        root.addView(hudButton("× Exit") { finish() },
+                            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { rightMargin = dp(6); topMargin = dp(4) })
+                        root.addView(hudButton("⚙ Controls") {
                                 val panel = LinearLayout(this@GameplayActivity).apply { orientation = LinearLayout.VERTICAL }
                                 val dead = SeekBar(this@GameplayActivity).apply {
                                     max = 50
@@ -203,6 +248,21 @@ class GameplayActivity : Activity() {
                                 panel.addView(dead)
                                 panel.addView(TextView(this@GameplayActivity).apply { text = "Camera sensitivity" })
                                 panel.addView(sensitivity)
+                                panel.addView(TextView(this@GameplayActivity).apply { text = "Driving controls" })
+                                val steering = RadioGroup(this@GameplayActivity).apply {
+                                    orientation = RadioGroup.VERTICAL
+                                }
+                                val choices = listOf("Analog joystick", "Left/right arrows", "Steering wheel")
+                                val steeringIds = choices.map { title ->
+                                    val radio = RadioButton(this@GameplayActivity).apply {
+                                        id = View.generateViewId()
+                                        text = title
+                                    }
+                                    steering.addView(radio)
+                                    radio.id
+                                }
+                                steering.check(steeringIds[prefs.getInt("steering_mode", 0).coerceIn(0, 2)])
+                                panel.addView(steering)
                                 AlertDialog.Builder(this@GameplayActivity).setTitle("Control settings")
                                     .setView(panel).setNegativeButton("Cancel", null)
                                     .setPositiveButton("Save") { _, _ ->
@@ -210,19 +270,17 @@ class GameplayActivity : Activity() {
                                         val s = (sensitivity.progress + 10) / 100f
                                         try {
                                             game.setInputSettings(d.toDouble(), s.toDouble())
-                                            prefs.edit().putFloat("deadzone", d).putFloat("sensitivity", s).apply()
+                                            val mode = steeringIds.indexOf(steering.checkedRadioButtonId).coerceAtLeast(0)
+                                            view.setSteeringMode(mode)
+                                            prefs.edit().putFloat("deadzone", d).putFloat("sensitivity", s)
+                                                .putInt("steering_mode", mode).apply()
                                         } catch (e: RuntimeException) {
                                             android.widget.Toast.makeText(this@GameplayActivity, "Controls unavailable", android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     }.show()
-                            }
-                        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-                        if (host != null || intent.getStringExtra("vehicleDff") != null || game.starterVehicleAvailable()) {
-                            root.addView(Button(this).apply {
-                                text = "Enter / Exit vehicle"
-                                setOnClickListener { view.toggleVehicle() }
-                            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
-                        }
+                        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+                            topMargin = dp(4); leftMargin = dp(4)
+                        })
                         if (host != null) {
                             val port = intent.getIntExtra("port", 7777)
                             val nickname = requireNotNull(intent.getStringExtra("nickname"))
@@ -243,7 +301,7 @@ class GameplayActivity : Activity() {
             }
         }.start()
     }
-    private class MinimapView(context: android.content.Context) : View(context) {
+    private class MinimapView(context: android.content.Context, private val arrowArt: Bitmap?, private val northArt: Bitmap?) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val clip = Path()
         private var wire = doubleArrayOf(0.0, 0.0, 0.0)
@@ -281,8 +339,19 @@ class GameplayActivity : Activity() {
             canvas.save();canvas.translate(cx,cy)
             canvas.rotate((-Math.toDegrees(wire[0])).toFloat())
             paint.color=android.graphics.Color.WHITE
-            val arrow=Path().apply { moveTo(7f,0f);lineTo(-4f,-5f);lineTo(-2f,0f);lineTo(-4f,5f);close() }
-            canvas.drawPath(arrow,paint);canvas.restore()
+            if (arrowArt != null && !arrowArt.isRecycled) {
+                canvas.rotate(90f)
+                paint.isFilterBitmap=true
+                canvas.drawBitmap(arrowArt,null,RectF(-9f,-9f,9f,9f),paint)
+            } else {
+                val arrow=Path().apply { moveTo(7f,0f);lineTo(-4f,-5f);lineTo(-2f,0f);lineTo(-4f,5f);close() }
+                canvas.drawPath(arrow,paint)
+            }
+            canvas.restore()
+            if (northArt != null && !northArt.isRecycled) {
+                val y=cy-radius+7f
+                canvas.drawBitmap(northArt,null,RectF(cx-7f,y-7f,cx+7f,y+7f),paint)
+            }
             canvas.restore()
             paint.style=Paint.Style.STROKE;paint.strokeWidth=2f;paint.color=0xffc7c9c9.toInt()
             canvas.drawCircle(cx,cy,radius,paint)
@@ -305,9 +374,7 @@ class GameplayActivity : Activity() {
             if (!game.connectSamp(host, port, nickname, 0))
                 toast("The previous connection attempt is still ending.")
         }
-        actions.addView(Button(this).apply {
-            text = "Session"
-            setOnClickListener {
+        actions.addView(hudButton("Session") {
                 AlertDialog.Builder(this@GameplayActivity).setTitle("$host:$port")
                     .setItems(arrayOf("Reconnect", "Disconnect")) { _, choice ->
                         try {
@@ -317,11 +384,8 @@ class GameplayActivity : Activity() {
                             }
                         } catch (_: IllegalStateException) { toast("Gameplay session ended.") }
                     }.show()
-            }
         })
-        actions.addView(Button(this).apply {
-            text = "Chat"
-            setOnClickListener {
+        actions.addView(hudButton("Chat") {
                 val message = EditText(this@GameplayActivity).apply { isSingleLine = true }
                 AlertDialog.Builder(this@GameplayActivity).setTitle("Chat message")
                     .setView(message).setNegativeButton("Cancel", null)
@@ -331,7 +395,6 @@ class GameplayActivity : Activity() {
                                 toast("Join the game and enter a message up to 128 bytes.")
                         } catch (_: IllegalStateException) { toast("Gameplay session ended.") }
                     }.show()
-            }
         })
         panel.addView(actions)
         root.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))

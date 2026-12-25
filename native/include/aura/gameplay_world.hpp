@@ -248,7 +248,7 @@ public:
         ensure_collision(vehicles_.driver() ? vehicles_.vehicles().at(*vehicles_.driver()).position
                                             : controller_.walker().feet);
         // Remote targets advance even when the local observer is walking.
-        vehicles_.update(ground_,{input.sprint?1.0:input.forward, input.crouch?1.0:0.0,input.strafe},seconds);
+        vehicles_.update(ground_,{input.sprint?1.0:input.forward, (input.crouch||input.handbrake)?1.0:0.0,input.strafe},seconds);
         traffic_.update(seconds);
         // Keep population local even while driving. Multiplayer uses the
         // server_managed authority and never generates local actors.
@@ -266,10 +266,13 @@ public:
             }
         }
         if(vehicles_.driver()) {
+            if(std::isfinite(input.yaw_delta))vehicle_camera_yaw_=std::remainder(vehicle_camera_yaw_+input.yaw_delta,6.283185307179586);
+            if(std::isfinite(input.pitch_delta))vehicle_camera_pitch_=std::clamp(vehicle_camera_pitch_+input.pitch_delta,-.25,.65);
             const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
             window_.update(objects_,v.position,interior_,limits_.radius,limits_.objects,limits_.loads,limits_.bytes);
             return;
         }
+        vehicle_camera_yaw_=vehicle_camera_pitch_=0;
         auto next = controller_;
         next.set_water_level(water_height_for(next.walker().feet));
         next.update(ground_, input, seconds);
@@ -453,7 +456,8 @@ public:
         if(!driving())return controller_.camera();
         const auto& v=vehicles_.vehicles().at(*vehicles_.driver());
         const auto& p=v.position;
-        return {{p[0]-7*std::cos(v.yaw),p[1]-7*std::sin(v.yaw),p[2]+3.5},{p[0],p[1],p[2]+1}};
+        const auto yaw=v.yaw+vehicle_camera_yaw_;
+        return {{p[0]-7*std::cos(yaw),p[1]-7*std::sin(yaw),p[2]+3.5+7*std::tan(vehicle_camera_pitch_)},{p[0],p[1],p[2]+1}};
     }
     void set_camera_override(PreviewCamera camera, bool interpolate=true) { if (!std::isfinite(camera.fov_degrees) || camera.fov_degrees <= 1 || camera.fov_degrees >= 179) throw std::invalid_argument("Invalid camera"); if (!camera_override_.active || !interpolate) camera_override_.current = camera; camera_override_.target = camera; camera_override_.active = true; }
     void clear_camera_override() noexcept { camera_override_.active = false; }
@@ -949,6 +953,7 @@ private:
     std::map<std::uint32_t,CustomCharacter> custom_characters_;
     std::size_t custom_character_bytes_=0;
     std::vector<RemotePlayer> remote_players_;
+    double vehicle_camera_yaw_=0,vehicle_camera_pitch_=0;
     std::optional<PathData> paths_;
     std::optional<PopCycle> population_;
     TrafficSimulation traffic_;

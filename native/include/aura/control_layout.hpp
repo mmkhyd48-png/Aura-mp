@@ -4,13 +4,13 @@
 #include <algorithm>
 namespace aura {
 enum class ControlContext { on_foot, driving, swimming, aircraft, boat };
-enum class ControlAction { movement, camera, sprint, jump, crouch, interact, enter_exit, steer, accelerate, brake, handbrake, horn, ascend, descend, menu, chat };
+enum class ControlAction { movement, camera, sprint, jump, crouch, interact, enter_exit, steer, accelerate, brake, handbrake, horn, ascend, descend, menu, chat, fire, aim };
 struct ControlSlot {
     ControlAction action;
     float x,y,radius;
 };
 struct ControlLayout {
-    std::array<ControlSlot,10> slots{};
+    std::array<ControlSlot,14> slots{};
     unsigned count=0;
     void add(ControlAction action,float x,float y,float radius) {
         if(count<slots.size()) slots[count++]={action,x,y,radius};
@@ -24,12 +24,14 @@ inline ControlLayout default_controls(ControlContext context) {
     l.add(A::camera,.94f,.32f,.045f);
     if(context==ControlContext::on_foot || context==ControlContext::swimming) {
         l.add(A::movement,.12f,.78f,.10f);
-        l.add(A::sprint,.93f,.85f,.06f);
-        l.add(A::jump,.81f,.68f,.05f);
-        l.add(A::interact,.93f,.58f,.05f);
+        l.add(A::sprint,.93f,.85f,.065f);
+        l.add(A::jump,.81f,.70f,.052f);
+        l.add(A::interact,.72f,.58f,.042f);
         if(context==ControlContext::on_foot) {
             l.add(A::crouch,.73f,.86f,.045f);
-            l.add(A::enter_exit,.93f,.45f,.045f);
+            l.add(A::enter_exit,.93f,.45f,.05f);
+            l.add(A::fire,.93f,.64f,.06f);
+            l.add(A::aim,.81f,.50f,.045f);
         } else {
             l.add(A::ascend,.72f,.55f,.045f);
             l.add(A::descend,.72f,.85f,.045f);
@@ -37,14 +39,14 @@ inline ControlLayout default_controls(ControlContext context) {
     } else {
         l.add(A::steer,.12f,.78f,.10f);
         l.add(A::accelerate,.93f,.84f,.06f);
-        l.add(A::brake,.79f,.84f,.06f);
-        l.add(A::enter_exit,.93f,.45f,.045f);
+        l.add(A::brake,.79f,.84f,.065f);
+        l.add(A::enter_exit,.93f,.45f,.05f);
         if(context==ControlContext::aircraft) {
             l.add(A::ascend,.78f,.58f,.045f);
             l.add(A::descend,.65f,.70f,.045f);
         } else {
-            l.add(A::handbrake,.93f,.65f,.045f);
-            l.add(A::horn,.70f,.65f,.045f);
+            l.add(A::handbrake,.93f,.65f,.05f);
+            l.add(A::horn,.79f,.65f,.048f);
         }
     }
     return l;
