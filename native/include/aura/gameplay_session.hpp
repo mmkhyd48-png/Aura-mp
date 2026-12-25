@@ -139,6 +139,18 @@ public:
     void resume() noexcept { suspended_ = false; }
     bool suspended() const noexcept { return suspended_; }
     void memory_warning() noexcept { files_.world().trim_memory(); audio_.trim(); diagnostics_.add("memory warning: released streamed assets"); }
+    // Service network admission/reliability independently from simulation
+    // and GPU submission. The host must serialize this with other session
+    // operations, but it may run while an immutable frame is drawn elsewhere.
+    void service_samp_network() {
+        if (suspended_ || companion_ || mta_) return;
+        finish_samp_connection();
+        if (network_->state() != SampConnectionState::connected) return;
+        for (unsigned i = 0; i < 16; ++i)
+            if (poll_samp() == SampPacketKind::ignored) break;
+        network_->retransmit_due();
+        if (network_->play_state() == SampPlayState::failed) clear_samp_world();
+    }
     void tick(double elapsed) {
         if(!std::isfinite(elapsed)||elapsed<0)
             throw std::runtime_error("Invalid frame interval");
@@ -160,13 +172,7 @@ public:
         const double step = std::min(elapsed, 0.1);
         for (auto& entry : network_objects_) advance_object(entry.second,step);
         for (const auto& [id, object] : network_objects_) { if (standard_model_attempted_.insert(object.model).second) (void)files_.load_standard_object_model(object.model); world.bind_standard_network_model(object.model); world.set_network_object(id, object.model, object.position, object.rotation); }
-        if (network_->state() == SampConnectionState::connected) {
-            // Keep receive work bounded and avoid blocking the render thread.
-            for (unsigned i = 0; i < 8; ++i)
-                if (poll_samp() == SampPacketKind::ignored) break;
-            network_->retransmit_due();
-            if (network_->play_state() == SampPlayState::failed) clear_samp_world();
-        }
+        service_samp_network();
         const auto input = input_.consume();
         if (multiplayer_ && network_->play_state() != SampPlayState::playing) return;
         if (local_dead_) {

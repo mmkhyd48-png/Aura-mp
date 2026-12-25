@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-25 SA-MP independent network service
+
+- The refreshed x86_64 debug APK installed on the official AOSP software emulator and joined the actual local open.mp server with a private original Los Santos sample (65 placements, 23 models, original pedestrian). The server logged CONNECT but timed out after ten seconds before SPAWN. This is not a passed Android gameplay join. Earlier synthetic-map Android join/spawn proof remains separate.
+- Added independent bounded SA-MP servicing to GameplaySession; Android serializes mutable session access with a native mutex and releases it before GLES submission. A dedicated worker can process admission and reliable traffic while the copied frame is drawn, preserving Java handle lifetime. All 20 native CTest suites passed and both Android native libraries compiled.
+- Actual local open.mp v1.6.7.3218 acceptance test `samp_network_pump_live` on private original Los Santos terrain, without rendering or simulation ticks: server logged CONNECT and SPAWN and the client stayed Playing for 15 seconds, received chat and dialog. This is a native proof of the independent network service, not a refreshed APK runtime pass. Updated APK runtime validation remains pending.
+
 ## 2026-12-25 original actor and vehicle test, Android native package refresh
 
 - Separate user-supplied shared texture archive resolved 590 texture names, including the previously missing original vehicle materials. Complete original DFF atomics found for 32 of 212 vehicle definitions sampled. Converted original monster truck (13 atomics, nine material textures) and reproduced byte-identical DFF/TXD using `tool/import_mobile_actor.py`. Native GameplayFiles loaded it with original handling data, entered it and drove 6.86 metres on real Los Santos terrain. Optional real original pedestrian static bind-pose import added 1,209 triangles to the same native frame. Full car fleet and skeletal animation remain pending.

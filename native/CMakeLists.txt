@@ -88,6 +88,8 @@ option(AURA_WORLD_ASSET_TEST "Build private world asset acceptance harness" OFF)
 if(AURA_WORLD_ASSET_TEST AND NOT CMAKE_CROSSCOMPILING)
     add_executable(world_asset_live_test tests/world_asset_live_test.cpp)
     target_link_libraries(world_asset_live_test PRIVATE aura_world Threads::Threads)
+    add_executable(samp_network_pump_live tests/samp_network_pump_live.cpp)
+    target_link_libraries(samp_network_pump_live PRIVATE aura_world aura_network aura_opensa_audio Threads::Threads)
 endif()
 
 if(ANDROID)

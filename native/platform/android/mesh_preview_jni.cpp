@@ -7,6 +7,11 @@
 #include <algorithm>
 #include <memory>
 #include <stdexcept>
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
+#include <utility>
 
 namespace {
 std::vector<std::uint8_t> copy_asset(JNIEnv* env, jbyteArray array) {
@@ -62,10 +67,51 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_MeshPreviewView_dra
 }
 
 namespace {
-using Session = aura::GameplaySession;
-Session& session(jlong handle) {
+// The Java monitor still serializes UI calls and protects the native
+// lifetime. This separate native lock permits the SA-MP service worker to
+// process admission and reliable packets while the GL thread draws a copied
+// preview frame, without racing the mutable gameplay session.
+struct Session {
+    template<class... Args>
+    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) {}
+    ~Session() {
+        stopping.store(true);
+        if (worker.joinable()) worker.join();
+    }
+    void start_network_worker() {
+        if (worker.joinable()) return;
+        stopping.store(false);
+        worker = std::thread([this] {
+            while (!stopping.load()) {
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    if (stopping.load()) break;
+                    try { game.service_samp_network(); }
+                    catch (const std::exception&) {
+                        try {
+                            game.diagnostic_event("Android network service failed");
+                            game.disconnect_samp();
+                        } catch (...) {}
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+        });
+    }
+    aura::GameplaySession game;
+    std::mutex mutex;
+    std::atomic<bool> stopping{false};
+    std::thread worker;
+};
+struct LockedSession {
+    Session& owner;
+    std::unique_lock<std::mutex> lock;
+    explicit LockedSession(Session& s) : owner(s), lock(s.mutex) {}
+    aura::GameplaySession* operator->() { return &owner.game; }
+};
+LockedSession session(jlong handle) {
     if (!handle) throw std::runtime_error("Missing gameplay session");
-    return *reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
+    return LockedSession(*reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle)));
 }
 void gameplay_error(JNIEnv* env,const std::exception& error) {
     if(env->ExceptionCheck())return;
@@ -89,10 +135,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
             asset_path(env,img),paths,std::array<double,3>{x,y,z},static_cast<unsigned>(interior));
         if(bool(dff)!=bool(txd))throw std::runtime_error("Select both character files");
         if(ifp&&!dff)throw std::runtime_error("Animation requires character files");
-        if(ifp)result->load_animated_dff(asset_path(env,dff),asset_path(env,txd),asset_path(env,ifp));
-        else if(dff)result->load_character(asset_path(env,dff),asset_path(env,txd));
+        if(ifp)result->game.load_animated_dff(asset_path(env,dff),asset_path(env,txd),asset_path(env,ifp));
+        else if(dff)result->game.load_character(asset_path(env,dff),asset_path(env,txd));
         if(bool(vehicleDff)!=bool(vehicleTxd))throw std::runtime_error("Select both vehicle files");
-        if(vehicleDff)result->load_vehicle(1,asset_path(env,vehicleDff),asset_path(env,vehicleTxd));
+        if(vehicleDff)result->game.load_vehicle(1,asset_path(env,vehicleDff),asset_path(env,vehicleTxd));
         return static_cast<jlong>(reinterpret_cast<std::intptr_t>(result.release()));
     } catch(const std::exception& e){gameplay_error(env,e);return 0;}
 }
@@ -112,16 +158,21 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_controls(
     JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump,jboolean sprint,jboolean crouch) {
     try {
-        auto& input=session(handle).input();
+        auto locked=session(handle);
+        auto& input=locked->input();
         input.movement(strafe,forward);input.look(yaw);input.jump(jump==JNI_TRUE);input.stance(sprint==JNI_TRUE,crouch==JNI_TRUE);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
     JNIEnv* env,jclass,jlong handle,jdouble elapsed,jint width,jint height) {
     try {
-        auto& game=session(handle);
-        game.tick(elapsed);
-        aura::draw_gl_preview(game.frame(),width,height,true);
+        aura::PreviewScene frame;
+        {
+            auto game=session(handle);
+            game->tick(elapsed);
+            frame=game->frame();
+        }
+        aura::draw_gl_preview(frame,width,height,true);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
 
@@ -141,15 +192,15 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetContext(JNIEnv*,jclass) { aura::reset_gl_gameplay_context(); }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_enterExit(JNIEnv* env,jclass,jlong handle) {
-    try {session(handle).input().enter_exit();}catch(const std::exception& e){gameplay_error(env,e);}
+    try {session(handle)->input().enter_exit();}catch(const std::exception& e){gameplay_error(env,e);}
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_isDriving(JNIEnv* env,jclass,jlong handle) {
-    try{return session(handle).driving()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
+    try{return session(handle)->driving()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
 }
-extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return session(handle).local_health(); } catch (...) { return 0; } }
-extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return session(handle).local_armour(); } catch (...) { return 0; } }
-extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return session(handle).local_money(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return session(handle)->local_health(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return session(handle)->local_armour(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return session(handle)->local_money(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_drivingLayout(JNIEnv* env,jclass) {
     const auto layout=aura::default_controls(aura::ControlContext::driving);
     jfloat values[12]={};
@@ -164,13 +215,13 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_configureInput(JNIEnv* env,jclass,jlong handle,jdouble deadzone,jdouble sensitivity) {
-    try {session(handle).input().configure(deadzone,sensitivity);}catch(const std::exception& e){gameplay_error(env,e);}
+    try {session(handle)->input().configure(deadzone,sensitivity);}catch(const std::exception& e){gameplay_error(env,e);}
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetControls(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        session(handle).input().reset();
+        session(handle)->input().reset();
     } catch (const std::exception& error) {
         gameplay_error(env, error);
     }
@@ -186,7 +237,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_gam
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_startCompanion(
     JNIEnv* env, jclass, jlong handle) {
-    try { return session(handle).start_mta_companion() ? JNI_TRUE : JNI_FALSE; }
+    try { return session(handle)->start_mta_companion() ? JNI_TRUE : JNI_FALSE; }
     catch (const std::exception& e) { gameplay_error(env,e); return JNI_FALSE; }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_applyCompanion(
@@ -199,13 +250,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_app
         env->GetDoubleArrayRegion(actors,0,count,rows.data());
         if (env->ExceptionCheck()) return JNI_FALSE;
         const auto snapshot = aura::decode_mta_companion_snapshot(sequence,localId,rows.data(),static_cast<std::size_t>(count));
-        return snapshot && session(handle).apply_mta_companion(*snapshot) ? JNI_TRUE : JNI_FALSE;
+        return snapshot && session(handle)->apply_mta_companion(*snapshot) ? JNI_TRUE : JNI_FALSE;
     } catch (const std::exception& e) { gameplay_error(env,e); return JNI_FALSE; }
 }
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_auramp_preview_GameplayNative_companionDirection(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        auto direction = session(handle).mta_companion_direction();
+        auto direction = session(handle)->mta_companion_direction();
         auto result = env->NewDoubleArray(2);
         if (result) env->SetDoubleArrayRegion(result,0,2,direction.data());
         return result;
@@ -217,14 +268,17 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_con
     jlong challenge, jint timeout) {
     try {
         if (port <= 0 || port > 65535 || timeout <= 0) throw std::runtime_error("Invalid SA-MP endpoint");
-        return session(handle).start_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
-            asset_path(env, nickname), static_cast<std::uint32_t>(challenge)) ? JNI_TRUE : JNI_FALSE;
+        auto locked=session(handle);
+        if (!locked->start_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
+            asset_path(env, nickname), static_cast<std::uint32_t>(challenge))) return JNI_FALSE;
+        locked.owner.start_network_worker();
+        return JNI_TRUE;
     } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_GameplayNative_nativeSampStatus(
     JNIEnv* env, jclass, jlong handle) {
-    try { return env->NewStringUTF(session(handle).samp_status()); }
+    try { return env->NewStringUTF(session(handle)->samp_status()); }
     catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
 }
 
@@ -237,14 +291,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nat
         std::string text(length, '\0');
         env->GetByteArrayRegion(message, 0, length, reinterpret_cast<jbyte*>(text.data()));
         if (env->ExceptionCheck() || text.find('\0') != std::string::npos) return JNI_FALSE;
-        return session(handle).send_samp_chat(text.c_str()) ? JNI_TRUE : JNI_FALSE;
+        return session(handle)->send_samp_chat(text.c_str()) ? JNI_TRUE : JNI_FALSE;
     } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampChat(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        const auto text = session(handle).take_samp_chat();
+        const auto text = session(handle)->take_samp_chat();
         if (text.empty()) return nullptr;
         auto result = env->NewByteArray(static_cast<jsize>(text.size()));
         if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(text.size()),
@@ -256,7 +310,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampDialog(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        const auto dialog = session(handle).take_samp_dialog();
+        const auto dialog = session(handle)->take_samp_dialog();
         if (!dialog) return nullptr;
         std::string wire;
         wire.append(reinterpret_cast<const char*>(&dialog->id), sizeof(dialog->id));
@@ -276,7 +330,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampTextDraw(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        const auto td = session(handle).take_samp_textdraw(); if (!td) return nullptr;
+        const auto td = session(handle)->take_samp_textdraw(); if (!td) return nullptr;
         std::string wire;
         auto put16 = [&](std::uint16_t v) { wire.push_back(static_cast<char>(v)); wire.push_back(static_cast<char>(v >> 8)); };
         auto putf = [&](float v) { std::uint32_t bits; std::memcpy(&bits, &v, 4); for (unsigned i=0;i<4;++i) wire.push_back(static_cast<char>(bits >> (8*i))); };
@@ -289,7 +343,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
     } catch (...) { return nullptr; }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_selectSampTextDraw(JNIEnv*, jclass, jlong handle, jint id, jboolean player) {
-    try { return id >= 0 && id < (player == JNI_TRUE ? 256 : 2048) && session(handle).select_samp_textdraw(static_cast<std::uint16_t>(id), player == JNI_TRUE) ? JNI_TRUE : JNI_FALSE; }
+    try { return id >= 0 && id < (player == JNI_TRUE ? 256 : 2048) && session(handle)->select_samp_textdraw(static_cast<std::uint16_t>(id), player == JNI_TRUE) ? JNI_TRUE : JNI_FALSE; }
     catch (...) { return JNI_FALSE; }
 }
 
@@ -300,39 +354,40 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nat
         const auto length = env->GetArrayLength(text); if (length > 255) return JNI_FALSE;
         std::string value(length, '\0'); env->GetByteArrayRegion(text, 0, length, reinterpret_cast<jbyte*>(value.data()));
         if (value.find('\0') != std::string::npos) return JNI_FALSE;
-        return session(handle).send_samp_dialog_response({static_cast<std::int16_t>(id), static_cast<std::uint8_t>(response), static_cast<std::int16_t>(listItem), std::move(value)}) ? JNI_TRUE : JNI_FALSE;
+        return session(handle)->send_samp_dialog_response({static_cast<std::int16_t>(id), static_cast<std::uint8_t>(response), static_cast<std::int16_t>(listItem), std::move(value)}) ? JNI_TRUE : JNI_FALSE;
     } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconnectSamp(
     JNIEnv* env, jclass, jlong handle) {
-    try { session(handle).disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
+    try { session(handle)->disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_installResourceResults(
     JNIEnv* env, jclass, jlong handle, jstring cacheDirectory) {
-    try { return static_cast<jint>(session(handle).install_resource_results(asset_path(env, cacheDirectory))); }
+    try { return static_cast<jint>(session(handle)->install_resource_results(asset_path(env, cacheDirectory))); }
     catch (const std::exception& e) { gameplay_error(env, e); return 0; }
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioRate(JNIEnv*, jclass, jlong handle) {
-    try { return session(handle).radio_rate(); } catch (...) { return 0; }
+    try { return session(handle)->radio_rate(); } catch (...) { return 0; }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_loadAudio(JNIEnv* env, jclass, jlong handle, jstring directory) {
-    try { return session(handle).load_audio(asset_path(env, directory)) ? JNI_TRUE : JNI_FALSE; } catch (...) { return JNI_FALSE; }
+    try { return session(handle)->load_audio(asset_path(env, directory)) ? JNI_TRUE : JNI_FALSE; } catch (...) { return JNI_FALSE; }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_openRadioTrack(JNIEnv*, jclass, jlong handle, jint track) {
-    try { return track >= 0 && session(handle).open_radio_track(static_cast<std::size_t>(track)) ? JNI_TRUE : JNI_FALSE; }
+    try { return track >= 0 && session(handle)->open_radio_track(static_cast<std::size_t>(track)) ? JNI_TRUE : JNI_FALSE; }
     catch (...) { return JNI_FALSE; }
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_radioChannels(JNIEnv*, jclass, jlong handle) {
-    try { return session(handle).radio_channels(); } catch (...) { return 0; }
+    try { return session(handle)->radio_channels(); } catch (...) { return 0; }
 }
 extern "C" JNIEXPORT jshortArray JNICALL Java_com_auramp_preview_GameplayNative_readRadioFrames(JNIEnv* env, jclass, jlong handle, jint frames) {
     try {
         if (frames <= 0 || frames > 4096) return nullptr;
-        const auto channels = session(handle).radio_channels(); if (channels <= 0 || channels > 2) return nullptr;
+        auto locked=session(handle);
+        const auto channels = locked->radio_channels(); if (channels <= 0 || channels > 2) return nullptr;
         std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames) * channels);
-        const auto got = session(handle).read_radio_frames(pcm.data(), frames);
+        const auto got = locked->read_radio_frames(pcm.data(), frames);
         auto result = env->NewShortArray(static_cast<jsize>(got * channels));
         if (result) env->SetShortArrayRegion(result, 0, static_cast<jsize>(got * channels), reinterpret_cast<const jshort*>(pcm.data()));
         return result;
@@ -342,7 +397,7 @@ extern "C" JNIEXPORT jshortArray JNICALL Java_com_auramp_preview_GameplayNative_
     try {
         if (frames <= 0 || frames > 4096) return nullptr;
         std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames));
-        const auto got = session(handle).read_mixed_frames(pcm.data(), frames);
+        const auto got = session(handle)->read_mixed_frames(pcm.data(), frames);
         auto result = env->NewShortArray(static_cast<jsize>(got));
         if (result) env->SetShortArrayRegion(result, 0, static_cast<jsize>(got), reinterpret_cast<const jshort*>(pcm.data()));
         return result;
