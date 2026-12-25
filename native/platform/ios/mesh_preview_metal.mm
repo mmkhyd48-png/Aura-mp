@@ -159,6 +159,7 @@ static void previewError(NSError** error, NSString* message) {
          "fragment float4 preview_fragment(Output input [[stage_in]], texture2d<float> atlas [[texture(0)]], constant float4& fog [[buffer(0)]]) {\n"
          "  constexpr sampler s(coord::normalized, address::repeat, filter::linear);\n"
          "  float4 base = atlas.sample(s, input.uv) * float4(float3(input.light), 1.0);\n"
+         "  if (base.a < 0.05) discard_fragment();\n"
          "  float amount = clamp(1.0 - exp(-input.viewDistance * fog.w), 0.0, 0.85);\n"
          "  return mix(base, float4(fog.xyz, 1.0), amount);\n"
          "}\n"

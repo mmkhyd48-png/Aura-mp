@@ -73,7 +73,12 @@ namespace {
 // preview frame, without racing the mutable gameplay session.
 struct Session {
     template<class... Args>
-    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) {}
+    explicit Session(Args&&... args) : game(std::forward<Args>(args)...) { refresh_hud(); }
+    void refresh_hud() {
+        health.store(game.local_health()); armour.store(game.local_armour());
+        money.store(game.local_money()); driving.store(game.driving());
+        status.store(game.samp_status());
+    }
     ~Session() {
         stopping.store(true);
         if (worker.joinable()) worker.join();
@@ -93,6 +98,7 @@ struct Session {
                             game.disconnect_samp();
                         } catch (...) {}
                     }
+                    refresh_hud();
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
             }
@@ -100,19 +106,26 @@ struct Session {
     }
     aura::GameplaySession game;
     std::mutex mutex;
-    std::atomic<bool> stopping{false};
+    std::atomic<bool> stopping{false},driving{false};
+    std::atomic<int> health{100},armour{0};
+    std::atomic<std::uint32_t> money{0};
+    std::atomic<const char*> status{"Disconnected"};
     std::thread worker;
 };
 struct LockedSession {
     Session& owner;
     std::unique_lock<std::mutex> lock;
     explicit LockedSession(Session& s) : owner(s), lock(s.mutex) {}
+    LockedSession(Session& s,std::try_to_lock_t) : owner(s), lock(s.mutex,std::try_to_lock) {}
+    explicit operator bool() const noexcept { return lock.owns_lock(); }
     aura::GameplaySession* operator->() { return &owner.game; }
 };
-LockedSession session(jlong handle) {
+Session& raw_session(jlong handle) {
     if (!handle) throw std::runtime_error("Missing gameplay session");
-    return LockedSession(*reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle)));
+    return *reinterpret_cast<Session*>(static_cast<std::intptr_t>(handle));
 }
+LockedSession session(jlong handle) { return LockedSession(raw_session(handle)); }
+LockedSession try_session(jlong handle) { return LockedSession(raw_session(handle),std::try_to_lock); }
 void gameplay_error(JNIEnv* env,const std::exception& error) {
     if(env->ExceptionCheck())return;
     auto cls=env->FindClass("java/lang/IllegalStateException");
@@ -158,8 +171,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_create
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_controls(
     JNIEnv* env,jclass,jlong handle,jdouble strafe,jdouble forward,jdouble yaw,jboolean jump,jboolean sprint,jboolean crouch) {
     try {
-        auto locked=session(handle);
-        auto& input=locked->input();
+        // MobileInput owns its own short mutex and remains valid for the
+        // leased Session lifetime. It does not require the simulation lock.
+        auto& input=raw_session(handle).game.input();
         input.movement(strafe,forward);input.look(yaw);input.jump(jump==JNI_TRUE);input.stance(sprint==JNI_TRUE,crouch==JNI_TRUE);
     }catch(const std::exception& e){gameplay_error(env,e);}
 }
@@ -170,6 +184,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_draw(
         {
             auto game=session(handle);
             game->tick(elapsed);
+            game.owner.refresh_hud();
             frame=game->frame();
         }
         aura::draw_gl_preview(frame,width,height,true);
@@ -192,15 +207,15 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetContext(JNIEnv*,jclass) { aura::reset_gl_gameplay_context(); }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_enterExit(JNIEnv* env,jclass,jlong handle) {
-    try {session(handle)->input().enter_exit();}catch(const std::exception& e){gameplay_error(env,e);}
+    try {raw_session(handle).game.input().enter_exit();}catch(const std::exception& e){gameplay_error(env,e);}
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_isDriving(JNIEnv* env,jclass,jlong handle) {
-    try{return session(handle)->driving()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
+    try{return raw_session(handle).driving.load()?JNI_TRUE:JNI_FALSE;}catch(const std::exception& e){gameplay_error(env,e);return JNI_FALSE;}
 }
-extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return session(handle)->local_health(); } catch (...) { return 0; } }
-extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return session(handle)->local_armour(); } catch (...) { return 0; } }
-extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return session(handle)->local_money(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localHealth(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).health.load(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_localArmour(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).armour.load(); } catch (...) { return 0; } }
+extern "C" JNIEXPORT jlong JNICALL Java_com_auramp_preview_GameplayNative_localMoney(JNIEnv*,jclass,jlong handle) { try { return raw_session(handle).money.load(); } catch (...) { return 0; } }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_drivingLayout(JNIEnv* env,jclass) {
     const auto layout=aura::default_controls(aura::ControlContext::driving);
     jfloat values[12]={};
@@ -215,13 +230,13 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_auramp_preview_GameplayNative_
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_configureInput(JNIEnv* env,jclass,jlong handle,jdouble deadzone,jdouble sensitivity) {
-    try {session(handle)->input().configure(deadzone,sensitivity);}catch(const std::exception& e){gameplay_error(env,e);}
+    try {raw_session(handle).game.input().configure(deadzone,sensitivity);}catch(const std::exception& e){gameplay_error(env,e);}
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_resetControls(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        session(handle)->input().reset();
+        raw_session(handle).game.input().reset();
     } catch (const std::exception& error) {
         gameplay_error(env, error);
     }
@@ -271,6 +286,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_con
         auto locked=session(handle);
         if (!locked->start_samp({asset_path(env, host), static_cast<std::uint16_t>(port)},
             asset_path(env, nickname), static_cast<std::uint32_t>(challenge))) return JNI_FALSE;
+        locked.owner.refresh_hud();
         locked.owner.start_network_worker();
         return JNI_TRUE;
     } catch (const std::exception& e) { gameplay_error(env, e); return JNI_FALSE; }
@@ -278,7 +294,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_con
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_GameplayNative_nativeSampStatus(
     JNIEnv* env, jclass, jlong handle) {
-    try { return env->NewStringUTF(session(handle)->samp_status()); }
+    try { return env->NewStringUTF(raw_session(handle).status.load()); }
     catch (const std::exception& e) { gameplay_error(env, e); return nullptr; }
 }
 
@@ -298,7 +314,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nat
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampChat(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        const auto text = session(handle)->take_samp_chat();
+        auto locked=try_session(handle);if(!locked)return nullptr;
+        const auto text=locked->take_samp_chat();locked.lock.unlock();
         if (text.empty()) return nullptr;
         auto result = env->NewByteArray(static_cast<jsize>(text.size()));
         if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(text.size()),
@@ -310,7 +327,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampDialog(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        const auto dialog = session(handle)->take_samp_dialog();
+        auto locked=try_session(handle);if(!locked)return nullptr;
+        const auto dialog=locked->take_samp_dialog();locked.lock.unlock();
         if (!dialog) return nullptr;
         std::string wire;
         wire.append(reinterpret_cast<const char*>(&dialog->id), sizeof(dialog->id));
@@ -330,7 +348,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_n
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_auramp_preview_GameplayNative_nativeTakeSampTextDraw(
     JNIEnv* env, jclass, jlong handle) {
     try {
-        const auto td = session(handle)->take_samp_textdraw(); if (!td) return nullptr;
+        auto locked=try_session(handle);if(!locked)return nullptr;
+        const auto td=locked->take_samp_textdraw();locked.lock.unlock();if(!td)return nullptr;
         std::string wire;
         auto put16 = [&](std::uint16_t v) { wire.push_back(static_cast<char>(v)); wire.push_back(static_cast<char>(v >> 8)); };
         auto putf = [&](float v) { std::uint32_t bits; std::memcpy(&bits, &v, 4); for (unsigned i=0;i<4;++i) wire.push_back(static_cast<char>(bits >> (8*i))); };
@@ -360,7 +379,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_auramp_preview_GameplayNative_nat
 
 extern "C" JNIEXPORT void JNICALL Java_com_auramp_preview_GameplayNative_disconnectSamp(
     JNIEnv* env, jclass, jlong handle) {
-    try { session(handle)->disconnect_samp(); } catch (const std::exception& e) { gameplay_error(env, e); }
+    try { auto locked=session(handle);locked->disconnect_samp();locked.owner.refresh_hud(); } catch (const std::exception& e) { gameplay_error(env, e); }
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_auramp_preview_GameplayNative_installResourceResults(
     JNIEnv* env, jclass, jlong handle, jstring cacheDirectory) {
@@ -397,7 +416,11 @@ extern "C" JNIEXPORT jshortArray JNICALL Java_com_auramp_preview_GameplayNative_
     try {
         if (frames <= 0 || frames > 4096) return nullptr;
         std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames));
-        const auto got = session(handle)->read_mixed_frames(pcm.data(), frames);
+        // A render preparation may hold the session mutex. Supply silence
+        // instead of stalling the playback thread behind a heavy frame.
+        auto locked=try_session(handle);
+        const auto got=locked?locked->read_mixed_frames(pcm.data(),frames):static_cast<std::size_t>(frames);
+        if(locked)locked.lock.unlock();
         auto result = env->NewShortArray(static_cast<jsize>(got));
         if (result) env->SetShortArrayRegion(result, 0, static_cast<jsize>(got), reinterpret_cast<const jshort*>(pcm.data()));
         return result;

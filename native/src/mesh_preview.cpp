@@ -126,6 +126,7 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
                      [](float value) { return std::isfinite(value) && value >= 0 && value <= 1; }))
         throw std::runtime_error("Invalid preview lighting");
     const auto basis = camera ? camera_basis(*camera) : CameraBasis{};
+    const auto light_direction=unit({lighting.light_direction[0],lighting.light_direction[1],lighting.light_direction[2]});
     const auto fold = [](std::string name) {
         for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
         return name;
@@ -201,7 +202,7 @@ PreviewScene make_preview_scene(const rw::Scene& scene, std::vector<rw::Texture>
             const std::array<double, 3> normal{
                 a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
             const auto length = std::hypot(normal[0], normal[1], normal[2]);
-            const auto facing = camera ? dot(normal, basis.forward) : normal[z];
+            const auto facing = camera ? dot(normal, light_direction) : normal[z];
             const auto light = std::clamp(static_cast<float>(length > 0 ?
                 lighting.ambient + lighting.directional*std::abs(facing)/length : lighting.ambient), 0.0f, 1.0f);
             for (unsigned v = 0; v < 3; ++v) {

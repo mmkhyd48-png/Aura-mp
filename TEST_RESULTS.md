@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-25 native Android HUD responsiveness and lighting
+
+- Render thread keeps mutable session work under its native lock; UI-side status and HUD reads now use atomic snapshots, touch input uses the existing MobileInput mutex directly, queued chat/dialog/textdraw polling returns without taking a busy simulation lock, and a busy audio read supplies silence instead of blocking. Native JNI source compiled with NDK r28c for both Android ARM64 and x86_64. Runtime acceptance pending on these latest builds.
+- Original Timecyc light intensity is applied against a camera-independent approximate sun direction; Android GLES and iOS Metal shader sources discard fully transparent texels. Mesa GLES actual private world rendered 98,855 triangles and 608 water triangles with visible improved light on roads and foliage; coverage remains incomplete. iOS source not compiled.
+- 20/20 native CTests passed; the renderer verifies that world light does not change with camera direction.
+
 ## 2026-12-25 measured original visual bounds
 
 - All 9,727 converted exterior model geometry files produced finite local bounding spheres using their actual atomic frame transforms. Private root-level visual_bounds.dat is accepted by discovery; model geometry bounds are preferred over collision-centred approximations.

@@ -121,6 +121,7 @@ uniform float fogDensity;
 out vec4 color;
 void main() {
     vec4 base = texture(atlas, uv) * vec4(vec3(light), 1.0);
+    if (base.a < 0.05) discard;
     float fog = clamp(1.0 - exp(-viewDistance * fogDensity), 0.0, 0.85);
     color = mix(base, vec4(fogColor, 1.0), fog);
 }

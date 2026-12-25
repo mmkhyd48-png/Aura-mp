@@ -513,6 +513,11 @@ int main() {
     const auto& far = prepared.batches[0].vertices;
     check(near.size() == 3 * aura::preview_vertex_floats && near[3] < far[3]);
     check(near[2] / near[3] < far[2] / far[3] && near[6] > 0.99f);
+    const aura::PreviewCamera light_cam_a{{0,-5,2},{0,0,0}};
+    const aura::PreviewCamera light_cam_b{{5,0,2},{0,0,0}};
+    auto lit_a=aura::make_preview_scene(materialScene,dictionary,&light_cam_a);
+    auto lit_b=aura::make_preview_scene(materialScene,dictionary,&light_cam_b);
+    check(lit_a.batches.at(0).vertices.at(6)==lit_b.batches.at(0).vertices.at(6));
     const auto fitted = aura::fit_preview_batch(prepared.batches[1], 2);
     check(fitted[0] == near[0] / 2 && fitted[3] == near[3]);
 

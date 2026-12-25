@@ -32,6 +32,11 @@ void EnvironmentData::set_time(float hour, int weather) {
     lighting_.fog_density = std::clamp(0.0015f + 0.00035f * float(std::abs(weather_ % 8)),
                                        0.001f, 0.006f);
     lighting_.water_phase = std::fmod(hour_ * 0.35f, 6.2831853f);
+    // Timecyc supplies the original ambient/directional intensities. The
+    // simple day arc is a camera-independent approximation until the native
+    // sun/shadow system is available.
+    const float sun=(hour_-6.0f)*6.2831853f/24.0f;
+    lighting_.light_direction={std::cos(sun),0.23f,std::max(0.12f,std::sin(sun))};
 }
 
 float EnvironmentData::water_height(float x, float y) const {

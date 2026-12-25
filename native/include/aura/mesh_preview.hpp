@@ -18,6 +18,8 @@ struct PreviewLighting {
     float water_phase = 0;
     std::array<float,3> fog_color{0.62f,0.72f,0.88f};
     float fog_density = 0.0025f;
+    // Direction from a surface toward the approximate world sun.
+    std::array<float,3> light_direction{0.35f,0.4f,0.85f};
 };
 struct PreviewScene {
     std::vector<rw::Texture> textures;
