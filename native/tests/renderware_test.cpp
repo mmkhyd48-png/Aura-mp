@@ -137,7 +137,9 @@ static Buffer framed_dff(std::uint32_t parent = 1, std::uint32_t frame = 0,
     auto frame_list = chunk(1, frames);
     Buffer plugin;
     put(plugin, 0x100); put(plugin, 5); put(plugin, 0);
-    append(frame_list, chunk(3, chunk(0x11e, plugin)));
+    auto named_plugin=chunk(0x11e,plugin);
+    append(named_plugin,chunk(39056126u,{'w','h','e','e','l','_','l','f','_','d','u','m','m','y'}));
+    append(frame_list, chunk(3,named_plugin));
     append(frame_list, chunk(3, {}));
     append(clump, chunk(0x0e, frame_list));
     const auto original = dff();
@@ -233,6 +235,22 @@ static void world_fixture() {
     check(!ground.trace(14.75,20.25,40,25));
     check(ground.index_rebuilds()==rebuilds);
     check(!ground.trace(10.25,20.25,29,25));
+    // A road-level server spawn must put suspension probes above the current
+    // road rather than selecting a lower overlapping collision surface.
+    auto lower_layer=placements[0];lower_layer.world[3][2]=27;
+    aura::GroundCollision layered;
+    check(layered.append(view(collision),placements[0]));
+    check(layered.append(view(collision),lower_layer));
+    HandlingData handling;handling.name="TEST";handling.mass=1500;handling.turnMass=3000;
+    handling.numGears=5;handling.maxVelocity=120;handling.engineAccel=10;handling.dragMult=2;
+    handling.engineInertia=5;handling.tractionMult=.8f;handling.tractionLoss=.9f;
+    handling.suspForce=1;handling.suspUpper=.2f;handling.suspLower=-.15f;handling.suspBias=.5f;
+    handling.steeringLock=30;handling.damageMult=1;
+    aura::VehicleState groundlevel;groundlevel.position={10.25,20.25,30};
+    groundlevel.handling.use_open_sa(handling);
+    aura::step_vehicle(groundlevel,layered,{},0);
+    check(groundlevel.position[2]>30.5&&groundlevel.position[2]<31.5);
+
     // Collision records are indexed once; rebuilding the static window must
     // preserve server-created dynamic geometry and drop distant static faces.
     aura::CollisionLibrary library;
@@ -480,6 +498,7 @@ int main() {
     rejects([&] { read_dff(view(truncated)); });
 
     const auto scene = read_dff_scene(view(framed_dff()));
+    check(scene.frames[0].name=="wheel_lf_dummy");
     check(scene.frames.size() == 2 && scene.meshes.size() == 1 && scene.atomics.size() == 2);
     check(scene.atomics[0].mesh == scene.atomics[1].mesh && scene.atomics[0].flags == 5);
     const auto origin = std::array<double, 3>{0, 0, 0};

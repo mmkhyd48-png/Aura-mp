@@ -3,6 +3,7 @@
 #include <fstream>
 #include <cctype>
 #include <filesystem>
+#include <set>
 #include "aura/skin_decode.hpp"
 #include "aura/environment.hpp"
 #include "aura/asset_discovery.hpp"
@@ -238,6 +239,7 @@ public:
         auto textures=rw::read_txd({dictionary.data(),dictionary.size()});
         auto state = world_->nearby_vehicle_spawn();
         apply_vehicle_handling(state, std::filesystem::path(dff).stem().string());
+        apply_original_wheels(state,scene,nullptr);
         auto mesh = merge_vehicle(scene, textures);
         world_->spawn_vehicle(id, state, std::move(mesh), std::move(textures));
     }
@@ -272,6 +274,7 @@ public:
                     const WorldObject object{model, 0, -1, def->model, def->txd, 0,
                         {{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
                     auto asset = read_world_asset(*streams_[i], *indexes_[i], object);
+                    apply_original_wheels(state,asset.scene,def);
                     auto mesh = merge_vehicle(asset.scene, asset.textures);
                     apply_carcols(mesh, state.colour1, state.colour2);
                     if (replace) world_->replace_network_vehicle(id, state, std::move(mesh), std::move(asset.textures));
@@ -332,10 +335,48 @@ private:
         if (found != handling_cfg_.cars.end()) state.handling.use_open_sa(found->second);
     }
 
+    static void apply_original_wheels(VehicleState& state,const rw::Scene& scene,const sa::VehicleDef* def) {
+        if(!state.handling.open_sa)return;
+        // The reused dynamics are for four-wheel cars, not a bike/boat/aircraft solver.
+        if(def&&def->type!="car"&&def->type!="mtruck"&&def->type!="quad") {state.handling.open_sa.reset();return;}
+        const std::array<std::string,4> names{"wheel_lf_dummy","wheel_lb_dummy","wheel_rf_dummy","wheel_rb_dummy"};
+        std::array<vp::V3,4> wheels{};
+        std::array<bool,4> found{};
+        for(const auto& frame:scene.frames)for(std::size_t i=0;i<4;++i)if(frame.name==names[i]) {
+            if(found[i])return; // ambiguous original dummy; retain existing fallback
+            const auto& p=frame.world[3];
+            if(!std::all_of(p.begin(),p.end(),[](double x){return std::isfinite(x)&&std::abs(x)<20;}))return;
+            wheels[i]={static_cast<float>(p[0]),static_cast<float>(p[1]),static_cast<float>(p[2])};found[i]=true;
+        }
+        if(!std::all_of(found.begin(),found.end(),[](bool x){return x;}))return;
+        state.handling.open_sa_wheels=wheels;
+        if(def&&std::isfinite(def->wheelScaleFront)&&std::isfinite(def->wheelScaleRear)&&
+           def->wheelScaleFront>=0.1f&&def->wheelScaleFront<=4&&def->wheelScaleRear>=0.1f&&def->wheelScaleRear<=4)
+            state.handling.open_sa_wheel_size=(def->wheelScaleFront+def->wheelScaleRear)*0.5f;
+    }
+
     static rw::Mesh merge_vehicle(const rw::Scene& scene, const std::vector<rw::Texture>& textures) {
         rw::Mesh merged;
         merged.has_uv=true;merged.has_normals=true;
+        std::set<std::string> frame_names;
+        for(const auto& atomic:scene.atomics) {
+            auto f=static_cast<std::int32_t>(atomic.frame);
+            for(std::size_t depth=0;f>=0&&std::size_t(f)<scene.frames.size()&&depth<scene.frames.size();++depth) {
+                const auto& frame=scene.frames[f];
+                if(!frame.name.empty())frame_names.insert(frame.name);
+                f=frame.parent;
+            }
+        }
         for(const auto& atomic:scene.atomics){
+            bool damaged=false;
+            auto f=static_cast<std::int32_t>(atomic.frame);
+            for(std::size_t depth=0;f>=0&&std::size_t(f)<scene.frames.size()&&depth<scene.frames.size();++depth) {
+                const auto& frame=scene.frames[f];
+                const auto& n=frame.name;
+                if(n.size()>4&&n.compare(n.size()-4,4,"_dam")==0&&frame_names.count(n.substr(0,n.size()-4)+"_ok")){damaged=true;break;}
+                f=frame.parent;
+            }
+            if(damaged)continue;
             const auto& mesh=scene.meshes.at(atomic.mesh);
             const auto& transform=scene.frames.at(atomic.frame).world;
             if(merged.vertices.size()+mesh.vertices.size()>65536||

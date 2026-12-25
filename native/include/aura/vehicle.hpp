@@ -81,6 +81,16 @@ inline void step_vehicle(VehicleState& state,const GroundCollision& ground,
     state.handling.validate();
     if (state.handling.open_sa) {
         if (!state.open_sa_physics) {
+            // A server may supply a spawn at the road surface rather than
+            // at the model origin. Avoid initializing suspension probes below
+            // that road, where they could contact a lower roadway instead.
+            if(const auto floor=ground.trace(state.position[0],state.position[1],state.position[2]+0.25,state.position[2]-0.3);
+               floor&&floor->normal[2]>=0.65&&state.position[2]<=floor->height+0.15) {
+                float lowest=state.handling.open_sa_wheels[0].z;
+                for(const auto& wheel:state.handling.open_sa_wheels)lowest=std::min(lowest,wheel.z);
+                const auto offset=std::clamp(double(state.handling.open_sa_wheel_size)*0.5-double(lowest),0.1,3.0);
+                state.position[2]=floor->height+offset;
+            }
             state.open_sa_physics.emplace();
             state.open_sa_physics->init(*state.handling.open_sa, state.handling.open_sa_wheels.data(),
                                         state.handling.open_sa_wheel_size);

@@ -68,6 +68,7 @@ struct Frame {
     Transform world;
     std::int32_t parent;
     std::int32_t bone = -1;
+    std::string name; // Optional original RenderWare frame-name plugin.
 };
 
 struct Atomic {

@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-25 original wheel dummies and vehicle road-height fix
+
+- Native DFF decoder preserves original frame names. Vehicle streaming uses actual original four-wheel dummy world transforms and supplied vehicles.ide wheel scales where available; intact atomics are selected when exact matching damage variants exist (original damaged geometry remains imported).
+- Fixed ground-level server vehicle initialization so suspension anchors start above the actual nearby road instead of probing a lower overlapping surface. Repeated the same real local open.mp Infernus/Landstalker server fixture: streamed both original models, drove, actual server motion logged at Z=20.05 over the original road at Z=19.5457 (previous incorrect Z=16.02). Native not Android driving.
+- 209/209 original vehicle models still decode; five stock vehicle streaming models passed, including original wheel data for 400 and 411. 20/20 CTests passed including frame name parsing and overlapping road-height initialization.
+
 ## 2026-12-25 actual standard vehicle stream and driving
 
 - Official open.mp local server port27781 streamed original models 411 and 400; native world opened the original imported vehicle archive and rendered 54,300 scene triangles. Server seated the player and native game stayed Playing while throttle input ticked; actual server vehicle position changed. However observed server height dropped from 19.5457 to 16.02, so bridge/ground vehicle collision is not yet faithful. Native test only, mobile driving unverified.

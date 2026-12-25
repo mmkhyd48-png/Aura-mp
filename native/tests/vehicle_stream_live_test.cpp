@@ -6,6 +6,11 @@ int main(int argc,char**argv){if(argc!=2)return 2;auto g=aura::GameplayFiles::di
   aura::VehicleState v{};v.position={1912.64,-1395.5,19.5457};v.colour1=3;v.colour2=5;
   g->stream_vehicle(1,model,v);auto n=triangles(w.frame());
   std::cout<<model<<" vehicle preview triangles "<<(n>base?n-base:0)<<"\n";if(n>base)++passed;
+  if(model==400||model==411) {
+   const auto& h=w.vehicle(1).handling;
+   const auto& wheel=h.open_sa_wheels[0];
+   if(!h.open_sa||!(wheel.x<-.5f&&wheel.y>1&&wheel.z<-.1f)||std::abs(wheel.x+.85f)<0.01f)return 4;
+  }
   w.remove_network_vehicle(1);
  }
  return passed==5?0:3;

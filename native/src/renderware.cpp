@@ -447,8 +447,18 @@ Scene read_dff_scene(Bytes file) {
         if (extension.type != 3) throw std::runtime_error("Invalid frame extension");
         Chunks plugins(extension.payload);
         Chunk plugin;
-        bool hanim = false;
+        bool hanim = false, frame_name_seen=false;
         while (plugins.next(plugin)) {
+            if(plugin.type==39056126u) {
+                if(plugin.payload.size>128||frame_name_seen)throw std::runtime_error("Invalid frame-name plugin");
+                frame_name_seen=true;
+                if(plugin.payload.size) {
+                    const char* text=reinterpret_cast<const char*>(plugin.payload.data);
+                    std::size_t length=0;while(length<plugin.payload.size&&text[length])++length;
+                    frame.name.assign(text,length);
+                }
+                continue;
+            }
             if (plugin.type != 0x11e) continue;
             if (hanim) throw std::runtime_error("Duplicate HAnim frame plugin");
             hanim = true;
