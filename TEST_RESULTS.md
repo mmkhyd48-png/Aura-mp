@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-25 RSC1 run-length texture decoding
+
+- Identified an escape-marker block-run layout in the unencrypted user-supplied texture archive. Decoder requires valid bounds, exact BC1/BC3 base or full mip-chain size, rejects ambiguous layouts, and follows only explicit affiliate names while rejecting cycles and conflicting duplicates. 3,318 raw and 6,696 run-length records validated; 2,269 affiliate names resolved, giving 12,272 unique texture names. 146 unsupported record layouts remained. Visually inspected representative decoded material images; no asset content added to Git.
+- Synthetic bounds, malformed-run, alias, cycle and truncation tests passed. Expanded private Los Santos import: 1,939 distinct model files, 1,965 model IDs, 6,453 original placements, and 915 retained LOD links. Native preview passed every one of the 1,965 model IDs. A nearby 64-object window produced 23,272 triangles with original textures, and 57 collision placements in the 250m test neighborhood supported 4.98m of grounded walking. This is not a complete map or Android test of the expanded scene.
+
 ## 2026-12-25 conservative original-map import
 
 - A model ID being present in the original backup is not sufficient to prove a name match. Cross-checking readable collision headers against backup model definitions produced 23,958 matching embedded placements and 735 conflicting placements. The test importer prefers the unique model name from the same IMG collision header for streaming IPLs; it excludes unverified streaming model IDs and conflicting named text placements. It retains original positions, rotations, available draw distances and remaps LOD references when both objects were imported.

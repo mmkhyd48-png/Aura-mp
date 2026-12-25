@@ -1,7 +1,7 @@
 """Offline, partial Los Santos test import from user-supplied mobile game data.
 
 Requires a separately installed DragonFF checkout (GPLv3); no game data or
-DragonFF code is bundled. Supports only raw BC1/BC3 records and single-frame
+DragonFF code is bundled. Supports raw and run-length encoded BC1/BC3 records and single-frame
 single-mesh DFF conversions. Never upload the generated asset files.
 """
 from pathlib import Path
@@ -38,22 +38,9 @@ for p in sorted(backup.rglob('*')):
    if math.isfinite(distance) and distance>0:defs[mid].add((model,dictionary,distance))
   except (ValueError,IndexError):continue
 defs={k:next(iter(v)) for k,v in defs.items() if len(v)==1}
-tex={};raw_count=0
-with t.open('rb') as f:
- h=struct.unpack('<16I',f.read(64));assert h[0]==826495826 and h[3]==t.stat().st_size
- f.seek(h[6]);meta=f.read(h[7]).decode().splitlines();f.seek(h[9]);offs=struct.unpack('<'+str(h[10]//4)+'I',f.read(h[10]))
- for i,line in enumerate(meta[1:]):
-  m=re.match(r'"([^"]+)" width=(\d+) height=(\d+)',line)
-  if not m or offs[i+1]==0xffffffff:continue
-  p=h[12]+offs[i+1]
-  if not h[12]<=p<=h[12]+h[13]-16:continue
-  f.seek(p);key,w,h2,l,flag=struct.unpack('<IHHII',f.read(16));h2&=0x7fff
-  if not (w and h2 and w<=4096 and h2<=4096) or p+12+l>h[12]+h[13]:continue
-  if (w,h2)!=(int(m[2]),int(m[3])):continue
-  calc=lambda bs:sum(max(1,(max(1,w>>k)+3)//4)*max(1,(max(1,h2>>k)+3)//4)*bs for k in range(max(w,h2).bit_length()))
-  if flag==0 and l-4 in [calc(8),calc(16)]:
-   tex[m[1].lower()]=(w,h2,l,p+16,8 if l-4==calc(8) else 16);raw_count+=1
-print('raw texture records',raw_count,'names',len(tex),'original static ID definitions',len(defs))
+from mobile_texture_records import load_texture_index, read_base_pixels
+tex, texture_stats=load_texture_index(t)
+print("texture index",dict(texture_stats),"original static ID definitions",len(defs))
 rows=[]
 for p in sorted((backup/'maps'/'LA').glob('*')):
  if p.suffix.lower()!='.ipl':continue
@@ -139,7 +126,7 @@ with q.open('rb') as f:
   ns=set();walk(d,ns)
   if ns and ns<=tex.keys():candidates[mid]=(model,ns)
  matches=[(n,i,r,candidates[r[7]]) for n,i,r in rows if r[7] in candidates]
- print('raw texture matches',len(candidates),'placements',len(matches))
+ print('texture-compatible matches',len(candidates),'placements',len(matches))
 
 sys.path.insert(0,str(args.dragonff_dir.resolve()))
 from gtaLib.dff import dff, Atomic
@@ -170,9 +157,9 @@ with q.open('rb') as f,t.open('rb') as textures:
     files[model+'.dff']=obj.write_memory(0x36003)
     records=[]
     for name in sorted(ns):
-     w,hi,l,pos,block=tex[name];base=((w+3)//4)*((hi+3)//4)*block
-     textures.seek(pos);pixels=textures.read(base)
-     fmt=0x31545844 if block==8 else 0x35545844
+     record=tex[name];w,hi=record.width,record.height
+     pixels=read_base_pixels(textures,record)
+     fmt=0x31545844 if record.block_bytes==8 else 0x35545844
      rec=struct.pack('<II32s32sIIHHBBBBI',9,0,name.encode(),b'',0,fmt,w,hi,16,1,4,8,len(pixels))+pixels
      records.append(chunk(0x15,chunk(1,rec)+chunk(3,b'')))
     files[model+'.txd']=chunk(0x16,chunk(1,struct.pack('<HH',len(records),0))+b''.join(records)+chunk(3,b''))
@@ -208,6 +195,6 @@ for name,d in files.items():
  payload.extend(d+b'\0'*(size*sector-len(d)));offset+=size
 directory.extend(b'\0'*((-len(directory))%sector))
 (out/'section.img').write_bytes(directory+payload)
-summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True}
+summary={'models':len(files)//2,'placements':len(actual),'failures':failures,'source':'local user-supplied files','partial':True,'texture_stats':dict(texture_stats)}
 (out/'import_report.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Converted',summary['models'],'unique models,',summary['placements'],'placements; failures:',len(failures))

@@ -55,4 +55,4 @@ python3 tool/import_mobile_world_sample.py \
   --output /path/to/new-empty-folder
 ```
 
-DragonFF is a separate GPLv3 dependency used only for offline conversion; it is not included or linked into Aura. The tool accepts only validated raw texture blocks and compatible static model samples, checks binary placement IDs against collision headers, and reports omissions. Do not distribute generated IMG, COL, IPL, IDE or texture content unless you have permission. This is a test import, not a complete world or release asset package.
+DragonFF is a separate GPLv3 dependency used only for offline conversion; it is not included or linked into Aura. The tool accepts validated raw or run-length encoded BC1/BC3 blocks, explicit texture affiliates, and compatible static model samples, checks binary placement IDs against collision headers, and reports omissions. Do not distribute generated IMG, COL, IPL, IDE or texture content unless you have permission. This is a test import, not a complete world or release asset package.
