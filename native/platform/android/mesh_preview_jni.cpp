@@ -67,8 +67,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_auramp_preview_MeshPreviewView_dra
 }
 
 namespace {
-// The Java monitor still serializes UI calls and protects the native
-// lifetime. This separate native lock permits the SA-MP service worker to
+// Java retains the native lifetime for each call without serializing GL and UI.
+// This native lock protects mutable state and permits the SA-MP worker to
 // process admission and reliable packets while the GL thread draws a copied
 // preview frame, without racing the mutable gameplay session.
 struct Session {

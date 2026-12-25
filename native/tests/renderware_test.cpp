@@ -406,6 +406,11 @@ static void animation_fixture() {
         check(mid.vertices[0].position==actor.sample_action(Action::driver,0.5).vertices[0].position);
         check(actor.vehicle_pose(true,entering,entering?0:0.25,idle).vertices[0].position==idle.vertices[0].position);
     }
+    aura::AnimatedCharacter grounded(model,rig.frames,skin,clip);
+    grounded.ground_on_foot_root(5);
+    check(grounded.sample(0).vertices[0].position==grounded.sample(0.5).vertices[0].position);
+    check(grounded.sample(0).vertices[0].position[2]==0);
+    rejects([&] { grounded.ground_on_foot_root(99); });
     auto scaled=skin.inverse_bind[0];
     scaled[0][0]=2; scaled[1][1]=1; scaled[2][2]=1;
     skin.inverse_bind[0]=scaled;

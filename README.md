@@ -70,4 +70,11 @@ For a private test of one original vehicle or static pedestrian, use
 the separate DragonFF checkout, `--shared-textures-bin` for a local shared
 texture archive, `--model` and a new `--output` directory. It requires the
 complete original atomic table and all referenced material textures.
-`--static-bind-pose` is an explicit non-animated pedestrian test option. It uses the original skin binding and named skeleton joints to bake an upright, grounded static mesh; this does not implement character animation.
+`--static-bind-pose` is an explicit non-animated pedestrian test option. It uses the original skin binding and named skeleton joints to bake an upright, grounded static mesh; this static option does not implement character animation. Alternatively, use
+`--preserve-skin` to export original skin weights and hierarchy, then
+`tool/extract_mobile_animation.py` with the private IMG, an existing ANP3
+bank and explicit idle, walk, sprint clip names to write the original animation
+bank plus a `.locomotion` sidecar. The runtime grounds the original idle pose
+and anchors horizontal root movement to the gameplay controller. The actual
+tested bank is an alternate muscle locomotion set, not the missing base ped
+bank. Do not distribute original conversions.

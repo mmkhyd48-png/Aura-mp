@@ -23,8 +23,20 @@ public:
     rw::Mesh sample(double seconds, bool loop=true) const {
         if(!std::isfinite(seconds) || seconds<0)
             throw std::runtime_error("Invalid animation time");
-        const auto posed=pose_frames(bind_,clip_.sample(seconds,loop));
-        return deform_skin(mesh_,skin_,skin_palette(skin_,posed));
+        return grounded_mesh(clip_.sample(seconds,loop));
+    }
+    // Opt-in for original clips with root translation driven separately by
+    // gameplay physics. Retain vertical movement and ground at idle rest.
+    void ground_on_foot_root(int bone) {
+        const auto idle=clip_.sample(0,true);
+        const auto it=std::find_if(idle.begin(),idle.end(),[bone](const BonePose& p){return p.bone==bone&&p.has_translation;});
+        if (it==idle.end() || std::none_of(bind_.begin(),bind_.end(),[bone](const rw::Frame& f){return f.bone==bone;}))
+            throw std::runtime_error("Missing animation root translation");
+        root_bone_=bone; root_anchor_=it->translation; ground_offset_=0;
+        auto standing=grounded_mesh(idle);
+        if(standing.vertices.empty())throw std::runtime_error("Missing character vertices");
+        ground_offset_=-double(standing.vertices.front().position[2]);
+        for(const auto& v:standing.vertices) ground_offset_=std::max(ground_offset_, -double(v.position[2]));
     }
     void set_clip(Locomotion state,AnimationClip clip) {
         const auto posed=pose_frames(bind_,clip.sample(0,true));
@@ -72,8 +84,7 @@ public:
         if(!std::isfinite(seconds)||seconds<0)throw std::runtime_error("Invalid animation time");
         const auto found=clips_.find(state);
         if(found==clips_.end())return sample(seconds,state!=Locomotion::airborne);
-        const auto posed=pose_frames(bind_,found->second.sample(seconds,state!=Locomotion::airborne));
-        return deform_skin(mesh_,skin_,skin_palette(skin_,posed));
+        return grounded_mesh(found->second.sample(seconds,state!=Locomotion::airborne));
     }
     // Blend IFP poses before skinning, avoiding vertex-space popping at
     // locomotion boundaries. Missing bones retain the destination pose.
@@ -93,7 +104,7 @@ public:
             if (dst.has_translation && it->has_translation)
                 for (unsigned k=0;k<3;++k) dst.translation[k]=(1-alpha)*it->translation[k]+alpha*dst.translation[k];
         }
-        return deform_skin(mesh_,skin_,skin_palette(skin_,pose_frames(bind_,mixed)));
+        return grounded_mesh(std::move(mixed));
     }
     // Blend already deformed meshes with identical topology. This is a
     // lightweight CPU crossfade, not quaternion-space skeletal blending.
@@ -115,6 +126,17 @@ public:
     }
     double duration() const {return clip_.duration();}
 private:
+    rw::Mesh grounded_mesh(std::vector<BonePose> pose) const {
+        if(root_bone_>=0)for(auto& p:pose)if(p.bone==root_bone_&&p.has_translation) {
+            p.translation[0]=root_anchor_[0]; p.translation[1]=root_anchor_[1];
+        }
+        auto result=deform_skin(mesh_,skin_,skin_palette(skin_,pose_frames(bind_,pose)));
+        if(root_bone_>=0)for(auto& v:result.vertices)v.position[2]+=static_cast<float>(ground_offset_);
+        return result;
+    }
+    int root_bone_=-1;
+    std::array<double,3> root_anchor_{};
+    double ground_offset_=0;
     std::vector<BonePose> pose_for(Locomotion state, double seconds) const {
         const auto found=clips_.find(state);
         if(found==clips_.end()) return clip_.sample(seconds,state!=Locomotion::airborne);

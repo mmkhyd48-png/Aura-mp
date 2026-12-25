@@ -13,7 +13,9 @@ parser.add_argument("--textures-bin",type=Path,required=True)
 parser.add_argument("--shared-textures-bin",type=Path,action="append",default=[])
 parser.add_argument("--dragonff-dir",type=Path,required=True)
 parser.add_argument("--model",required=True)
-parser.add_argument("--static-bind-pose",action="store_true",help="explicitly omit skin animation for a static pedestrian test")
+pose_mode=parser.add_mutually_exclusive_group()
+pose_mode.add_argument("--static-bind-pose",action="store_true",help="explicitly omit skin animation for a static pedestrian test")
+pose_mode.add_argument("--preserve-skin",action="store_true",help="export original skeleton and normalized skin weights for ANP3 animation")
 parser.add_argument("--output",type=Path,required=True)
 args=parser.parse_args()
 name=args.model.lower()
@@ -46,7 +48,15 @@ if args.static_bind_pose and any("skin" in g.extensions for g in c.geometry_list
     bake_static_pedestrian(c,Vector,Matrix,Frame,Sphere)
 texture_names=set()
 for g in c.geometry_list:
-    if "skin" in g.extensions and not args.static_bind_pose:raise ValueError("skinned model needs explicit static-bind-pose option")
+    if "skin" in g.extensions:
+        if not args.preserve_skin:raise ValueError("skinned model needs explicit pose mode")
+        skin=g.extensions["skin"]
+        weights=[]
+        for row in skin.vertex_bone_weights:
+            if any(not math.isfinite(w) or w<0 for w in row) or sum(row)<=0:
+                raise ValueError("invalid original skin weights")
+            weights.append(tuple(w/sum(row) for w in row))
+        skin.vertex_bone_weights=weights
     g.triangles=g.triangles or list(g.extensions.get("mat_split",[]))
     if not g.vertices or not g.triangles or not all(0<=i<len(g.vertices) for tri in g.triangles for i in (tri.a,tri.b,tri.c)):
         raise ValueError("invalid geometry")
@@ -54,7 +64,7 @@ for g in c.geometry_list:
     texture_names.update(x.name.lower() for material in g.materials for x in material.textures if x.name)
     g.export_flags["exclude_geo_faces"]=False
     g.export_flags["export_normals"]=bool(g.normals)
-    for key in ("mat_split","breakable_model","skin"):g.extensions.pop(key,None)
+    for key in ("mat_split","breakable_model"):g.extensions.pop(key,None)
 sources={}
 for path in [args.textures_bin,*args.shared_textures_bin]:
     index,_=load_texture_index(path)

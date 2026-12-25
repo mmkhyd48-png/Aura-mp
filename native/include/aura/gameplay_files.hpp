@@ -145,19 +145,48 @@ public:
     void load_animated_character(rw::Mesh mesh,std::vector<rw::Frame> frames,
         SkinBinding skin,const std::string& txd,const std::string& ifp,
         const std::map<Locomotion,std::string>& names) {
-        const auto idle=names.find(Locomotion::idle);
-        if(idle==names.end()||idle->second.empty()||names.size()>6)
+        auto selected=names;
+        int rooted_bone=-1;
+        std::ifstream mapping(ifp+".locomotion");
+        if(mapping) {
+            selected.clear();
+            const std::map<std::string,Locomotion> roles{{"idle",Locomotion::idle},{"walk",Locomotion::walk},
+                {"sprint",Locomotion::sprint},{"crouch_idle",Locomotion::crouch_idle},
+                {"crouch_walk",Locomotion::crouch_walk},{"airborne",Locomotion::airborne}};
+            char row[160]; unsigned lines=0;
+            while(lines++<8 && mapping.getline(row,sizeof(row))) {
+                std::string line(row);
+                if(!line.empty()&&line.back()=='\r')line.pop_back();
+                auto eq=line.find('=');
+                if(eq==line.npos)throw std::runtime_error("Invalid locomotion mapping");
+                auto key=line.substr(0,eq),value=line.substr(eq+1);
+                if(key=="root") {
+                    if(rooted_bone>=0||value.empty()||value.size()>5||value.find_first_not_of("0123456789")!=value.npos)
+                        throw std::runtime_error("Invalid animation root bone");
+                    rooted_bone=std::stoi(value);
+                    if(rooted_bone>65535)throw std::runtime_error("Animation root exceeds limit");
+                } else {
+                    auto role=roles.find(key);
+                    if(role==roles.end()||!selected.emplace(role->second,value).second)
+                        throw std::runtime_error("Invalid locomotion role");
+                }
+            }
+            if(!mapping.eof())throw std::runtime_error("Locomotion mapping exceeds limit");
+        }
+        const auto idle=selected.find(Locomotion::idle);
+        if(idle==selected.end()||idle->second.empty()||selected.size()>6)
             throw std::runtime_error("An idle animation and at most six clips are required");
         const auto bytes=read(ifp,32*1024*1024);
         const auto dictionary=read(txd,32*1024*1024);
         AnimatedCharacter character(std::move(mesh),std::move(frames),std::move(skin),
             AnimationClip::from_ifp(bytes,idle->second));
-        for(const auto& entry:names) {
+        for(const auto& entry:selected) {
             if(entry.second.empty()||entry.second.size()>128)
                 throw std::runtime_error("Invalid animation name");
             if(entry.first!=Locomotion::idle)
                 character.set_clip(entry.first,AnimationClip::from_ifp(bytes,entry.second));
         }
+        if(rooted_bone>=0)character.ground_on_foot_root(rooted_bone);
         std::ifstream actions(ifp + ".actions");
         if (actions) character.load_actions(actions, bytes);
         world_->set_animated_character(std::move(character),rw::read_txd({dictionary.data(),dictionary.size()}));
