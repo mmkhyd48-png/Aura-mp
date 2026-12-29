@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "name": "AuraMP-mta-stability-arm64-v8a-release-test.apk",
+      "sha256": "25d1eadef3b240388524172c551fce794237fafea17af7fff0fede46499665ae",
+      "parts": [
+        {
+          "file": "AuraMP-mta-stability-arm64-v8a-release-test.apk.part-000",
+          "sha256": "492dbe0b98f5fe4346a0fdb4c694a73c641954186a7db241decbb38c261f4723",
+          "size": 8000000
+        },
+        {
+          "file": "AuraMP-mta-stability-arm64-v8a-release-test.apk.part-001",
+          "sha256": "19131835922dddeb568bbb433b6c34c947097c76901d20a812bd942dcb70c80a",
+          "size": 8000000
+        },
+        {
+          "file": "AuraMP-mta-stability-arm64-v8a-release-test.apk.part-002",
+          "sha256": "4f948f949ffe18800099b3a4e9f53072594cb5db9e04efb655b93bfa0a07d32d",
+          "size": 5477043
+        }
+      ]
+    },
+    {
+      "name": "JARVIS-Core-Editable.tar.gz",
+      "sha256": "2298542cc91b7646e1c5b90859ab584922b1a5a1d6102feb79eddafe7176a98f",
+      "parts": [
+        {
+          "file": "JARVIS-Core-Editable.tar.gz.part-000",
+          "sha256": "69b4163e573de0e7b710c0f3625e2f1669cc05c5676dd86ae79f1290df8e1e19",
+          "size": 8000000
+        },
+        {
+          "file": "JARVIS-Core-Editable.tar.gz.part-001",
+          "sha256": "5333c4a0ba8b297e09b65e94bbed034c84db2372abfb9d22abf21c9556133fc4",
+          "size": 8000000
+        },
+        {
+          "file": "JARVIS-Core-Editable.tar.gz.part-002",
+          "sha256": "60b5739178ee92e9e547505df0f3d9e023b341ca4f2235ca29087e5ee77ae704",
+          "size": 2012324
+        }
+      ]
+    },
+    {
+      "name": "MMK-Every-Excuse-Comes-True.mp4",
+      "sha256": "b3a16840ff95ff469296057d26135a2369d38ea18366cecbfafecdf6bb8ca11c",
+      "parts": [
+        {
+          "file": "MMK-Every-Excuse-Comes-True.mp4.part-000",
+          "sha256": "5cddc69942a6a7a4c5a41e445178e201ce4918752a23a3f32ec21cc3c9598920",
+          "size": 8000000
+        },
+        {
+          "file": "MMK-Every-Excuse-Comes-True.mp4.part-001",
+          "sha256": "47058c03685df2d2c038ccd5f8579ae02d907b75a876254c71518258b58fd8e7",
+          "size": 8000000
+        },
+        {
+          "file": "MMK-Every-Excuse-Comes-True.mp4.part-002",
+          "sha256": "7b338b1451bc67ebd00633650cf9373037fb6e5c64f75682e9fa10dba98f30e3",
+          "size": 4070633
+        }
+      ]
+    },
+    {
+      "name": "safe-MMK-Excuse-Production-Source-Final.tar.gz",
+      "sha256": "70722a9fa9d9c7a7fbdbefd20d5d3d12cc298d88e48b33a50f1e94be6a877430",
+      "parts": [
+        {
+          "file": "safe-MMK-Excuse-Production-Source-Final.tar.gz.part-000",
+          "sha256": "1869a65da52d44cadfcd388393c43ae515e12fe7434f930d4604f15dc6babc18",
+          "size": 8000000
+        },
+        {
+          "file": "safe-MMK-Excuse-Production-Source-Final.tar.gz.part-001",
+          "sha256": "4e782027e20bf314abadd91c46e0c47202e82c469190497566937335cc72e9b1",
+          "size": 4831077
+        }
+      ]
+    }
+  ]
+}
