@@ -1,0 +1,616 @@
+{
+  "version": 1,
+  "cipher": "AES-256-GCM",
+  "key_derivation": "SHA256 of stripped recovery-key file",
+  "files": [
+    {
+      "name": "AuraMP-PrivateGame-Part1.zip",
+      "size": 305214109,
+      "sha256": "045790643a5f19352fb1c90e36fd95d3921377c0d4e7ca4537f06b266e045a78",
+      "parts": [
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-000",
+          "index": 0,
+          "size": 7999928,
+          "sha": "615054a56c61043c77f37fa24c648832ee53e302",
+          "sha256": "0e7c411109b4e84b61656f192bcff3c03a29fdfc96c1a945029df2767342f2c1"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-001",
+          "index": 1,
+          "size": 7999928,
+          "sha": "19c77e303146dcff5d7f2112f16714d8bdbb5f99",
+          "sha256": "34fee1b86b3b44a0f573193072e5715cdf6cabd06103808f1076c8abc0b4ec66"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-002",
+          "index": 2,
+          "size": 7999928,
+          "sha": "900ce4a2f13f3e60dbf8dde2ac75c3a85cbf5168",
+          "sha256": "ff068fa5b11f4135ed34e2338f05b5f1befc509d795a31354d46be776dd96a98"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-003",
+          "index": 3,
+          "size": 7999928,
+          "sha": "adfa4fb896a5969b757d8bc2c04dd99219f0eacf",
+          "sha256": "08182aed68411939a8d3ca031fc2bb249fd395dd838397b6adabc1ea89127e65"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-004",
+          "index": 4,
+          "size": 7999928,
+          "sha": "c2e6031c4910c32298758c0929c5174ea57ffe0e",
+          "sha256": "d5046062683f03aaf6582c5cc24320709b482404dca65899c15a986769ac2ece"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-005",
+          "index": 5,
+          "size": 7999928,
+          "sha": "a7ad3a501c1ecb9f76f5ee82f4c060407726c39d",
+          "sha256": "7e95d66b8c008152a87af9d153710ea82e7ef1d508bc85bfdc36da13fa9630fd"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-006",
+          "index": 6,
+          "size": 7999928,
+          "sha": "db24b34496b9e0ffda0f4ec5f399d88c227ff8e3",
+          "sha256": "4108c250633e0822f713ca40cc6db4c341b1e41639ba83540bc041948af57990"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-007",
+          "index": 7,
+          "size": 7999928,
+          "sha": "8f9c4b04b91b0546915469d49dc9079537991e52",
+          "sha256": "3cf4248704ce3565021231ce4935f1156a45c0c7a68c978205f75d183fbaba57"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-008",
+          "index": 8,
+          "size": 7999928,
+          "sha": "691ca588dc9d77f927976458086e250f587d1eea",
+          "sha256": "1f3ffcf24fa582195ec1411ae5e3aad0f92a8e4adb5a3df505307c979f4bdd3c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-009",
+          "index": 9,
+          "size": 7999928,
+          "sha": "5ffa5599d533e20510609fa05668dddb2e069909",
+          "sha256": "e8ba2d50948e31700e4b9a4cd73b9ad039edee585d63264f1b386c54881544d2"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-010",
+          "index": 10,
+          "size": 7999928,
+          "sha": "7036032d0382ca8a9256df9576f08d0717b8091a",
+          "sha256": "5d3a7e6d635da5d0b9e8fde9292d8b50690ff286ab6161aca7ffc0a3ec4034e0"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-011",
+          "index": 11,
+          "size": 7999928,
+          "sha": "b8918cec5df8909c66abeda799ca21b4710fdb67",
+          "sha256": "e812365082da8c06453442019a9e00050e241568f0b860c3675c6221d5bc4e6f"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-012",
+          "index": 12,
+          "size": 7999928,
+          "sha": "6018467e21015ece4fd77e485a5cc550913e2ded",
+          "sha256": "5ffcd3cb49e2e8b5d423f11e72e71c449c5cbfa2bdc8704212594132bb398caa"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-013",
+          "index": 13,
+          "size": 7999928,
+          "sha": "9dff750525b35b12edadcebb5310f216d80f9421",
+          "sha256": "f2036f2d3f8bd5de55ecef497eae642335ae50e2c659bc99a16dbd4725cfb626"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-014",
+          "index": 14,
+          "size": 7999928,
+          "sha": "cba2767f272ad4375d54a85a16e8f326f0be75b3",
+          "sha256": "d5471e13b5893a203ac9ab6f7adca15ae44e78dda4c42c50571bd5947fda1108"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-015",
+          "index": 15,
+          "size": 7999928,
+          "sha": "3689fb922989629ae1340c381b1a6351674ec8eb",
+          "sha256": "6931fa07d621119dcbc8a80f6eb15b7dc4ec89cf2833e2ad63f9acda41fad794"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-016",
+          "index": 16,
+          "size": 7999928,
+          "sha": "cdf4aaf0dac7271595bcb2953ee9694d5d407d21",
+          "sha256": "63f151f643ad4fa7be9fe671283ba2fa133adbbda416de3217bdf16a887f7dc8"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-017",
+          "index": 17,
+          "size": 7999928,
+          "sha": "15297c4038cae22401bf9c80d5d4a347cfa19153",
+          "sha256": "3cbc0b8d710f4b1e84f28d85afda3a11d558e9d4f09328daefb2d281207ad10a"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-018",
+          "index": 18,
+          "size": 7999928,
+          "sha": "2d716de89194cf1ce12ad519490813e7c303fab8",
+          "sha256": "087ced9cd1183aa96d05bea49d6924f225b2984e12a91c3bbf0e716dd099b9e8"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-019",
+          "index": 19,
+          "size": 7999928,
+          "sha": "e90ad078a4f584fb26cf24dff29c266ab5b42302",
+          "sha256": "2dd1576922ed3eb1a20f7acec19c38febedc8dfcd69a4a70db31bf7119b3a33d"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-020",
+          "index": 20,
+          "size": 7999928,
+          "sha": "3a3faa5f81b78991155e5278a84295a88bc6d01e",
+          "sha256": "e53fbfec47a444a9f1d0b0fb67eb0216de902d84775b8508861ce30a8853f3fc"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-021",
+          "index": 21,
+          "size": 7999928,
+          "sha": "f6dec9cac118a34d94a0c4992309791d11ddfc5f",
+          "sha256": "a2e06b7af42a2b1e706c7d6a221661d53dfea1948764e4b4999f6e5225fde5e4"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-022",
+          "index": 22,
+          "size": 7999928,
+          "sha": "e65430dff680118a1360defa83c08e73572f24a6",
+          "sha256": "c07b1ca4c0ab68f604193e69224ceee8eb79abcbd122c036df957d274d905a6e"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-023",
+          "index": 23,
+          "size": 7999928,
+          "sha": "cd26ba54f8f20535e38de95459a382d06f86776b",
+          "sha256": "8aba7da46b88b2e8237311ebf7acbbbb4c995d0b8a5c90833bcbd30c6ba8cdf2"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-024",
+          "index": 24,
+          "size": 7999928,
+          "sha": "e6c00578a5692a9dd535bd08fdce0c8c3c3eb0e2",
+          "sha256": "c87eaf383815120f8f75b63d298a53b789501ede246c3ae5b06b4fb499da9b21"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-025",
+          "index": 25,
+          "size": 7999928,
+          "sha": "24159f92d9b28b1cad2cab9e879b97396b22fd3d",
+          "sha256": "8bdcab5c0de3755cf3d6792aab382fa1f2fb7dbf333cde11a102dd139eb09d9a"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-026",
+          "index": 26,
+          "size": 7999928,
+          "sha": "ba3ece7a27359f4e526e09c7d372bb6a6a8f00f8",
+          "sha256": "e5281fe5251bdbdff83a5f91c95bd55c24c391cc2a2cd39b4211093fa093c642"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-027",
+          "index": 27,
+          "size": 7999928,
+          "sha": "6be3ec4c4b1e95bfa5bac65acec7de68777e3b76",
+          "sha256": "13c04f0244d8826a1b75fcf7ba9088533740e3e62588a4b047262868c8c3449c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-028",
+          "index": 28,
+          "size": 7999928,
+          "sha": "856db8181b3c794b32e8cd1bd1eb830e5038fe71",
+          "sha256": "d9996f3b52a941543ebb206000c07540b3aebeba9659559dc74a711e822d5e00"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-029",
+          "index": 29,
+          "size": 7999928,
+          "sha": "fb08568f0b08471f6d823bae39a1efcf34f79a4e",
+          "sha256": "0b7a62a5200a60b959013da56b551fb1086ee329614a12c11576e615618d85bf"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-030",
+          "index": 30,
+          "size": 7999928,
+          "sha": "e30cda7c6a0d15de67efec45b43e31bc97bda51c",
+          "sha256": "3245eec9c7c47224fc78a52562803e3f215c8d384baf56617491ffd5bb028903"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-031",
+          "index": 31,
+          "size": 7999928,
+          "sha": "50107c989af93d515106e89a9b8b1b540682172b",
+          "sha256": "26b8d12b5a362af8d02e8a2ed8a941df89d70f2907a918b286d2e26240a0e739"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-032",
+          "index": 32,
+          "size": 7999928,
+          "sha": "30b0560d00f4a8683c849f9ae332ca6f5739375d",
+          "sha256": "6f11290b1299e1a121d3aa018984970f6c8c7e137342641be9bec24a146a1ddc"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-033",
+          "index": 33,
+          "size": 7999928,
+          "sha": "99a928ed2cc9342db2e98f8d088ddae30696b406",
+          "sha256": "27cfbd335b1ff1fe02333bb2b1d2da6aa03947642080d6e938d83d347d7499e0"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-034",
+          "index": 34,
+          "size": 7999928,
+          "sha": "a9b02b3951cc67e471e9aeb7159b2e5dadde6633",
+          "sha256": "ee63dcd474d957519eeb76d7df3ecbe6fbb7691dc278364b9f4dbee5f0431b4f"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-035",
+          "index": 35,
+          "size": 7999928,
+          "sha": "f322653347ed17e4f12411be39700ccf9432bec6",
+          "sha256": "2c770b2ca5a6cf7ce4d495555cb81df3287417f9025a343ab0d6d047b77a57e9"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-036",
+          "index": 36,
+          "size": 7999928,
+          "sha": "3f245322d6deedeee6b596090a4381d6d3b102e8",
+          "sha256": "b5e49067c0125b1a255c19e0c47ba84f267240aec48108b7a7902e67d83ce6cf"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-037",
+          "index": 37,
+          "size": 7999928,
+          "sha": "ff24d05ae9bbbf770a1d0ff8e6716900bec8d502",
+          "sha256": "2776f9db21444f4c13f6fba06b199688207f5bac64ac5159f62501fd9a732fc7"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part1.zip.aes.part-038",
+          "index": 38,
+          "size": 1217937,
+          "sha": "ac69a7a400a123eec425664d1b2479329786767e",
+          "sha256": "b7245d9d08451c6618465e44436dab75617dc251cb6a2d9b56e844a8aefec925"
+        }
+      ]
+    },
+    {
+      "name": "AuraMP-PrivateGame-Part2.zip",
+      "size": 350377062,
+      "sha256": "da5127e4cc4c2879205493b9fd635e2393ef7d37e57616ddafc751991f7bafd5",
+      "parts": [
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-000",
+          "index": 0,
+          "size": 7999928,
+          "sha": "57d45dd84e378aa0ffad370a90ebeb8fec7c466f",
+          "sha256": "8db7654ff587cf1297b311701fb8e87df669fa7d220655d02b9bff39d9acb73c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-001",
+          "index": 1,
+          "size": 7999928,
+          "sha": "3b04b1f72e8f991f7f9005043ac10a716d65ae5f",
+          "sha256": "62e6a7d47b783cd05633012ef81e937fa2af2283dd73f702c4dbc48f41ed2b18"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-002",
+          "index": 2,
+          "size": 7999928,
+          "sha": "d5e34cd5de0144f8ab5e2c1de1579c39ae92b705",
+          "sha256": "f83f8732048a69caf5a5a35d30040dc21380a7cb6ad531beb3693e1c261660d8"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-003",
+          "index": 3,
+          "size": 7999928,
+          "sha": "4ae12efd0cee98d6dabc7487317b7ab4ef9f7ea3",
+          "sha256": "df699b9def75d37c63449b7cf629ddf5dffb11bf686584cae5868bae03434c33"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-004",
+          "index": 4,
+          "size": 7999928,
+          "sha": "989f19fbac85627b592322b99c97a39ea1121014",
+          "sha256": "5decd8b4a9cebc6dccaf6aa926b7aeca7958f650b31d71783c797d5c6fa98d5d"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-005",
+          "index": 5,
+          "size": 7999928,
+          "sha": "fb4f56de138f3e488f419a295e28abefd730e9e8",
+          "sha256": "c7a2a8bbecda74aec39bb27bb09722f8874ce97da33655b9b1823fe6ffb2351d"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-006",
+          "index": 6,
+          "size": 7999928,
+          "sha": "aa9198609b99f168bdf956e83b4fbce6798fac52",
+          "sha256": "0438c66933353117526125382d7bd78ed2094dfaf71c04cce9d7f3d10cf667bd"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-007",
+          "index": 7,
+          "size": 7999928,
+          "sha": "ac75d23db7fc174dbf3f39b9ecec4d529dc03fd3",
+          "sha256": "0c09dc1e6899834287ea5a60ca3fdd3031e2d4c10272e5df786ece0f42f8cd84"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-008",
+          "index": 8,
+          "size": 7999928,
+          "sha": "6fcd2db67ca63fd58fed1cc1f6c1259ef6317c0b",
+          "sha256": "7f75d49bf493464b5094ddfb5c54858dde14e3cff515787004d796dfcb51afd5"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-009",
+          "index": 9,
+          "size": 7999928,
+          "sha": "ec989e4f78995d0ab452eab8e43b4e9d5dd9d07a",
+          "sha256": "670cdb090901313ef8c8916e4d7e49d42ab58d26217a3cafd652ef293b265c06"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-010",
+          "index": 10,
+          "size": 7999928,
+          "sha": "283040c7d3f9cebe725b7f07cdadf3d1821791f6",
+          "sha256": "9aaadbbb7a4c557a2db92cba6b9ea56c76226e26279de7d04eb20fc9f7225258"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-011",
+          "index": 11,
+          "size": 7999928,
+          "sha": "4843c62e714fbf43abfc493cce0b668b3ece8f2e",
+          "sha256": "ac5f01bf046ccce178eeec48a4080068a2c7e35da87c432f80847043b7428760"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-012",
+          "index": 12,
+          "size": 7999928,
+          "sha": "92642cf3badfb90a1d891ac65e711b24bc0b9643",
+          "sha256": "d71b312a6b1cc7f7f8785b2b6c67dabb87c60e52e5a76394bfd4e6aead122ecb"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-013",
+          "index": 13,
+          "size": 7999928,
+          "sha": "0a5681a0dab218793497ff512b2aa4251c450ca7",
+          "sha256": "96e90533c7060035b0ff64e7bfa75b0d1093edcb35b8463c10bfc1caa9edfe91"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-014",
+          "index": 14,
+          "size": 7999928,
+          "sha": "6460d007702df5c4a3c722f3c5f9b1c88dc8cffc",
+          "sha256": "aa130948c89dfd76c9f8adae81c9348d695e717345e839f43bb66072741c4b80"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-015",
+          "index": 15,
+          "size": 7999928,
+          "sha": "6517b47e24df0139d037e3d11e2d77afa2adc7cd",
+          "sha256": "cc0195f98764682ec3cbf2798ac5d7c7b25735a5354229b5c40b624f0809918c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-016",
+          "index": 16,
+          "size": 7999928,
+          "sha": "9f8016bed7e8b70169ac097f0711c4d88d499997",
+          "sha256": "eaf594256fe4d35c142013cbffde1e55f065dfdcb86abe20c19f72dab95e648f"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-017",
+          "index": 17,
+          "size": 7999928,
+          "sha": "04f2c52c3bb040b6c4a56e0bb2e1e8eff219ae1d",
+          "sha256": "e38bf3f3735a76968dc94f0f436087d7ca7923e65cba5be0287bebc58f8dd76c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-018",
+          "index": 18,
+          "size": 7999928,
+          "sha": "080ba8a21808b066750b7fcd1ea6405cbab10acf",
+          "sha256": "b17b0053aef24f0b51e43fc59250962f63e0792859ef23e4f39effedbb6efac3"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-019",
+          "index": 19,
+          "size": 7999928,
+          "sha": "3d73b70d56f1048a03a1a85574d2132c6d17c4b3",
+          "sha256": "70584b0105b6b551808286aa71186f5580613d7f5b7f605d8f12963fa81502a8"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-020",
+          "index": 20,
+          "size": 7999928,
+          "sha": "b1973f7d5ac97ab4e51ade9ad9691e84c33091f9",
+          "sha256": "6196ab41683447c8a38033736ef09c5d0f854eea251e345bbf79b015df8ce9af"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-021",
+          "index": 21,
+          "size": 7999928,
+          "sha": "3c298056a3d0fe183d80f8fc98468b33422c829a",
+          "sha256": "ad2013f3082279e86cf3f0f9631b5636a6509d261ce79393f31dc7ffa6aec78c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-022",
+          "index": 22,
+          "size": 7999928,
+          "sha": "145e52577e1e7cba8edb966f27ff2edc74f4c374",
+          "sha256": "7e9f4ecd5184ae942cf793cc14ee6da9f426fa91614f91339e1cd4827331277a"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-023",
+          "index": 23,
+          "size": 7999928,
+          "sha": "c9ff7dd32c7321c3488aba05cdbae5529fb0d745",
+          "sha256": "84a144c299f6b632d1243673e4c9fd74cb6c4eb8c34a9be6615562e3f51f2414"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-024",
+          "index": 24,
+          "size": 7999928,
+          "sha": "f189db25231fad8eae2a83d1ce0636fe1f424bae",
+          "sha256": "da2fac11218ca4a4996c5b1c85ccc25cbe939fd69d4ab2572c4e8d93506c5cf9"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-025",
+          "index": 25,
+          "size": 7999928,
+          "sha": "57a2daa7ae865778993c86e1f80f6c88361bedcf",
+          "sha256": "9d5dab38ac17f9db41012cde3c894891ef6779d2283656998490dc4aa2ef1a0e"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-026",
+          "index": 26,
+          "size": 7999928,
+          "sha": "336a7bd2e844f2704f43ee238a9ed5eed22ef97b",
+          "sha256": "1732d1336e442dd6ace71a63da267935b1ff0963baee783a39fa15ba5a0fd6a4"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-027",
+          "index": 27,
+          "size": 7999928,
+          "sha": "81e38c87f6f904352c939bd773a6a3cc7e663d05",
+          "sha256": "7e0af327af2d481c102cdd199ee9e6746cfbf91cd4511e9f1c3d49fdbb3b443e"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-028",
+          "index": 28,
+          "size": 7999928,
+          "sha": "80f89d4db3652150fde1e93a83d7eb8997b4140d",
+          "sha256": "19228a51a2ace28dfd42ef708a31b218c1117bb80abd502928aa5271f1ed3d31"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-029",
+          "index": 29,
+          "size": 7999928,
+          "sha": "cdc259b83f683082576ded7d9294d68bb2c1d518",
+          "sha256": "c010b2e4b4f8d06899925a016d9472df7a31e0bc3921e04add5fa986c51c3efb"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-030",
+          "index": 30,
+          "size": 7999928,
+          "sha": "63e289bfaee1a3b454071523e643f255dcdc9fd6",
+          "sha256": "4c592ff734fdac094d5d7401090d2c695489f95771e0a67bc67a07937ce08257"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-031",
+          "index": 31,
+          "size": 7999928,
+          "sha": "dddc95b00d9995049677f191cf914786dd84daca",
+          "sha256": "6d6a59a317297d050a2672af3b1412b14ca41c28458bd89a7a24add3b982c35a"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-032",
+          "index": 32,
+          "size": 7999928,
+          "sha": "a5d5155e7145ca538a785235ff798ea7b7c1be0f",
+          "sha256": "166e42384cdfaff54b97509c23f3f0181e5441d15a11f8207bd854ddc36cc814"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-033",
+          "index": 33,
+          "size": 7999928,
+          "sha": "a596fb2db3dde73a213f7d036b207451934784b7",
+          "sha256": "9a54540bc5158d02d8ee9911ee27dfbbd57717b78c82e5b944459fed81be1a81"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-034",
+          "index": 34,
+          "size": 7999928,
+          "sha": "009632d085d578863f6e8ddfd7809dda82384850",
+          "sha256": "9076f8eb1d3656e55988a5976bbfdc3959421253c45056a02701422c1252ba4c"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-035",
+          "index": 35,
+          "size": 7999928,
+          "sha": "3cb5e4d025924245cd558dc984d40edc86a3cb0f",
+          "sha256": "dd2febf28c39bb628e61c1962125bdf788088911e1efac68bf818cd292b93775"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-036",
+          "index": 36,
+          "size": 7999928,
+          "sha": "4bb7ca000e7e0698419a986781958ea307fbe538",
+          "sha256": "dbbe3149935a5c226ef2a34be155f0ae57a77deb8f6c24cf51b775e03cdd9054"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-037",
+          "index": 37,
+          "size": 7999928,
+          "sha": "fa897995a8752d68aaa32382138225ca3ff3ffd9",
+          "sha256": "ba88b780d95f268708f4594c174ae25732af7f0d130334d4a5e3152868f44ade"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-038",
+          "index": 38,
+          "size": 7999928,
+          "sha": "7563f4df8e9046bc30909265847a6e12696abe4c",
+          "sha256": "aaaa358935924b9024ad1fce91266d93187b40f2906c2c7b6499dc12f0b94dc6"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-039",
+          "index": 39,
+          "size": 7999928,
+          "sha": "bce71674fe77b647462a182ea5c42b961213fa51",
+          "sha256": "121490f950263c1993bb288688261e20c207d318c0367b5093a99a582af2633f"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-040",
+          "index": 40,
+          "size": 7999928,
+          "sha": "a0a0729100f574b7b66cabfc76b28b706e4567ef",
+          "sha256": "90313725815befc04ae7a5e9cab4a9ecf372e8abcbf87494d46c394f52875f60"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-041",
+          "index": 41,
+          "size": 7999928,
+          "sha": "3b3edabe4997113e1c6be3cdfd57c638ae90f904",
+          "sha256": "07e475071c4467a42f947cfbfff2c72279aa1b1a6a070479d6fe8cc9d89f7148"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-042",
+          "index": 42,
+          "size": 7999928,
+          "sha": "8312b7b419256fb89988e40a4983aa2f598eec43",
+          "sha256": "5482cafca9fbfec9bab1b3734d2d4f667d5b209ab6c2e510c3b5926cb4e599a7"
+        },
+        {
+          "name": "AuraMP-PrivateGame-Part2.zip.aes.part-043",
+          "index": 43,
+          "size": 6381390,
+          "sha": "e9b1cf752498ce3b5f394d17678a9519a9b7abad",
+          "sha256": "140b4c2f34b1e36bbdced315b5765cc0b379b907fef44d86984e4850992378e8"
+        }
+      ]
+    },
+    {
+      "name": "AuraMP-PrivateGame-Paths.zip",
+      "size": 1468151,
+      "sha256": "25118afa40c5a91cec60695123e90723ee7566fc4a2bd74a025e00083d4685b0",
+      "parts": [
+        {
+          "name": "AuraMP-PrivateGame-Paths.zip.aes.part-000",
+          "index": 0,
+          "size": 1468179,
+          "sha": "8af0ea70c9089bc25a1f15947c06f05400e6c75f",
+          "sha256": "442b11230b0d38424ef28996b86f4855e1d5cb808c23db9c456fc46f6c5d134e"
+        }
+      ]
+    }
+  ]
+}
