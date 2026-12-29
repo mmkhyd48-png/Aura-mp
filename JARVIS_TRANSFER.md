@@ -28,3 +28,7 @@ If an assistant needs prior private context, the maintainer must provide the sep
 ## Actual portable project files
 
 See [transfer/README.md](transfer/README.md) and [transfer/manifest.json](transfer/manifest.json). The exact iOS IPA and [JARVIS Core animation sheet](transfer/JARVIS-Core/spritesheet-extended.png) are stored directly; `python3 transfer/restore.py` reconstructs and verifies the Android APK, editable JARVIS art, all three full Roblox video masters, and the latest editable story project. Earlier editable sources and Qwen code are under `transfer/Roblox/`. The MMK website handoff is [in its existing repo](https://github.com/mmkhyd48-png/Mmk/blob/handoff/account-transfer-2026-12-29/ACCOUNT_TRANSFER.md).
+
+## Game data backup
+
+All three privately supplied game-data ZIP packs are preserved as **84 authenticated AES-256-GCM encrypted parts** in the existing Aura MP repository, branch [`backup/encrypted-game-data-2026-12-29`](https://github.com/mmkhyd48-png/Aura-mp/tree/backup/encrypted-game-data-2026-12-29/transfer/encrypted-game-data). Use its restore script with the private `AuraMP-Game-Backup-Recovery-Key.txt` file saved by the owner. Do not commit the recovery key or restored asset ZIPs. The original three ZIPs were reconstructed and their SHA-256 digests matched in local round-trip checks. No raw proprietary asset files were published.
