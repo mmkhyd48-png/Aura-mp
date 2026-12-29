@@ -9,3 +9,5 @@ This folder preserves actual public-safe outputs of the owner's projects rather 
 - The Android APK is a prior release-test build, not the same commit as the current iOS build.
 - Game asset packs, passwords, account export, private voice references and personal chat logs are deliberately excluded. The owner must preserve those privately. No GTA data is included.
 - Latest source branch: `native/gameplay-controller`; no main merge, no deployment.
+
+Older full video masters (Undo Button and Dad Goes Back to School) are also included in the split backup and restored by the same script. Source bundles are cleaned editable versions rather than all intermediate frames and audio references.
