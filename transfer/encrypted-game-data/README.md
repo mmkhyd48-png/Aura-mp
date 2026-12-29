@@ -4,4 +4,4 @@ This directory holds authenticated AES-256-GCM ciphertext for the maintainer's p
 
 To restore, use the authentic complete branch, provide the private key file, and run `python3 transfer/encrypted-game-data/restore_game_packs.py /path/to/AuraMP-Game-Backup-Recovery-Key.txt`. Install Python's `cryptography` package locally if needed. The program authenticates each part and verifies each complete original ZIP's SHA-256.
 
-Expected: Part 1, Part 2, Paths. The branch is being populated; verify that all 84 encrypted parts are present and that the final commit indicates completion before relying on it. Do not commit the restored packs or recovery key.
+Expected: Part 1, Part 2, Paths. **Complete:** all 84 encrypted parts were uploaded and their Git blob hashes matched. All three original ZIPs passed local authenticated round-trip reconstruction. Do not commit the restored packs or recovery key.
