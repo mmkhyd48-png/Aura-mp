@@ -24,3 +24,7 @@ This is an owner-requested, public-safe setup guide for a replacement assistant.
 - MMK Enterprises: verify current site/app state before creating Android or iOS builds; retain a practical local AI solution if possible.
 
 If an assistant needs prior private context, the maintainer must provide the separate downloaded history and project assets. Do not expose sensitive files or protected content in public Git history.
+
+## Actual portable project files
+
+See [transfer/README.md](transfer/README.md) and [transfer/manifest.json](transfer/manifest.json). The exact iOS IPA and [JARVIS Core animation sheet](transfer/JARVIS-Core/spritesheet-extended.png) are stored directly; `python3 transfer/restore.py` reconstructs and verifies the Android APK, editable JARVIS art, all three full Roblox video masters, and the latest editable story project. Earlier editable sources and Qwen code are under `transfer/Roblox/`. The MMK website handoff is [in its existing repo](https://github.com/mmkhyd48-png/Mmk/blob/handoff/account-transfer-2026-12-29/ACCOUNT_TRANSFER.md).
