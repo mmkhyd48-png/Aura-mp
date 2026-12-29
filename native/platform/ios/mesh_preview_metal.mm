@@ -15,6 +15,7 @@
 #include "aura/gameplay_session.hpp"
 #include "aura/control_layout.hpp"
 #include "resource_transport.hpp"
+#include "render_math.hpp"
 
 #if TARGET_OS_IOS
 @interface AuraMinimapView : UIView
@@ -29,7 +30,9 @@
     CGContextRef c = UIGraphicsGetCurrentContext();
     CGContextSetFillColorWithColor(c, [UIColor colorWithWhite:0 alpha:.62].CGColor);
     CGContextFillEllipseInRect(c, rect);
-    CGContextSaveGState(c); CGContextSetClipToMask(c, rect, nil);
+    CGContextSaveGState(c);
+    CGContextAddEllipseInRect(c, rect);
+    CGContextClip(c);
     CGContextSetStrokeColorWithColor(c, [UIColor colorWithWhite:1 alpha:.18].CGColor);
     CGContextSetLineWidth(c, 1.0);
     CGFloat midX=CGRectGetMidX(rect), midY=CGRectGetMidY(rect);
@@ -100,8 +103,11 @@
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depth;
+    id<MTLRenderPipelineState> _waterPipeline;
+    id<MTLDepthStencilState> _waterDepth;
     id<MTLBuffer> _vertexBuffers[3];
-    float _waterPhase;
+    aura::PreviewLighting _lighting;
+    std::vector<float> _waterVertices;
     bool _bufferInFlight[3];
     NSUInteger _bufferSlot;
     NSMutableArray<id<MTLTexture>>* _textures;
@@ -114,6 +120,8 @@
 #if TARGET_OS_IOS
 - (UILabel*)stanceLabel:(NSString*)title;
 - (void)showControlSettings;
+- (UIViewController*)gameplayPresenter;
+- (void)updateDrawableResolution;
 - (void)enableMultiplayer:(const aura::SampEndpoint&)endpoint nickname:(const std::string&)nickname;
 - (void)prepareCompanionMode;
 - (BOOL)applyCompanion:(const aura::MtaCompanionSnapshot&)snapshot;
@@ -163,6 +171,9 @@ static void previewError(NSError** error, NSString* message) {
          "  float amount = clamp(1.0 - exp(-input.viewDistance * fog.w), 0.0, 0.85);\n"
          "  return mix(base, float4(fog.xyz, 1.0), amount);\n"
          "}\n"
+         "fragment float4 water_fragment(Output input [[stage_in]], constant float4& tint [[buffer(0)]]) {\n"
+         "  return tint;\n"
+         "}\n"
         options:nil error:error];
     if (!library) return nil;
     MTLRenderPipelineDescriptor* pipeline = [MTLRenderPipelineDescriptor new];
@@ -172,12 +183,23 @@ static void previewError(NSError** error, NSString* message) {
     pipeline.depthAttachmentPixelFormat = self.depthStencilPixelFormat;
     _pipeline = [device newRenderPipelineStateWithDescriptor:pipeline error:error];
     if (!_pipeline) return nil;
+    pipeline.fragmentFunction = [library newFunctionWithName:@"water_fragment"];
+    MTLRenderPipelineColorAttachmentDescriptor* waterColor = pipeline.colorAttachments[0];
+    waterColor.blendingEnabled = YES;
+    waterColor.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+    waterColor.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    waterColor.sourceAlphaBlendFactor = MTLBlendFactorOne;
+    waterColor.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    _waterPipeline = [device newRenderPipelineStateWithDescriptor:pipeline error:error];
+    if (!_waterPipeline) return nil;
 
     MTLDepthStencilDescriptor* depth = [MTLDepthStencilDescriptor new];
     depth.depthCompareFunction = MTLCompareFunctionLess;
     depth.depthWriteEnabled = YES;
     _depth = [device newDepthStencilStateWithDescriptor:depth];
-    if (!_depth) {
+    depth.depthWriteEnabled = NO;
+    _waterDepth = [device newDepthStencilStateWithDescriptor:depth];
+    if (!_depth || !_waterDepth) {
         previewError(error, @"Metal depth state creation failed.");
         return nil;
     }
@@ -215,7 +237,8 @@ static void previewError(NSError** error, NSString* message) {
         [textures addObject:metalTexture];
     }
     _textures = textures;
-    _waterPhase = scene.lighting.water_phase;
+    _lighting = scene.lighting;
+    _waterVertices = scene.water_vertices;
     _textureSnapshot = scene.textures;
     _batches = scene.batches;
     return YES;
@@ -223,16 +246,20 @@ static void previewError(NSError** error, NSString* message) {
 
 - (void)attachGame:(std::unique_ptr<aura::GameplaySession>)game {
     _game = std::move(game);
+
+#if TARGET_OS_IOS
     if (!_companionMode) {
         _resourceTransport = aura::make_ios_resource_transport();
         _game->set_resource_transport(_resourceTransport.get());
     }
+#endif
     _last = std::chrono::steady_clock::now();
     self.enableSetNeedsDisplay = NO;
     NSUserDefaults* prefs = NSUserDefaults.standardUserDefaults;
     if (![prefs objectForKey:@"AuraTargetFPS"]) [prefs setInteger:60 forKey:@"AuraTargetFPS"];
     if (![prefs objectForKey:@"AuraGraphicsQuality"]) [prefs setInteger:1 forKey:@"AuraGraphicsQuality"];
     if (![prefs objectForKey:@"AuraRenderScale"]) [prefs setDouble:.85 forKey:@"AuraRenderScale"];
+    if (![prefs objectForKey:@"AuraDrawDistance"]) [prefs setDouble:150 forKey:@"AuraDrawDistance"];
     NSInteger fps = [prefs integerForKey:@"AuraTargetFPS"];
     if (fps != 30 && fps != 60) fps = 60;
     self.preferredFramesPerSecond = fps;
@@ -246,6 +273,8 @@ static void previewError(NSError** error, NSString* message) {
     }
     _game->set_graphics_settings(graphics);
 #if TARGET_OS_IOS
+    self.autoResizeDrawable = NO;
+    [self updateDrawableResolution];
     // The source node pulls PCM from the shared openSA decoder once a host has
     // loaded/opened a radio track; no platform-specific decoder is duplicated.
     if (!_companionMode) {
@@ -256,17 +285,43 @@ static void previewError(NSError** error, NSString* message) {
                        options:AVAudioSessionCategoryOptionMixWithOthers error:nil];
     [audioSession setActive:YES error:nil];
     __weak AuraMeshPreviewView* weakSelf = self;
-    _audioSource = [[AVAudioSourceNode alloc] initWithRenderBlock:^OSStatus(BOOL* isSilence, const AudioTimeStamp*, AVAudioFrameCount frames, AudioBufferList* list) {
+    // The shared mixer produces 22050 Hz mono PCM. Declare that format
+    // explicitly so AVAudioEngine handles conversion to hardware rate/layout.
+    AVAudioFormat* format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:22050 channels:1];
+    _audioSource = [[AVAudioSourceNode alloc] initWithFormat:format renderBlock:^OSStatus(BOOL* isSilence, const AudioTimeStamp*, AVAudioFrameCount frames, AudioBufferList* list) {
+        if (!list || list->mNumberBuffers != 1 || !list->mBuffers[0].mData ||
+            list->mBuffers[0].mNumberChannels != 1 ||
+            list->mBuffers[0].mDataByteSize / sizeof(float) < frames) {
+            if (list) for (UInt32 i = 0; i < list->mNumberBuffers; ++i)
+                if (list->mBuffers[i].mData) std::memset(list->mBuffers[i].mData, 0, list->mBuffers[i].mDataByteSize);
+            *isSilence = YES; return noErr;
+        }
+        auto* destination = static_cast<float*>(list->mBuffers[0].mData);
         AuraMeshPreviewView* strongSelf = weakSelf;
-        if (!strongSelf || !strongSelf->_game) { *isSilence = YES; return noErr; }
-        constexpr int channels = 1;
-        std::vector<std::int16_t> pcm(static_cast<std::size_t>(frames));
-        const auto got = strongSelf->_game->read_mixed_frames(pcm.data(), frames);
-        for (UInt32 i = 0; i < frames; ++i) for (int c = 0; c < channels; ++c)
-            static_cast<float*>(list->mBuffers[c].mData)[i] = i < got ? pcm[static_cast<std::size_t>(i) * channels + c] / 32768.0f : 0.0f;
-        *isSilence = got == 0; return noErr;
+        if (!strongSelf || !strongSelf->_game) {
+            std::fill_n(destination, frames, 0.0f); *isSilence = YES; return noErr;
+        }
+        std::array<std::int16_t,256> pcm{};
+        bool silent = true;
+        for (std::size_t offset = 0; offset < frames;) {
+            const auto count = std::min<std::size_t>(pcm.size(), frames - offset);
+            const auto got = std::min(count, strongSelf->_game->read_mixed_frames(pcm.data(), count));
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto sample = i < got ? pcm[i] : 0;
+                destination[offset+i] = sample / 32768.0f;
+                if (sample) silent = false;
+            }
+            offset += count;
+        }
+        *isSilence = silent; return noErr;
     }];
-    if (_audioSource) { [_audioEngine attachNode:_audioSource]; [_audioEngine connect:_audioSource to:_audioEngine.mainMixerNode format:nil]; [_audioEngine startAndReturnError:nil]; }
+    if (_audioSource) {
+        [_audioEngine attachNode:_audioSource];
+        [_audioEngine connect:_audioSource to:_audioEngine.mainMixerNode format:format];
+        NSError* audioError = nil;
+        if (![_audioEngine startAndReturnError:&audioError])
+            NSLog(@"Aura audio unavailable: %@", audioError.localizedDescription);
+    }
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(audioInterrupted:)
         name:AVAudioSessionInterruptionNotification object:audioSession];
     }
@@ -334,7 +389,7 @@ static void previewError(NSError** error, NSString* message) {
 - (void)gameplayInactive:(NSNotification*)note {
     (void)note;
     if (!_game) return;
-    _resumeAfterInactive = !self.paused;
+    _resumeAfterInactive = _resumeAfterInactive || !self.paused;
     [_audioEngine pause];
     _game->suspend();
     self.paused = YES;
@@ -344,7 +399,7 @@ static void previewError(NSError** error, NSString* message) {
 }
 - (void)gameplayActive:(NSNotification*)note {
     (void)note;
-    if (!_resumeAfterInactive) return;
+    if (!_resumeAfterInactive || !self.window) return;
     _resumeAfterInactive = NO;
     _last = std::chrono::steady_clock::now();
     _game->resume();
@@ -361,7 +416,10 @@ static void previewError(NSError** error, NSString* message) {
 }
 - (void)audioInterrupted:(NSNotification*)note {
     NSNumber* type = note.userInfo[AVAudioSessionInterruptionTypeKey];
-    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded && _audioEngine && !_audioEngine.isRunning)
+    const auto options = [note.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
+    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded &&
+        (options & AVAudioSessionInterruptionOptionShouldResume) && !self.paused && self.window &&
+        _audioEngine && !_audioEngine.isRunning)
         [_audioEngine startAndReturnError:nil];
     else if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan)
         [_audioEngine pause];
@@ -415,7 +473,7 @@ static void previewError(NSError** error, NSString* message) {
         for (NSInteger i=0;i<names.count;++i) [menu addAction:[UIAlertAction actionWithTitle:names[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction* a){
             AuraMeshPreviewView* view=weakSelf; if(!view || !view->_game) return; NSUserDefaults* p=NSUserDefaults.standardUserDefaults;
             [p setInteger:i forKey:@"AuraGraphicsQuality"]; if(i==3) [p setDouble:.85 forKey:@"AuraRenderScale"];
-            aura::GraphicsSettings g; g.quality=i==0?aura::GraphicsQuality::low:i==2?aura::GraphicsQuality::high:i==3?aura::GraphicsQuality::custom:aura::GraphicsQuality::medium; g.target_fps=[p integerForKey:@"AuraTargetFPS"]==30?30:60; if(i==3) g.render_scale=.85; view->_game->set_graphics_settings(g); view.preferredFramesPerSecond=g.target_fps;
+            aura::GraphicsSettings g; g.quality=i==0?aura::GraphicsQuality::low:i==2?aura::GraphicsQuality::high:i==3?aura::GraphicsQuality::custom:aura::GraphicsQuality::medium; g.target_fps=[p integerForKey:@"AuraTargetFPS"]==30?30:60; if(i==3) g.render_scale=.85; view->_game->set_graphics_settings(g); view.preferredFramesPerSecond=g.target_fps; [view updateDrawableResolution];
         }]];
         [menu addAction:[UIAlertAction actionWithTitle:@"Reset defaults" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* a){ NSUserDefaults* p=NSUserDefaults.standardUserDefaults; [p setInteger:1 forKey:@"AuraGraphicsQuality"]; [p setDouble:.85 forKey:@"AuraRenderScale"]; [p setInteger:60 forKey:@"AuraTargetFPS"]; }]];
         [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; [host presentViewController:menu animated:YES completion:nil];
@@ -425,7 +483,7 @@ static void previewError(NSError** error, NSString* message) {
 }
 - (void)showDiagnostics {
     if (!_game) return; UIViewController* host=[self gameplayPresenter]; if(!host || host.presentedViewController) return;
-    UITextView* text=[[UITextView alloc] initWithFrame:CGRectZero]; text.editable=NO; text.text=_game->diagnostic_log(); text.font=[UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    UITextView* text=[[UITextView alloc] initWithFrame:CGRectZero]; text.editable=NO; const auto log=_game->diagnostic_log(); text.text=[NSString stringWithUTF8String:log.c_str()] ?: @""; text.font=[UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
     UIViewController* panel=[UIViewController new]; panel.view.backgroundColor=UIColor.systemBackgroundColor; text.translatesAutoresizingMaskIntoConstraints=NO; [panel.view addSubview:text];
     [NSLayoutConstraint activateConstraints:@[[text.leadingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.leadingAnchor constant:16],[text.trailingAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.trailingAnchor constant:-16],[text.topAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.topAnchor constant:16],[text.bottomAnchor constraintEqualToAnchor:panel.view.safeAreaLayoutGuide.bottomAnchor constant:-64]]];
     UIButton* copy=[UIButton buttonWithType:UIButtonTypeSystem]; [copy setTitle:@"Copy Log" forState:UIControlStateNormal]; copy.translatesAutoresizingMaskIntoConstraints=NO; [copy addAction:[UIAction actionWithHandler:^(UIAction* a){ UIPasteboard.generalPasteboard.string=text.text ?: @""; }] forControlEvents:UIControlEventTouchUpInside]; [panel.view addSubview:copy];
@@ -436,7 +494,7 @@ static void previewError(NSError** error, NSString* message) {
     if (!_game) return; UIViewController* host=[self gameplayPresenter]; if (!host || host.presentedViewController) return;
     AuraGraphicsSettingsPanel* panel=[AuraGraphicsSettingsPanel new]; panel.modalPresentationStyle=UIModalPresentationFormSheet;
     __weak AuraMeshPreviewView* weakSelf=self;
-    panel.apply = ^(double scale,double distance,NSInteger fps,NSInteger preset){ AuraMeshPreviewView* view=weakSelf; if(!view||!view->_game)return; NSUserDefaults* p=NSUserDefaults.standardUserDefaults; [p setDouble:scale forKey:@"AuraRenderScale"]; [p setDouble:distance forKey:@"AuraDrawDistance"]; [p setInteger:fps forKey:@"AuraTargetFPS"]; [p setInteger:preset forKey:@"AuraGraphicsQuality"]; aura::GraphicsSettings g; g.quality=preset==0?aura::GraphicsQuality::low:preset==2?aura::GraphicsQuality::high:preset==3?aura::GraphicsQuality::custom:aura::GraphicsQuality::medium; g.render_scale=scale; g.draw_distance=distance; g.target_fps=(fps==30)?30:60; view->_game->set_graphics_settings(g); view.preferredFramesPerSecond=g.target_fps; [view setNeedsLayout]; };
+    panel.apply = ^(double scale,double distance,NSInteger fps,NSInteger preset){ AuraMeshPreviewView* view=weakSelf; if(!view||!view->_game)return; NSUserDefaults* p=NSUserDefaults.standardUserDefaults; [p setDouble:scale forKey:@"AuraRenderScale"]; [p setDouble:distance forKey:@"AuraDrawDistance"]; [p setInteger:fps forKey:@"AuraTargetFPS"]; [p setInteger:preset forKey:@"AuraGraphicsQuality"]; aura::GraphicsSettings g; g.quality=preset==0?aura::GraphicsQuality::low:preset==2?aura::GraphicsQuality::high:preset==3?aura::GraphicsQuality::custom:aura::GraphicsQuality::medium; g.render_scale=scale; g.draw_distance=distance; g.target_fps=(fps==30)?30:60; view->_game->set_graphics_settings(g); view.preferredFramesPerSecond=g.target_fps; [view updateDrawableResolution]; [view setNeedsLayout]; };
     panel.cancel = ^{};
     [host presentViewController:panel animated:YES completion:nil];
 }
@@ -527,8 +585,30 @@ static void previewError(NSError** error, NSString* message) {
     [host presentViewController:dialog animated:YES completion:nil];
 }
 
+- (void)updateDrawableResolution {
+    if (!_game) return;
+    const CGSize size = self.bounds.size;
+    const auto pixels = aura::ios_drawable_resolution(size.width, size.height,
+        self.contentScaleFactor, _game->graphics_settings().render_scale);
+    if (!pixels) return;
+    const CGSize desired = CGSizeMake((*pixels)[0], (*pixels)[1]);
+    if (!CGSizeEqualToSize(self.drawableSize, desired)) self.drawableSize = desired;
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!_game) return;
+    if (!self.window) {
+        // Stop the realtime callback before the view/controller can release its
+        // last ownership, and avoid processing gameplay while off-screen.
+        [self gameplayInactive:nil];
+        [_audioEngine stop];
+    } else if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+        [self gameplayActive:nil];
+    }
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
+    [self updateDrawableResolution];
     CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
     _settingsButton.frame=CGRectMake(safe.origin.x+8,safe.origin.y+8,88,36);
     _sessionButton.frame = CGRectMake(CGRectGetMaxX(safe) - 152, safe.origin.y + 8, 80, 36);
@@ -597,9 +677,10 @@ static void previewError(NSError** error, NSString* message) {
 #endif
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
-    if (!view) return;
-    const double scale = std::clamp([NSUserDefaults.standardUserDefaults doubleForKey:@"AuraRenderScale"], .5, 1.0);
-    view.drawableSize = CGSizeMake(std::max(1.0, size.width * scale), std::max(1.0, size.height * scale));
+    // Drawable changes are calculated from logical bounds once in layoutSubviews,
+    // not from an already scaled drawable (which could recurse/shrink each event).
+    (void)view;
+    (void)size;
 }
 
 - (void)drawInMTKView:(MTKView*)view {
@@ -626,28 +707,42 @@ static void previewError(NSError** error, NSString* message) {
                     if (line) [_chatLines addObject:line];
                 }
                 while (_chatLines.count > 4) [_chatLines removeObjectAtIndex:0];
-                if (auto dialog = _game->take_samp_dialog()) {
-                    NSString* title = [NSString stringWithUTF8String:dialog->title.c_str()] ?: @"Server";
-                    UIAlertController* alert = [UIAlertController alertControllerWithTitle:title
-                        message:[NSString stringWithUTF8String:dialog->body.c_str()] ?: @""
-                        preferredStyle:UIAlertControllerStyleAlert];
-                    const bool input = dialog->style == 1 || dialog->style == 3;
-                    if (input) {
-                        [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
-                            field.placeholder = [NSString stringWithUTF8String:dialog->body.c_str()];
-                            if (dialog->style == 3) field.secureTextEntry = YES;
-                        }];
+                UIViewController* host = [self gameplayPresenter];
+                if (host && self.window && !host.presentedViewController) {
+                    if (auto dialog = _game->take_samp_dialog()) {
+                        NSString* title = [NSString stringWithUTF8String:dialog->title.c_str()] ?: @"Server";
+                        NSString* body = [NSString stringWithUTF8String:dialog->body.c_str()] ?: @"";
+                        UIAlertController* alert = [UIAlertController alertControllerWithTitle:title
+                            message:body preferredStyle:UIAlertControllerStyleAlert];
+                        const bool input = dialog->style == 1 || dialog->style == 3;
+                        const auto dialogId = dialog->id;
+                        const bool password = dialog->style == 3;
+                        if (input) {
+                            [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+                                field.secureTextEntry = password;
+                            }];
+                        }
+                        __weak AuraMeshPreviewView* weakSelf = self;
+                        __weak UIAlertController* weakAlert = alert;
+                        NSString* response = [NSString stringWithUTF8String:dialog->first_button.c_str()] ?: @"OK";
+                        [alert addAction:[UIAlertAction actionWithTitle:response style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+                            AuraMeshPreviewView* view = weakSelf;
+                            if (!view || !view->_game) return;
+                            NSString* text = input ? (weakAlert.textFields.firstObject.text ?: @"") : @"";
+                            try { view->_game->send_samp_dialog_response({dialogId, 1, -1, text.UTF8String ?: ""}); }
+                            catch (const std::exception&) { NSLog(@"Aura dialog response failed"); }
+                        }]];
+                        NSString* cancel = [NSString stringWithUTF8String:dialog->second_button.c_str()];
+                        if (cancel.length) {
+                            [alert addAction:[UIAlertAction actionWithTitle:cancel style:UIAlertActionStyleCancel handler:^(UIAlertAction*) {
+                                AuraMeshPreviewView* view = weakSelf;
+                                if (!view || !view->_game) return;
+                                try { view->_game->send_samp_dialog_response({dialogId, 0, -1, ""}); }
+                                catch (const std::exception&) { NSLog(@"Aura dialog cancellation failed"); }
+                            }]];
+                        }
+                        [host presentViewController:alert animated:YES completion:nil];
                     }
-                    const auto response = [NSString stringWithUTF8String:dialog->first_button.c_str()] ?: @"OK";
-                    [alert addAction:[UIAlertAction actionWithTitle:response style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-                        NSString* text = input && alert.textFields.count ? alert.textFields.firstObject.text : @"";
-                        _game->send_samp_dialog_response({dialog->id, 1, -1, text.UTF8String ?: ""});
-                    }]];
-                    const auto cancel = [NSString stringWithUTF8String:dialog->second_button.c_str()] ?: @"Cancel";
-                    [alert addAction:[UIAlertAction actionWithTitle:cancel style:UIAlertActionStyleCancel handler:^(UIAlertAction*) {
-                        _game->send_samp_dialog_response({dialog->id, 0, -1, ""});
-                    }]];
-                    [self presentViewController:alert animated:YES completion:nil];
                 }
                 if (auto td = _game->take_samp_textdraw()) {
                     UILabel* label = [[UILabel alloc] initWithFrame:CGRectMake(td->x * self.bounds.size.width,
@@ -718,20 +813,13 @@ static void previewError(NSError** error, NSString* message) {
 
     // Command encoders retain buffers, not a copy of the bytes at draw time.
     // Reserve one contiguous range per batch, including the final water pass.
-    std::vector<float> water;
-    if (_game && _textures.count) {
-        const auto raw = _game->water_surface();
-        for (std::size_t i=0; i+4<raw.size() && water.size()<24576; i+=5) {
-            const float x = std::fmod(raw[i] * 0.01f, 1.8f) - 0.9f;
-            const float y = std::fmod(raw[i+1] * 0.01f, 1.8f) - 0.9f;
-            const float wave = 0.015f * std::sin(_waterPhase + raw[i+3]*x + raw[i+4]*y);
-            water.insert(water.end(), {x, y, 0.88f + wave, 1.0f, x, y, 0.65f, 0.0f});
-        }
-    }
+    // GameplayWorld already projects the authorized WaterDat geometry through
+    // the active camera. Render that stream, not screen-space modulo placeholders.
+    const auto& water = _waterVertices;
     constexpr NSUInteger stride = aura::preview_vertex_floats;
     const NSUInteger limit = view.device.maxBufferLength / sizeof(float);
     NSUInteger total = water.size();
-    if (total > limit) return;
+    if (total > limit || total % stride || (total / stride) % 3) return;
     for (const auto& batch : _batches) {
         if (batch.vertices.size() % stride || batch.vertices.size() > limit - total ||
             batch.texture >= _textures.count) return;
@@ -750,8 +838,8 @@ static void previewError(NSError** error, NSString* message) {
     if (!encoder) return;
     [encoder setRenderPipelineState:_pipeline];
     [encoder setDepthStencilState:_depth];
-    struct FogParams { float x, y, z, w; } fog = {scene.lighting.fog_color[0], scene.lighting.fog_color[1],
-                                                  scene.lighting.fog_color[2], scene.lighting.fog_density};
+    struct FogParams { float x, y, z, w; } fog = {_lighting.fog_color[0], _lighting.fog_color[1],
+                                                  _lighting.fog_color[2], _lighting.fog_density};
     [encoder setFragmentBytes:&fog length:sizeof(fog) atIndex:0];
     if (bytes) [encoder setVertexBuffer:buffer offset:0 atIndex:0];
     NSUInteger first = 0;
@@ -776,7 +864,21 @@ static void previewError(NSError** error, NSString* message) {
         first += count;
     };
     for (const auto& batch : _batches) submit(batch.vertices, batch.texture, true);
-    submit(water, 0, false);
+    if (!water.empty()) {
+        [encoder setRenderPipelineState:_waterPipeline];
+        [encoder setDepthStencilState:_waterDepth];
+        const float tint[] = {_lighting.sky_bottom[0]*.35f, _lighting.sky_bottom[1]*.65f,
+                              _lighting.sky_bottom[2], .48f};
+        [encoder setFragmentBytes:tint length:sizeof(tint) atIndex:0];
+        // The water fragment shader does not sample a texture.
+        float* dst = static_cast<float*>(buffer.contents) + first * stride;
+        std::memcpy(dst, water.data(), water.size()*sizeof(float));
+        for (NSUInteger i = 0; i < water.size(); i += stride) {
+            dst[i] /= std::max(1.0, aspect);
+            dst[i+1] *= std::min(1.0, aspect);
+        }
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:first vertexCount:water.size()/stride];
+    }
     [encoder endEncoding];
     [commands presentDrawable:drawable];
     // All slot state stays on the main thread, including error completions.
@@ -791,18 +893,25 @@ static void previewError(NSError** error, NSString* message) {
     [commands commit];
 }
 
+#if TARGET_OS_IOS
 - (void)textdrawTapped:(UITapGestureRecognizer*)gesture {
     UILabel* label = (UILabel*)gesture.view;
     if (!_game || !label) return;
     const bool player = label.tag >= 2048;
     _game->select_samp_textdraw(static_cast<std::uint16_t>(player ? label.tag - 2048 : label.tag), player);
 }
+#endif
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    if (_game) _game->disconnect_samp();
-    _resourceTransport.reset();
+#if TARGET_OS_IOS
     [_audioEngine stop];
-    if (!_companionMode) [AVAudioSession.sharedInstance setActive:NO error:nil];
+    if (!_companionMode && _audioEngine) [AVAudioSession.sharedInstance setActive:NO error:nil];
+#endif
+    if (_game) {
+        _game->disconnect_samp();
+        _game->set_resource_transport(nullptr);
+    }
+    _resourceTransport.reset();
 }
 @end
 

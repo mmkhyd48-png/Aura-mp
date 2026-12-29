@@ -2,6 +2,7 @@
 
 #include "aura/mta_session.hpp"
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,10 +14,13 @@ namespace aura {
 // handshake or copying GPL implementation.  A verified, independently
 // licensed codec can be supplied without changing GameplaySession.
 struct MtaWireEvent {
-    enum class Kind : std::uint8_t { challenge, security, payload, closed };
+    enum class Kind : std::uint8_t { challenge, security, payload, closed, manifest, spawn, roster };
     Kind kind = Kind::payload;
     MtaSecurityEvent security = MtaSecurityEvent::login_denied;
     MtaTransport::Bytes bytes;
+    std::vector<MtaResourceManifest> resources;
+    std::optional<MtaPlayer> local;
+    std::vector<MtaPlayer> players;
 };
 
 class MtaWireCodec {
@@ -34,6 +38,12 @@ public:
     virtual bool encode_movement(const MtaMovement& movement,
                                  MtaTransport::Bytes& datagram,
                                  std::string& error) = 0;
+    // Optional, verified protocol-specific message after content verification.
+    // Empty output means the adapter has no wire acknowledgement to make.
+    virtual bool encode_resources_ready(MtaTransport::Bytes& datagram, std::string&) {
+        datagram.clear();
+        return true;
+    }
     // Decode one complete UDP datagram into bounded logical events.  The
     // socket adapter enforces the byte/event limits before invoking callbacks.
     virtual bool decode(const MtaTransport::Bytes& datagram,
@@ -54,7 +64,11 @@ public:
     bool connect(const std::string& host, std::uint16_t port,
                  const std::string& nickname, Receive receive,
                  Security security, Closed closed) override;
+    bool connect_gameplay(const std::string& host, std::uint16_t port,
+                          const std::string& nickname, Receive receive,
+                          Security security, Closed closed, GameplayCallbacks gameplay) override;
     bool send(Bytes packet) override;
+    bool notify_resources_ready() override;
     bool send_movement(const MtaMovement& movement) override;
     void pump() noexcept override;
     const char* error() const noexcept override { return error_.c_str(); }
@@ -67,15 +81,18 @@ public:
 private:
     bool write_datagram(const MtaTransport::Bytes& datagram);
     void fail(std::string reason) noexcept;
-    void dispatch(std::vector<MtaWireEvent> events) noexcept;
+    void dispatch(std::vector<MtaWireEvent> events, std::size_t& remaining_events,
+                  std::size_t& remaining_bytes) noexcept;
 
     std::shared_ptr<MtaWireCodec> codec_;
     int fd_ = -1;
     Receive receive_;
     Security security_;
     Closed closed_;
+    GameplayCallbacks gameplay_;
     std::string error_;
     std::size_t queued_bytes_ = 0;
+    std::uint64_t generation_ = 0;
     bool closing_ = false;
 };
 

@@ -1,5 +1,50 @@
 # Aura MP — MTA transition handoff
 
+## Native decoded event bridge (2026-12-29)
+
+The independently implemented socket host now carries typed resource manifests,
+local spawn records and full player rosters from a compatible codec through
+`MtaClientSession` into `GameplaySession` / `MtaWorldPlayers`. A generic
+undecoded payload cannot invoke the authentication responder. The session
+emits one optional adapter-encoded resource-readiness message only after an
+explicit manifest (including an empty one) and verification of every requested
+resource. A decoded spawn must follow both security approvals and that
+readiness step; rosters must follow spawn. Invalid ordering, duplicate
+manifests, invalid rosters and malformed codec events fail closed. The socket
+host now enforces aggregate event/byte limits per pump and preserves its
+bounded disconnect diagnostics. Authentication deadlines are checked before
+consuming queued approvals.
+
+The new API is `MtaTransport::connect_gameplay(..., GameplayCallbacks)`,
+`MtaWireEvent::{manifest,spawn,roster}` and optional
+`MtaWireCodec::encode_resources_ready`. Existing injected adapters retain
+their earlier connect/readiness behavior. An authorized adapter must emit
+typed normalized events and handle its real protocol's security, reliable
+transport, download-origin trust and readiness packet rules. None of these
+types describe actual MTA packet IDs or implement the closed `netc` transport.
+
+Stock MTA remains **blocked**, not joined. The [official fork guidance](https://wiki.multitheftauto.com/wiki/Forks)
+states that the netcode and AC modules are closed and must match the actual
+MTA source revision. The [upstream installer](https://github.com/multitheftauto/mtasa-blue/blob/master/utils/buildactions/install_data.lua)
+publishes `netc.dll` for Windows clients; its ARM64 Linux `net_arm64.so` is
+the server module, not Android/iOS client netcode. The separate Android
+[port attempt #2256](https://github.com/multitheftauto/mtasa-blue/issues/2256)
+was closed as not planned after its author reported inability to connect to
+PC servers. It is not evidence of a drop-in compatible client. This milestone
+does not install those modules, alter anti-cheat, run a real MTA admission,
+or expose a new native MTA join button. The existing opt-in companion path
+is unchanged. For ordinary admission, a legitimately licensed supported
+mobile client network implementation plus authorized authentication/integrity
+providers and isolated operator-controlled server validation are still needed.
+Before enabling ordinary MTA launch, the acceptance test must use a matching
+unmodified server's admission lifecycle, with its security requirements
+enabled. Verify server-visible native player join and spawn events and
+authoritative player elements (not companion peds), verified resource
+downloads, movement observed by the server and another native player, denial
+of invalid login/integrity, normal disconnect, and reconnect. Device runs
+must prove the same path through Android/iOS gameplay, not only a host fixture.
+Do not change server security policy to get a passing test.
+
 ## AURA fixture protocol v2 (2026-12-24)
 
 The two recent commits (`a8ece15`, `ad63194`) add an independent custom wire format and local UDP test peer. This is not the MTA Blue protocol. The fixture now requires numeric loopback, a 32–1024 byte shared key and HMAC-SHA-256 over the ASCII domain `Aura-MTA-auth-v2`, little-endian 32-bit nickname length and nickname bytes, then little-endian 32-bit challenge length and bytes. Version 1 is incompatible and rejected. The fixture server should use a fresh single-use challenge outside deterministic tests. Replay/ack validation fails closed; there is no retransmission, authenticated server transport, or network deployment support. Manifest CRC32 is diagnostic only; the real content verifier and authorized integrity provider remain separate. The test invokes resource readiness/spawn directly, not from a real MTA network event. The earlier official MTA web session remains independently supported.
@@ -15,13 +60,13 @@ The native integration path runs from an injected adapter to `GameplaySession` a
 ## Host integration
 
 1. `GameplaySession::start_mta` takes a session transport, a resource transport, a content verifier and a challenge responder. The host owns the choice of compatible adapter. SA-MP and MTA cannot run together in one session.
-2. `MtaTransport::connect` receives the nickname and callbacks for challenges, security decisions and closure on the session thread. The former `authenticated()` entry point is removed. After a challenge response the adapter must deliver both `login_accepted` and `integrity_accepted` for the current challenge. Another challenge clears previous decisions. Either denial closes the session even after spawn. The synthetic transport only models these decisions. A production adapter must obtain them from the actual providers.
-3. Supply a decoded `resource_manifest()` after both approvals, even when empty. The adapter supplies trusted download URLs. Aura accepts up to 4,096 unique names and 64 MiB of nonempty payloads in aggregate. One fetch runs at a time. The completion reads the temporary file and checks actual size and content with the supplied verifier. The transport owns cleanup of that file. The session exposes in-memory bytes by manifest index only after all checks pass.
-4. The host drives `GameplaySession::tick` on the session thread. Authentication has a 10-second deadline. Resource loading allows 30 seconds between progress events. Call `spawned(local)` after resource readiness and server spawn approval. Submit complete decoded rosters to `update_players` using engine coordinates, radians and normalized IDs. Aura handles interior and dimension filtering, interpolation and removal of absent players.
+2. `MtaTransport::connect_gameplay` receives the nickname, typed gameplay callbacks, challenge/security callbacks and closure on the session thread. Legacy injected adapters still implement `connect`. The former `authenticated()` entry point is removed. After a challenge response the adapter must deliver both `login_accepted` and `integrity_accepted` for the current challenge. Another challenge clears previous decisions. Either denial closes the session even after spawn. The synthetic transport only models these decisions. A production adapter must obtain them from the actual providers.
+3. Supply a decoded manifest event after both approvals, even when empty (legacy injected adapters can still call `resource_manifest()`). The adapter supplies trusted download URLs. Aura accepts up to 4,096 unique names and 64 MiB of nonempty payloads in aggregate. One fetch runs at a time. The completion reads the temporary file and checks actual size and content with the supplied verifier. The transport owns cleanup of that file. The session exposes in-memory bytes by manifest index only after all checks pass.
+4. The host drives `GameplaySession::tick` on the session thread. Authentication has a 10-second deadline. Resource loading allows 30 seconds between progress events. Emit typed spawn only after resource readiness and server spawn approval, then typed complete decoded rosters in engine coordinates, radians and normalized IDs. Legacy adapters can still call `spawned(local)` and `update_players` directly after those gates. Aura handles interior and dimension filtering, interpolation and removal of absent players.
 5. After spawn, implement `MtaTransport::send_movement` to consume local position, estimated velocity, yaw in radians, controls and vehicle/seat state. Aura sends a fresh baseline on spawn and seat changes, then samples after at least 50 ms of simulated time. Long frames produce at most one update. The adapter owns encoding, delivery and server acknowledgments. A failed send closes the session.
 6. Close, timeout and explicit disconnect detach outstanding callbacks and release session resources. Call `disconnect_mta()` before selecting a new backend. Any pointer obtained from `mta_session()` expires at teardown.
 
-The `mta_session` CTest case exercises this path without sockets. CRC32 is a fixture choice only. The Flutter launcher keeps MTA browsing available and rejects attempts to route MTA gameplay through the SA-MP channel.
+The `mta_session` CTest case exercises this path without sockets; `mta_socket_transport` exercises typed events with host gameplay through a separate local fixture. CRC32 is a fixture choice only. The Flutter launcher keeps MTA browsing available and rejects attempts to route MTA gameplay through the SA-MP channel.
 
 ## Optional Lua startup
 

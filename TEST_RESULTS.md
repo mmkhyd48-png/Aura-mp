@@ -1,5 +1,30 @@
 # Test results
 
+## 2026-12-29 — native MTA typed event bridge (base 898c390)
+
+Host Linux x86_64, GCC 14.2.0, CMake 4.5.2, Release. Built only the four
+MTA native targets and ran:
+
+```sh
+cmake -S native -B build-mta -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-mta --target mta_socket_transport_test mta_session_test mta_wire_codec_test mta_security_providers_test -j2
+ctest --test-dir build-mta -R '^mta_(session|socket_transport|wire_codec|security_providers)$' --output-on-failure
+```
+
+Result: **4/4 passed**, 0 failures. The enhanced socket test uses an isolated
+local UDP test peer and independent fixture-only codec, drives the real shared
+`GameplaySession::start_mta` and `tick`, verifies the fixture resource before
+emitting readiness, accepts typed spawn and roster events, filters by
+interior/dimension, observes outbound movement, and rejects invalid login
+ordering, raw payload-as-challenge, premature spawn/roster, incorrect bytes,
+malformed spawn, duplicate manifest, readiness failure, late approvals,
+oversized cumulative event batches, and stale callbacks across reconnect.
+It also verifies remote actor/resource cleanup following invalid roster data.
+This is **not stock MTA Blue admission**, not a device test, and not an APK/IPA
+build. No official MTA netcode or integrity provider was imported. No public
+servers or GitHub Actions were used for this milestone.
+
+
 ## 2026-12-25 independent transport during stalled gameplay
 
 - Diagnostic Android APK installed and connected/spawned on real loopback open.mp; server received SYNC, then session disconnected before touch movement during emulator System UI ANR. No mobile touch or original animation capability claim from that run; Logcat tail missed the early label.
@@ -190,3 +215,33 @@ When device builds support a respective subsystem, install the Android ARM64 APK
 - Host CTest and ASan/UBSan passed the synthetic world path. Android ARM64 compiled the native world library and GLES preview.
 - Hosted Linux/macOS tests and the iOS ARM64 compile verified the perspective/depth milestone at `a3a3dd2`. Later residency and LOD changes were checked locally. [Build run](https://github.com/mmkhyd48-png/Aura-mp/actions/runs/49113703912)
 - Updated mobile packages, on-device rendering, real map assets, and gameplay were not tested.
+
+## iOS source-repair candidate — 2026-12-29
+
+- Fixed the Metal renderer's invalid fog variable, minimap clipping call,
+  Objective-C++ diagnostic-string conversion, invalid dialog presentation
+  target, drawable resize feedback loop, and unprojected water placeholders.
+- Corrected mixer format to 22050 Hz mono; bounded callback scratch and output
+  writes. iOS download completion now uses shared lifetime state and main-thread
+  delivery, rejects non-HTTP(S), non-2xx, oversized or unexpected-checksum files,
+  and avoids token filename collisions.
+- Added runtime Metal capability checks and simulator-enabled Xcode project
+  configurations. The iOS CMake target includes transport and graphics panel
+  sources and AVFoundation/UIKit.
+- PASS: `python3 tool/ios_source_audit.py` (37 Runner source memberships,
+  framework settings, plist keys and Flutter bridge routes).
+- PASS: `native/tests/ios_render_math_test.cpp` standalone GCC C++17 host test
+  (rotation, repeated layout, graphics presets, invalid dimensions).
+- PASS: `native/tests/graphics_settings_test.cpp` standalone GCC C++17 host
+  test; `native/tests/resource_transport_test.cpp` host fixture linked with
+  function-section garbage collection for unused GameplaySession methods.
+- PASS: `bash -n tool/build_ios_unsigned.sh`; non-macOS invocation returned
+  exit 2 with a clear Xcode/iPhoneOS SDK requirement (no IPA fabricated).
+- PASS: `git diff --check`.
+
+These tests exercise source consistency and portable logic, **not** the Apple
+frameworks, OpenGL/Metal runtime, native iOS resource callbacks or real network
+play on iOS. The connected computer was Linux x86_64 only; Xcode, the iOS SDK
+and a reachable Mac/iPad were unavailable. No device IPA or simulator result
+is claimed. Run the manual unsigned workflow and acceptance sequence in
+BUILD_IOS.md on an authorized Mac; sign and test physically afterward.

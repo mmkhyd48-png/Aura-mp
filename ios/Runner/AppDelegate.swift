@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import Metal
 import UniformTypeIdentifiers
 
 @main
@@ -46,9 +47,10 @@ import UniformTypeIdentifiers
   }
 
   private func openPreview(_ arguments: Any?, world: Bool, gameplay: Bool = false, multiplayer: Bool = false, result: @escaping FlutterResult) {
-    #if targetEnvironment(simulator)
-    result(FlutterError(code: "DEVICE_REQUIRED", message: "Use an iPhone or iPad to test the Metal preview.", details: nil))
-    #else
+    guard MTLCreateSystemDefaultDevice() != nil else {
+      result(FlutterError(code: "METAL_UNAVAILABLE", message: "This device or simulator does not support Metal.", details: nil))
+      return
+    }
     let paths = arguments as? [String: String] ?? [:]
     let presentPreview: (UIView?, Error?) -> Void = { view, error in
       guard let view else {
@@ -111,7 +113,6 @@ import UniformTypeIdentifiers
     } else {
       result(FlutterError(code: "PREVIEW_ASSETS", message: "Select all required preview files.", details: nil))
     }
-    #endif
   }
 
   private func pickFolder(_ result: @escaping FlutterResult) {
@@ -220,10 +221,11 @@ private final class AuraCompanionPlatformView: NSObject, FlutterPlatformView {
       self.exchange(call, result: result)
     }
 
-    #if targetEnvironment(simulator)
-    failed = true
-    status.text = "Use a physical iPhone or iPad for the 3D companion."
-    #else
+    guard MTLCreateSystemDefaultDevice() != nil else {
+      failed = true
+      status.text = "This device or simulator does not support Metal."
+      return
+    }
     if directory.isEmpty {
       failed = true
       status.text = "No local game directory."
@@ -242,7 +244,6 @@ private final class AuraCompanionPlatformView: NSObject, FlutterPlatformView {
       self.container.addSubview(view)
       self.renderer = view
     }
-    #endif
   }
 
   func view() -> UIView { container }

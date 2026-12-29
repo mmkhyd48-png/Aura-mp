@@ -11,20 +11,12 @@
 ## macOS/Xcode build
 
 ```sh
-flutter pub get
-flutter build ios --release --no-codesign
-xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
-  -sdk iphoneos -archivePath build/AuraMP.xcarchive \
-  archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+bash tool/build_ios_unsigned.sh
 ```
 
-For an unsigned IPA, export the archive with an `ExportOptions.plist` using `method=development` and signing disabled, then verify:
-
-```sh
-file Payload/Runner.app/Runner
-otool -arch arm64 -L Payload/Runner.app/Runner
-shasum -a 256 AuraMP.ipa
-```
+The script produces and verifies an ARM64 **unsigned** IPA, not an installable
+or signed build. It deliberately fails on non-macOS hosts. Follow
+[BUILD_IOS.md](BUILD_IOS.md) for free personal testing routes and simulator/device checks.
 
 ## Device verification still required
 

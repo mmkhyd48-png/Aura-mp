@@ -32,12 +32,19 @@ MtaSocketTransport::~MtaSocketTransport() {
     receive_ = {};
     security_ = {};
     closed_ = {};
+    gameplay_ = {};
     if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
 }
 
 bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
                                  const std::string& nickname, Receive receive,
                                  Security security, Closed closed) {
+    return connect_gameplay(host, port, nickname, std::move(receive), std::move(security), std::move(closed), {});
+}
+
+bool MtaSocketTransport::connect_gameplay(const std::string& host, std::uint16_t port,
+                                          const std::string& nickname, Receive receive,
+                                          Security security, Closed closed, GameplayCallbacks gameplay) {
     close();
     error_.clear();
     if (!codec_ || host.empty() || host.size() > 255 || port == 0 ||
@@ -48,6 +55,7 @@ bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
     receive_ = std::move(receive);
     security_ = std::move(security);
     closed_ = std::move(closed);
+    gameplay_ = std::move(gameplay);
 
     addrinfo hints{};
     hints.ai_socktype = SOCK_DGRAM;
@@ -60,6 +68,7 @@ bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
         receive_ = {};
         security_ = {};
         closed_ = {};
+        gameplay_ = {};
         return false;
     }
 
@@ -76,6 +85,7 @@ bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
             continue;
         }
         fd_ = descriptor;
+        ++generation_;
         break;
     }
     ::freeaddrinfo(raw);
@@ -84,6 +94,7 @@ bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
         receive_ = {};
         security_ = {};
         closed_ = {};
+        gameplay_ = {};
         return false;
     }
 
@@ -96,6 +107,7 @@ bool MtaSocketTransport::connect(const std::string& host, std::uint16_t port,
         receive_ = {};
         security_ = {};
         closed_ = {};
+        gameplay_ = {};
         if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
         queued_bytes_ = 0;
         return false;
@@ -154,43 +166,110 @@ bool MtaSocketTransport::send_movement(const MtaMovement& movement) {
     return true;
 }
 
-void MtaSocketTransport::dispatch(std::vector<MtaWireEvent> events) noexcept {
-    if (events.size() > kMaxEventsPerPump) { fail("MTA wire event limit exceeded"); return; }
+bool MtaSocketTransport::notify_resources_ready() {
+    if (fd_ < 0 || !codec_) return false;
+    Bytes datagram;
+    std::string reason;
+    try {
+        if (!codec_->encode_resources_ready(datagram, reason)) {
+            error_ = bounded_error(reason.empty() ? "MTA wire codec rejected resource readiness" : reason);
+            return false;
+        }
+    } catch (...) {
+        fail("MTA wire codec failed while encoding resource readiness");
+        return false;
+    }
+    if (datagram.empty()) return true;
+    if (!write_datagram(datagram)) { fail(error_); return false; }
+    return true;
+}
+
+void MtaSocketTransport::dispatch(std::vector<MtaWireEvent> events,
+                                  std::size_t& remaining_events,
+                                  std::size_t& remaining_bytes) noexcept {
+    if (events.size() > remaining_events) { fail("MTA wire event limit exceeded"); return; }
+    remaining_events -= events.size();
     std::size_t bytes = 0;
-    for (const auto& event : events) bytes += event.bytes.size();
-    if (bytes > kMaxQueuedBytes) { fail("MTA wire event budget exceeded"); return; }
-    queued_bytes_ = std::min(kMaxQueuedBytes, queued_bytes_ + bytes);
+    // The codec is trusted to decode one datagram, but its output is still
+    // bounded before invoking any host callback. Never reinterpret a generic
+    // payload as an authentication challenge.
     for (const auto& event : events) {
-        if (fd_ < 0) break;
+        if (event.resources.size() > 4096 || event.players.size() > 4096 ||
+            event.bytes.size() > kMaxDatagram) {
+            fail("MTA wire event exceeds its bounds"); return;
+        }
+        bytes += event.bytes.size() + event.players.size() * sizeof(MtaPlayer);
+        if (event.local) bytes += sizeof(MtaPlayer);
+        for (const auto& item : event.resources) {
+            if (item.name.size() > 255 || item.checksum.size() > 256 || item.url.size() > 2048) {
+                fail("MTA wire resource metadata exceeds its bounds"); return;
+            }
+            bytes += sizeof(MtaResourceManifest) + item.name.size() + item.checksum.size() + item.url.size();
+        }
+        if (bytes > remaining_bytes) { fail("MTA wire event budget exceeded"); return; }
+    }
+    remaining_bytes -= bytes;
+    queued_bytes_ = std::min(kMaxQueuedBytes, queued_bytes_ + bytes);
+    const auto generation = generation_;
+    for (auto& event : events) {
+        // A callback may close or reconnect. Never deliver another event from
+        // this connection to a replacement connection's callbacks.
+        if (fd_ < 0 || generation_ != generation) break;
         try {
             switch (event.kind) {
             case MtaWireEvent::Kind::challenge:
-                if (receive_) receive_(event.bytes);
+                if (auto cb = receive_) cb(std::move(event.bytes));
                 break;
             case MtaWireEvent::Kind::payload:
-                if (receive_) receive_(event.bytes);
+                fail("Unsupported undecoded MTA payload");
                 break;
             case MtaWireEvent::Kind::security:
-                if (security_) security_(event.security);
+                if (auto cb = security_) cb(event.security);
                 break;
             case MtaWireEvent::Kind::closed:
                 fail("MTA peer closed the transport");
+                break;
+            case MtaWireEvent::Kind::manifest:
+                if (auto cb = gameplay_.manifest) cb(std::move(event.resources));
+                else fail("No MTA resource manifest handler");
+                break;
+            case MtaWireEvent::Kind::spawn:
+                if (!event.local) { fail("MTA spawn event has no local player"); break; }
+                if (auto cb = gameplay_.spawn) cb(*event.local);
+                else fail("No MTA spawn handler");
+                break;
+            case MtaWireEvent::Kind::roster:
+                if (auto cb = gameplay_.roster) cb(std::move(event.players));
+                else fail("No MTA roster handler");
+                break;
+            default:
+                fail("Unknown MTA wire event");
                 break;
             }
         } catch (...) {
             fail("MTA callback raised an exception");
             break;
         }
-        queued_bytes_ -= std::min(queued_bytes_, event.bytes.size());
     }
+    if (generation_ == generation) queued_bytes_ -= std::min(queued_bytes_, bytes);
 }
 
 void MtaSocketTransport::pump() noexcept {
     if (fd_ < 0 || !codec_) return;
-    for (unsigned count = 0; count < 32 && fd_ >= 0; ++count) {
+    std::size_t remaining_events = kMaxEventsPerPump, remaining_bytes = kMaxQueuedBytes;
+    const auto generation = generation_;
+    for (unsigned count = 0; count < 32 && fd_ >= 0 && generation_ == generation; ++count) {
         pollfd descriptor{fd_, POLLIN, 0};
         const int ready = ::poll(&descriptor, 1, 0);
-        if (ready <= 0 || !(descriptor.revents & POLLIN)) return;
+        if (ready < 0) {
+            if (errno == EINTR) return;
+            fail("MTA socket poll failed"); return;
+        }
+        if (!ready) return;
+        if (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            fail("MTA socket reported peer error"); return;
+        }
+        if (!(descriptor.revents & POLLIN)) return;
         std::array<std::uint8_t, kMaxDatagram + 1> buffer{};
         ssize_t received;
         do { received = ::recv(fd_, buffer.data(), buffer.size(), MSG_DONTWAIT | MSG_TRUNC); }
@@ -216,18 +295,20 @@ void MtaSocketTransport::pump() noexcept {
             fail("MTA wire codec failed while decoding datagram");
             return;
         }
-        dispatch(std::move(events));
+        dispatch(std::move(events), remaining_events, remaining_bytes);
     }
 }
 
 void MtaSocketTransport::fail(std::string reason) noexcept {
     if (fd_ < 0 && !closed_) return;
     error_ = bounded_error(reason);
+    ++generation_;
     if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
     receive_ = {};
     security_ = {};
     auto closed = std::move(closed_);
     closed_ = {};
+    gameplay_ = {};
     queued_bytes_ = 0;
     if (closed) {
         try { closed(); } catch (...) { /* callbacks never escape noexcept */ }

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace aura {
@@ -62,10 +63,30 @@ public:
     using Receive = std::function<void(Bytes)>;
     using Security = std::function<void(MtaSecurityEvent)>;
     using Closed = std::function<void()>;
+    // Typed, already decoded server events. These are not raw MTA packets;
+    // an authorized adapter is responsible for network authentication and
+    // converting element coordinates/IDs to the engine representation.
+    struct GameplayCallbacks {
+        std::function<void(std::vector<MtaResourceManifest>)> manifest;
+        std::function<void(MtaPlayer)> spawn;
+        std::function<void(std::vector<MtaPlayer>)> roster;
+    };
     virtual ~MtaTransport() = default;
     virtual bool connect(const std::string& host, std::uint16_t port, const std::string& nickname,
                          Receive receive, Security security, Closed closed) = 0;
+    // Existing in-process adapters remain source-compatible. A wire-backed
+    // adapter should override this and use the callbacks rather than asking
+    // the host to manually advance the session.
+    virtual bool connect_gameplay(const std::string& host, std::uint16_t port,
+                                  const std::string& nickname, Receive receive,
+                                  Security security, Closed closed, GameplayCallbacks) {
+        return connect(host, port, nickname, std::move(receive), std::move(security), std::move(closed));
+    }
     virtual bool send(Bytes packet) = 0;
+    // Called once after the explicit manifest and every requested resource
+    // have passed verification; the adapter may send a protocol-specific
+    // readiness message. It must not substitute login or integrity approval.
+    virtual bool notify_resources_ready() { return true; }
     virtual bool send_movement(const MtaMovement& movement) = 0;
     // Polls a platform transport and delivers decoded callbacks on the caller's
     // thread.  The default is intentionally a no-op so existing injected
@@ -109,6 +130,7 @@ private:
     struct Download;
     void security_event(MtaSecurityEvent event);
     void fetch_next();
+    void notify_resources_ready();
     void finish(MtaState state, bool close = true, const char* reason = nullptr) noexcept;
     MtaTransport* transport_ = nullptr;
     ResourceTransport* downloads_;
@@ -125,7 +147,7 @@ private:
     std::vector<MtaTransport::Bytes> verified_;
     std::vector<bool> script_started_;
     bool login_accepted_ = false, integrity_accepted_ = false;
-    bool manifest_received_ = false, responded_ = false;
+    bool manifest_received_ = false, responded_ = false, readiness_notified_ = false;
     std::uint64_t now_ms_ = 0, phase_start_ms_ = 0;
     std::string last_error_;
 };

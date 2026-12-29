@@ -1,5 +1,19 @@
 # Blockers
 
+## Native MTA decoded event bridge (2026-12-29)
+
+- The socket-to-world adapter gap is addressed: explicit manifest, readiness,
+  spawn and roster pathways no longer need manual session advancement.
+  Unexpected generic payloads are rejected rather than treated as challenges.
+  This is a source/interface milestone and an independent loopback fixture,
+  not the closed stock MTA network protocol.
+- Ordinary server admission still requires a matching authorized mobile
+  `netc` implementation, legitimate login/integrity and resource providers,
+  and acceptance tests against an isolated operator-controlled server. The
+  upstream ARM64 Linux network binary serves the server, not the mobile
+  client, and a desktop Windows DLL is not an Android/iOS native library.
+  See [the MTA handoff](MTA_HANDOFF.md#native-decoded-event-bridge-2026-12-29).
+
 ## Actual SA-MP Android join (2026-12-25)
 
 - Resolved the synthetic test map spawn problem by providing matching COL2 ground geometry. Android joined the actual local open.mp server, spawned, received chat and the server dialog; the original test asset generator and server fixture are now available. No gameplay source or debug APK change needed.

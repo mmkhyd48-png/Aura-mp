@@ -36,12 +36,33 @@ bool MtaClientSession::start(const std::string& host, std::uint16_t port, std::s
     state_ = MtaState::connecting;
     bool connected = false;
     try {
-        connected = transport_->connect(host_, port_, nickname_, [this, active](MtaTransport::Bytes bytes) {
+        connected = transport_->connect_gameplay(host_, port_, nickname_, [this, active](MtaTransport::Bytes bytes) {
             if (!active.expired()) receive_challenge(std::move(bytes));
         }, [this, active](MtaSecurityEvent event) {
             if (!active.expired()) security_event(event);
         }, [this, active] {
-            if (!active.expired()) finish(MtaState::disconnected, false, "MTA peer closed the transport");
+            if (!active.expired()) {
+                const auto* reason = transport_->error();
+                finish(MtaState::disconnected, false, reason && *reason ? nullptr : "MTA peer closed the transport");
+            }
+        }, {
+            [this, active](std::vector<MtaResourceManifest> items) {
+                if (active.expired()) return;
+                if (state_ != MtaState::loading_resources)
+                    finish(MtaState::failed, true, "Unexpected MTA resource manifest");
+                else resource_manifest(std::move(items));
+            },
+            [this, active](MtaPlayer local) {
+                if (active.expired()) return;
+                // Only an explicit decoded spawn after both security verdicts
+                // and verified resources can admit the local player.
+                if (!readiness_notified_ || !spawned(local))
+                    finish(MtaState::failed, true, "Unexpected or invalid MTA spawn");
+            },
+            [this, active](std::vector<MtaPlayer> roster) {
+                if (!active.expired() && !update_players(roster))
+                    finish(MtaState::failed, true, "Unexpected or invalid MTA player roster");
+            }
         });
     } catch (...) {
         if (!active.expired()) finish(MtaState::failed, true, "MTA transport connect exception");
@@ -121,8 +142,21 @@ static MtaTransport::Bytes verified_bytes(const ResourceResult& result, const Mt
     return bytes;
 }
 
+void MtaClientSession::notify_resources_ready() {
+    if (state_ != MtaState::loading_resources || !resources_ready() || readiness_notified_) return;
+    // Set before invoking the adapter, as in-process adapters may deliver
+    // the server's spawn synchronously from the readiness response.
+    readiness_notified_ = true;
+    try {
+        if (!transport_->notify_resources_ready() && attempt_)
+            finish(MtaState::failed, true, "MTA resource readiness notification failed");
+    } catch (...) {
+        if (attempt_) finish(MtaState::failed, true, "MTA resource readiness notification exception");
+    }
+}
+
 void MtaClientSession::fetch_next() {
-    if (resources_ready()) return;
+    if (resources_ready()) { notify_resources_ready(); return; }
     const auto& item = resources_[verified_.size()];
     auto job = std::make_shared<Download>();
     pending_ = job;
@@ -141,12 +175,8 @@ void MtaClientSession::fetch_next() {
 }
 
 void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
-    // Network adapters are owned by the host, but all session callbacks must
-    // be serialized on this thread.  A socket-backed adapter therefore only
-    // polls when the host ticks the gameplay session.
-    if (transport_) {
-        try { transport_->pump(); } catch (...) { finish(MtaState::failed, true, "MTA transport pump exception"); return; }
-    }
+    // Use the current monotonic timestamp for callbacks delivered by pump.
+    // Do not admit an approval received after the deadline.
     if (now_ms < now_ms_) return;
     now_ms_ = now_ms;
     const auto elapsed = now_ms_ - phase_start_ms_;
@@ -155,6 +185,10 @@ void MtaClientSession::tick(std::uint64_t now_ms) noexcept {
         finish(MtaState::failed, true, state_ == MtaState::authenticating
             ? "MTA authentication timed out" : "MTA resource loading timed out");
         return;
+    }
+    // A socket-backed adapter only polls on the host/session thread.
+    if (transport_ && attempt_) {
+        try { transport_->pump(); } catch (...) { finish(MtaState::failed, true, "MTA transport pump exception"); return; }
     }
     if (!pending_) return;
     MtaTransport::Bytes bytes;
@@ -177,7 +211,7 @@ const MtaTransport::Bytes* MtaClientSession::resource(std::size_t index) const n
 }
 
 bool MtaClientSession::spawned() noexcept {
-    if (players_ || state_ != MtaState::loading_resources || !resources_ready()) return false;
+    if (players_ || state_ != MtaState::loading_resources || !resources_ready() || !readiness_notified_) return false;
     state_ = MtaState::spawned;
     last_error_.clear();
     return true;
@@ -185,7 +219,7 @@ bool MtaClientSession::spawned() noexcept {
 
 bool MtaClientSession::spawned(const MtaPlayer& local) {
     if (!players_ || state_ != MtaState::loading_resources || !resources_ready() ||
-        !players_->spawn(local)) return false;
+        !readiness_notified_ || !players_->spawn(local)) return false;
     state_ = MtaState::spawned;
     last_error_.clear();
     return true;
@@ -245,7 +279,7 @@ void MtaClientSession::finish(MtaState state, bool close, const char* reason) no
     script_started_.clear();
     login_accepted_ = integrity_accepted_ = false;
     resources_.clear();
-    manifest_received_ = responded_ = false;
+    manifest_received_ = responded_ = readiness_notified_ = false;
     authenticator_ = {};
 }
 
