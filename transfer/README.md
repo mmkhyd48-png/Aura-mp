@@ -11,3 +11,5 @@ This folder preserves actual public-safe outputs of the owner's projects rather 
 - Latest source branch: `native/gameplay-controller`; no main merge, no deployment.
 
 Older full video masters (Undo Button and Dad Goes Back to School) are also included in the split backup and restored by the same script. Source bundles are cleaned editable versions rather than all intermediate frames and audio references.
+
+The additional master `In-This-World-My-Power-Is-A-Chicken.mp4` (720×1280, native 60 FPS, 120.13 seconds) is also included in the manifest; all four saved full Shorts masters can be restored.
