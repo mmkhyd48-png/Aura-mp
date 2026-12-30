@@ -14,7 +14,7 @@ This is an owner-requested, public-safe setup guide for a replacement assistant.
 
 - [Aura MP](https://github.com/mmkhyd48-png/Aura-mp), development branch `native/gameplay-controller`. Read [ACCOUNT_TRANSFER.md](ACCOUNT_TRANSFER.md) and [CODEX_HANDOFF.md](CODEX_HANDOFF.md).
 - [MMK Enterprises website](https://github.com/mmkhyd48-png/Mmk), site https://mmkenterprises.in . The connected account owns this storefront repository. Review its current README and actual code before changes.
-- [MMK Enterprises app repository](https://github.com/LuciferMorningStar733/mmk-enterprises) was referenced for APK/mobile app work; the connected account had read-only access when checked. Do not claim to have pushed there or assume access to a separate account.
+- The **current MMK Enterprises app source is already in the existing Mmk repo**, [feature/hosted-capacitor-shell](https://github.com/mmkhyd48-png/Mmk/tree/feature/hosted-capacitor-shell), [PR #1](https://github.com/mmkhyd48-png/Mmk/pull/1). The old separate repository is not necessary to resume this work. Android 2.0.4 CI debug and iOS 2.0.0 unsigned backups are in the [corrected handoff](https://github.com/mmkhyd48-png/Mmk/blob/handoff/account-transfer-2026-12-29/ACCOUNT_TRANSFER.md).
 - Roblox storytelling/voice project (no dedicated repository was found): see [CREATIVE_PROJECT_HANDOFF.md](CREATIVE_PROJECT_HANDOFF.md).
 
 ## Work priorities
@@ -32,3 +32,7 @@ See [transfer/README.md](transfer/README.md) and [transfer/manifest.json](transf
 ## Game data backup
 
 All three privately supplied game-data ZIP packs are preserved as **84 authenticated AES-256-GCM encrypted parts** in the existing Aura MP repository, branch [`backup/encrypted-game-data-2026-12-29`](https://github.com/mmkhyd48-png/Aura-mp/tree/backup/encrypted-game-data-2026-12-29/transfer/encrypted-game-data). Use its restore script with the private `AuraMP-Game-Backup-Recovery-Key.txt` file saved by the owner. Do not commit the recovery key or restored asset ZIPs. The original three ZIPs were reconstructed and their SHA-256 digests matched in local round-trip checks. No raw proprietary asset files were published.
+
+## Additional project recovery (December 30)
+
+The fourth saved original Shorts master, `In-This-World-My-Power-Is-A-Chicken.mp4`, is now included in the transfer manifest. A separate project, **Ember Hollow RPG**, was previously developed in Roblox Studio scripting: polished village/forest/shrine/river valley and Guardian Court; Warden Elias NPC and Hollow Guardian boss. The latest `EmberHollowMap.server.lua` and `EmberHollowNPCBoss.server.lua` were reported saved in a separate Codex workspace, but their exact bytes were not recovered. The owner received a separate private recovery note with the available older partial prototype and requirements. Do not call this a complete source transfer or invent a new repository. Resume from original scripts if the owner supplies them.
